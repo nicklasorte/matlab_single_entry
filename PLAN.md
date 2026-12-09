@@ -30,16 +30,16 @@ it was on, and a rerun picks up where the last run stopped.
 Nick's existing functions do almost all of this already. The rule for this
 repository: call the existing function from its own repository; write a
 new revision here only where the existing one can't run unattended on a
-server or calls SEADLib. A static trace from the rev17 wrapper and the NSF
+server. SEADLib stays available behind a flag (`tf_itm_dll`). A static trace from the rev17 wrapper and the NSF
 init script reaches 84 functions in five repositories
 ([docs/function_inventory.md](docs/function_inventory.md)):
 
 | Plan | Functions | Examples |
 |---|---|---|
-| Reuse as is, from its repository (8 of them plots that need an offline basemap check) | 57 | `persistent_var_exist_with_corruption`, `load_data_*`, `start_parpool_poolsize_app`, `nearestpoint_app`, `geo_buffer_azi_rev1`, `horizontal_antenna_loss_app`, `calc_antenna_f1245_rev1`, `polymerge_multi_miti_rev1`, `pea_impact_overlap_xor_2020_rev2`, `zone_pea_list_rev1`, the plot functions |
+| Reuse as is, from its repository (8 of them plots that need an offline basemap check; 2 used only with `tf_itm_dll` = 1) | 59 | `persistent_var_exist_with_corruption`, `load_data_*`, `start_parpool_poolsize_app`, `nearestpoint_app`, `geo_buffer_azi_rev1`, `horizontal_antenna_loss_app`, `calc_antenna_f1245_rev1`, `polymerge_multi_miti_rev1`, `pea_impact_overlap_xor_2020_rev2`, `zone_pea_list_rev1`, the plot functions |
 | Reuse the logic; a server-safe next revision here that changes only the flagged lines | 13 | `part0_grid_pts_azi_pathloss_folders_rev10_custant` to `_rev11`, `part1_calc_pathloss_clutter2108_dist_max64_rev14` to `_rev15`, `part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev14` to `_rev15`, `checkout_cell_status_rev1` to `_rev2`, `server_status_rev2` to `_rev3` |
-| Replace with matlab_itm | 2 | `ITMP2P_mechanism_rev4_embed_height` to `itm_p2p_mechanism_rev1`; `itm_area_dist_array_sea_rev2` to `itm_area_rev1` |
-| Not needed (matlab_itm does it) or not used in rev 1 | 6 | `find_refrac_itu452_par_GUI`, `find_tropo_itu617_parfor_GUI`, TIREM and P.2001 mechanisms |
+| Kept, with matlab_itm as the default: `tf_itm_dll` picks one | 2 | `ITMP2P_mechanism_rev4_embed_height` (SEADLib) or `itm_p2p_mechanism_rev1`; `itm_area_dist_array_sea_rev2` (SEADLib) or `itm_area_rev1` |
+| Not used in rev 1 | 4 | TIREM and P.2001 mechanisms, `check_tirem_rev1`, `matlab_longley_rice_angles_rev2` |
 | Superseded by a newer revision on the chain | 4 | wrapper rev16, part0 rev7, part1 rev13, scrap rev9 |
 | Patterns for the two new entry points | 2 | NSF init script, rev17 wrapper |
 
@@ -119,7 +119,7 @@ Rev<sim_number>/
   cell_sim_data.mat                        header row, then one row per location
   FreqMHz.mat  reliability.mat  confidence.mat  Tpol.mat
   grid_spacing.mat  mitigation_dB.mat  tx_height_m.mat  bs_eirp_reductions.mat
-  sim_scale_factor.mat  max_itm_dist_km.mat  tf_clutter.mat
+  sim_scale_factor.mat  max_itm_dist_km.mat  tf_clutter.mat  tf_itm_dll.mat
   norm_aas_zero_elevation_data.mat
   Rev<sim_number>_array_dist_pl.mat        loss vs distance (part 0 sizes the grid from it)
   run_inputs/                              copy of the source files; validation report
@@ -219,21 +219,22 @@ writes the Rev folder.
 
 ## The calculation
 
-Per location, the same steps Generic_Bugsplat runs, with matlab_itm in
-place of SEADLib:
+Per location, the same steps Generic_Bugsplat runs. The ITM engine is set by
+`tf_itm_dll` ([ITM engine](#itm-engine-tf_itm_dll)):
 
 1. **Required path loss.** `required_pathloss = ceil(bs_eirp_reductions -
    dpa_threshold)`, as in the NSF init script (line 448), then reduced by
    the receive antenna's gain toward each azimuth (custom pattern shifted
    by `gs_azimuth`, or the beamwidth model with `min_ant_loss`).
 1. **Grid extent.** Look up each azimuth's required path loss in
-   `array_dist_pl` (ITM area mode, from `itm_area_rev1`), multiply the
+   `array_dist_pl` (ITM area mode: `itm_area_rev1`, or
+   `itm_area_dist_array_sea_rev2` when `tf_itm_dll` is 1), multiply the
    distance by `sim_scale_factor`, and cap it at `max_itm_dist_km`. Buffer
    every protection point by it and lay a grid at `grid_spacing` inside,
    dropping water points.
 1. **Path loss.** ITM point to point from each grid point to each
-   protection point, with `itm_p2p_mechanism_rev1` (the drop-in replacement
-   for `ITMP2P_mechanism_rev4_embed_height`), at `reliability`,
+   protection point, with `itm_p2p_mechanism_rev1`, or SEADLib's
+   `ITMP2P_mechanism_rev4_embed_height` when `tf_itm_dll` is 1, at `reliability`,
    `confidence`, `FreqMHz`, and `Tpol`. Add P.2108 clutter when the row asks
    for it, using the newest vectorized P.2108 in Nick's repositories.
 1. **Margin.** For each grid point, the margin is the largest over the
@@ -248,8 +249,7 @@ What changes from Generic_Bugsplat on purpose:
 
 | Generic_Bugsplat today | This repository | Why |
 |---|---|---|
-| SEADLib.dll through `ITMP2P_mechanism_rev4_embed_height`; Windows only; failures become 1000 dB silently | `itm_p2p_mechanism_rev1` from matlab_itm; ITM 1.4; failures raise an error that names the link | Runs on Linux servers; loud failures |
-| `itm_area_dist_array_sea_rev2` | `itm_area_rev1` | Same curve, no DLL |
+| SEADLib.dll only, through `ITMP2P_mechanism_rev4_embed_height` and `itm_area_dist_array_sea_rev2` | Both engines; `tf_itm_dll` picks one; matlab_itm (ITM 1.4, loud failures) is the default | Linux servers, and a direct comparison with past SEADLib runs |
 | `pause` on a problem (part0 lines 138, 226, 308, 353, 433; wrapper `reliability` check) | `error()` with an identifier; the folder gets status 2 and an error file; the loop moves on | A paused compiled app hangs a server forever |
 | `cd(rev_folder)` and hard-coded `C:\` paths | Every path built with `fullfile` from `rev_folder` | Several apps share one process tree; Linux paths |
 | `check_rev_folders` splits the path on `\` | `fileparts` | Breaks on Linux and macOS |
@@ -260,6 +260,39 @@ What changes from Generic_Bugsplat on purpose:
 | `ParForWaitbarCreateMH_time` opens a `waitbar` figure | Kept on the desktop; skipped when the app runs headless (no display on a Linux server) | A figure call can fail without a display |
 | Plots with `geobasemap` | Kept; servers use a basemap that needs no network, or skip the PNG and write the KML | Basemap tiles download at plot time |
 | One `reliability` only (wrapper pauses otherwise) | An array of reliabilities gives one zone set each; matlab_itm evaluates all of them in one geometry pass | No extra ITM cost |
+
+### ITM engine: `tf_itm_dll`
+
+`tf_itm_dll` is a run variable (`tf_itm_dll.mat` in `rev_folder`, read by
+`load_data_tf_itm_dll`), so every server in a run uses the same engine.
+
+| `tf_itm_dll` | Point to point | Area mode (`array_dist_pl`) | Runs on |
+|---|---|---|---|
+| 0 (default) | `itm_p2p_mechanism_rev1` (matlab_itm) | `itm_area_rev1` | Windows, Linux, macOS |
+| 1 | `ITMP2P_mechanism_rev4_embed_height` (SEADLib, general_terrestrial_pathloss) | `itm_area_dist_array_sea_rev2` | Windows only |
+
+Both point-to-point functions take the same inputs (SEADLib adds `app` and
+`parallel_flag`) and return `dBloss` and `prop_mode` with the same mode
+codes, so part 1 calls one through a small dispatcher,
+`itm_p2p_dispatch_rev1`, and nothing downstream changes.
+
+With `tf_itm_dll` set to 1:
+
+- **The SEADLib function is called as is.** It loads `SEADLib.dll` with
+  `NET.addAssembly` (from `C:\USGS` on the desktop, from the app package
+  when deployed), reads terrain from `C:\USGS\`, and loads `TropoClim.mat`
+  and `data_N050.mat`. The build packages the DLL and both `.mat` files;
+  servers need the USGS terrain at `C:\USGS\`.
+- **Its silent failure values are caught.** SEADLib returns 1000 dB, or
+  1 or 999 dB for infinite loss, without an error. The part 1 revision
+  keeps `fix_inf_pathloss_rev1`'s handling for these and also counts them
+  per folder in the summary, so a run that leans on them is visible.
+- **The app checks before it claims a folder.** On a non-Windows server,
+  or when the DLL or terrain folder is missing, the app stops with an
+  error that says so, rather than failing folder by folder.
+- **Results are labeled.** Output file names and the merged tables carry
+  the engine (`ITM_DLL` or `ITM`), so runs with the two engines can sit
+  side by side and never mix.
 
 ## Running on a server
 
@@ -341,7 +374,7 @@ can run. A milestone is done when its check passes on R2025b.
 | M1 | Submodules and path; server-safe helpers: `checkout_cell_status_rev2` (claim, done, failed, stale; atomic lock), `get_rev_folder_number_rev1`, `check_rev_folders_rev2`, `server_status_rev3` (heartbeat in `rev_folder`, host name on any OS) | `which` resolves every called function to the recorded copy; two MATLAB processes claim 50 folders and no folder is claimed twice |
 | M2 | `init_sim_folder_single_entry_rev1` and the NSF example in `examples/` | `cell_sim_data` has the FSS_Neighborhood rev25 header in columns 1 to 42; `dpa_threshold` matches FSS_Neighborhood rev25 for the same row; the Rev folder loads in the Generic_Bugsplat rev17 wrapper without error |
 | M3 | Parts 0 to 2 with a `LossFcn` option | With free-space loss in place of ITM, the zone radius matches the closed form 10^((L - 20 log10 f - 32.44)/20) km within one grid cell |
-| M4 | ITM in part 1 | Owens Valley (the Rev 1003 setup in the NSF script) runs end to end; zone area and farthest distance are compared with a Generic_Bugsplat run of the same setup, and every difference is traced to SEADLib (ITM 1.2.2, its terrain) versus matlab_itm (ITM 1.4, 3DEP) |
+| M4 | ITM in part 1, both engines | Owens Valley (the Rev 1003 setup in the NSF script) runs end to end with `tf_itm_dll` 1 and 0 on Windows. With 1, zone area and farthest distance match a Generic_Bugsplat run of the same setup. The 0-versus-1 differences are reported and traced to ITM 1.4 versus 1.2.2 and 3DEP versus the USGS terrain |
 | M5 | Part 3 and the scrap | Two processes on one 10-location Rev folder run each folder once and merge once |
 | M6 | Compiled app, headless start | The compiled app runs the M5 folder on a Linux machine with MATLAB Runtime and no network, from staged terrain |
 | M7 | Server rate test | Measured ITM links per second per core on a server; the run-time estimate in `README.md` uses it |

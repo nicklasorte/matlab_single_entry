@@ -21,7 +21,7 @@ How to read it:
 
 | Function | Repository (copies) | Server issues found | Plan |
 |---|---|---|---|
-| `ITMP2P_mechanism_rev4_embed_height` | general_terrestrial_pathloss | NET | Replace: `itm_p2p_mechanism_rev1` (matlab_itm), same inputs without `app` and `parallel_flag` |
+| `ITMP2P_mechanism_rev4_embed_height` | general_terrestrial_pathloss | NET | Kept as is behind `tf_itm_dll` = 1 (Windows); `itm_p2p_mechanism_rev1` (matlab_itm) when 0, the default |
 | `P2001_mechanism_rev1` | general_terrestrial_pathloss | NET | Not used in rev 1 (ITM only); later `itu_p2001` repo |
 | `ParForWaitbarCreateMH_time` | Basic_Functions, General_Movelist, Generic_Bugsplat, general_terrestrial_pathloss (copies differ) | none | Reuse as is (submodule) |
 | `ParForWaitbarProgressMH_time` | Basic_Functions, General_Movelist, Generic_Bugsplat, general_terrestrial_pathloss (copies differ) | none | Reuse as is (submodule) |
@@ -47,17 +47,17 @@ How to read it:
 | `disp_progress` | Basic_Functions, Generic_Bugsplat, general_terrestrial_pathloss (copies differ) | none | Reuse as is (submodule) |
 | `disp_randfolder` | Basic_Functions, General_Movelist, general_terrestrial_pathloss (copies differ) | none | Reuse as is (submodule) |
 | `find_points_inside_contour_two_step` | Basic_Functions | none | Reuse as is (submodule) |
-| `find_refrac_itu452_par_GUI` | general_terrestrial_pathloss | none | Not needed: matlab_itm finds N0 per path |
-| `find_tropo_itu617_parfor_GUI` | general_terrestrial_pathloss | none | Not needed: matlab_itm finds the radio climate per path |
+| `find_refrac_itu452_par_GUI` | general_terrestrial_pathloss | none | Reuse as is when `tf_itm_dll` = 1 (SEADLib path calls it); not used when 0 (matlab_itm finds N0 per path) |
+| `find_tropo_itu617_parfor_GUI` | general_terrestrial_pathloss | none | Reuse as is when `tf_itm_dll` = 1 (SEADLib path calls it); not used when 0 (matlab_itm finds the climate per path) |
 | `finish_cell_status_rev1` | Basic_Functions | none | Reuse as is (submodule) |
-| `fix_inf_pathloss_rev1` | general_terrestrial_pathloss | pause | Reuse the logic; server-safe `_revN+1` in `src/` that changes only the flagged lines |
+| `fix_inf_pathloss_rev1` | general_terrestrial_pathloss | pause | Needed for `tf_itm_dll` = 1 (SEADLib's 1000, 1, and 999 dB values). Reuse the logic; server-safe `_revN+1` in `src/` that changes only the flagged lines |
 | `geo_buffer_azi_rev1` | Basic_Functions | none | Reuse as is (submodule) |
 | `get_rev_folder_number` | Basic_Functions | cd | Reuse the logic; server-safe `_revN+1` in `src/` that changes only the flagged lines |
 | `get_txt_value_GUI` | Basic_Functions, general_terrestrial_pathloss | none | Reuse as is (submodule) |
 | `grid_points_app` | Generic_Bugsplat | none | Reuse as is (submodule) |
 | `horizontal_antenna_loss_app` | General_Movelist | none | Reuse as is (submodule) |
 | `init_sim_folders_run_NSF_7ghz_rev1` | 7ghz_nsf_radioastro | basemap, cd | Pattern for `init_sim_folder_single_entry_rev1` (new); its run variables and header kept |
-| `itm_area_dist_array_sea_rev2` | general_terrestrial_pathloss | NET | Replace: `itm_area_rev1` (matlab_itm) loss-versus-distance curve |
+| `itm_area_dist_array_sea_rev2` | general_terrestrial_pathloss | NET | Kept as is behind `tf_itm_dll` = 1 (Windows); `itm_area_rev1` (matlab_itm) when 0, the default |
 | `load_data_FreqMHz` | General_Movelist, general_terrestrial_pathloss | none | Reuse as is (submodule) |
 | `load_data_Tpol` | General_Movelist, general_terrestrial_pathloss | none | Reuse as is (submodule) |
 | `load_data_bs_eirp_reductions` | Generic_Bugsplat | none | Reuse as is (submodule) |

@@ -22,7 +22,7 @@ on MATLAB Runtime. The plan is [PLAN.md](PLAN.md); the reuse list is
 - **Reuse first.** Call Nick's existing function from its submodule in
   `ext/`. Write a new revision in `src/` only when the original can't run
   unattended on a server (a key-wait `pause`, `cd`, a hard-coded drive
-  path, `getenv('COMPUTERNAME')`, a path split on `\`) or calls SEADLib.
+  path, `getenv('COMPUTERNAME')`, a path split on `\`). SEADLib stays available behind the `tf_itm_dll` flag; matlab_itm is the default.
   The new revision keeps the name with the next `_revN`, the same inputs,
   outputs, and variable names, and changes only those lines.
 - **Record sources.** Every reused or revised function gets a line in

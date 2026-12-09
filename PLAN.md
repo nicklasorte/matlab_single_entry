@@ -137,7 +137,7 @@ all use it, so the workbook and the code can't drift apart.
 | `Points` (optional) | One per antenna, keyed by `data_label1` | `base_protection_pts` for multi-antenna sites (the VLA and ngVLA rows in the NSF script) |
 | `Patterns` (optional) | Azimuth and gain columns per `pattern_id` | `array_ant_pattern` with `TF_Custom_Ant_Pattern` = 1 |
 | `Run` | One per run variable | One `.mat` file each in `rev_folder` |
-| `Cases` (optional) | One per sensitivity case | Overrides swept across every location (`mitigation_dB`, `bs_eirp`, `tx_height_m`, `reliability`, `clutter_pct`) |
+| `Cases` (optional) | One per sensitivity case | Overrides swept across every location (`mitigation_dB`, `bs_eirp`, `tx_height_m`, `reliability`) |
 | `README` | | How to fill it in; every column with its help text |
 | `Lists` | | Drop-down values |
 
@@ -149,14 +149,13 @@ columns.
 ### `Locations` columns
 
 The column names are the `cell_sim_data` header names (columns 1 to 42 and
-the appended columns 43 to 55), so a row maps to `cell_sim_data` with no
+the appended columns 43 to 52), so a row maps to `cell_sim_data` with no
 renaming.
 
 | Column | Required | Notes |
 |---|---|---|
 | `data_label1` | Always | Unique; letters, digits, `-`, `_`; names the folder |
 | `location_name`, `system_name` | Always | Carried into outputs |
-| `classification` | Always | `UNCLASSIFIED` or `CUI`; any other value is refused |
 | `gmf_num` | No | Serial number only, never GMF data |
 | `latitude`, `longitude` | Always | WGS84 decimal degrees; also fill `rx_lat`, `rx_lon` and, with no `Points` rows, `base_protection_pts` and `base_polygon` |
 | `rx_height` | Always | Meters above ground |
@@ -169,9 +168,7 @@ renaming.
 | `second_in_ratio` | No | Gives `dpa_second_threshold` |
 | `dpa_threshold` | No | A fixed threshold, dBm in `rx_if_bw_mhz`; skips the formula (the NSF rows use this) |
 | `fdr_tx_mask_id` | No | With FDR_itu_337, computes `fdr_dB` from a mask on the `Patterns` sheet instead of a typed value |
-| `clutter_pct` | No | P.2108 percentage at the base station end (itu_p2108); blank is no clutter |
 | `mc_percentile`, `second_mc_percentile`, `tf_ant_square`, `azimuth_step`, `tf_keyhole_ant` | No | Carried for the FSS_Neighborhood aggregate code, with its defaults |
-| `source` | Always | Where the row's values come from |
 | `notes` | No | Carried into outputs |
 
 ### `Run` values
@@ -297,17 +294,14 @@ of this list, never in between.
 |---|---|---|
 | 43 | `second_required_pathloss` | `ceil(bs_eirp_reductions - dpa_second_threshold)`; NaN when there is no second threshold |
 | 44 | `freq_mhz` | Frequency for this location (blank uses `FreqMHz`) |
-| 45 | `clutter_pct` | P.2108 percentage (blank: no clutter) |
-| 46 | `input_hash` | MD5 of the row and the run variables; reruns only changed locations |
-| 47 | `location_name` | From the workbook; carried into outputs |
-| 48 | `system_name` | From the workbook; carried into outputs |
-| 49 | `classification` | `UNCLASSIFIED` or `CUI`; marks output file names for CUI rows |
-| 50 | `pattern_id` | Key into the `Patterns` sheet for a tabulated pattern |
-| 51 | `fdr_tx_mask_id` | Key into the `Patterns` sheet for the FDR transmit mask |
-| 52 | `source` | Where the row's values come from |
-| 53 | `notes` | Carried into outputs |
-| 54 | `workbook_file` | Which workbook the row came from (several can feed one run) |
-| 55 | `workbook_row` | The row's number in Excel, for error messages |
+| 45 | `input_hash` | MD5 of the row and the run variables; reruns only changed locations |
+| 46 | `location_name` | From the workbook; carried into outputs |
+| 47 | `system_name` | From the workbook; carried into outputs |
+| 48 | `pattern_id` | Key into the `Patterns` sheet for a tabulated pattern |
+| 49 | `fdr_tx_mask_id` | Key into the `Patterns` sheet for the FDR transmit mask |
+| 50 | `notes` | Carried into outputs |
+| 51 | `workbook_file` | Which workbook the row came from (several can feed one run) |
+| 52 | `workbook_row` | The row's number in Excel, for error messages |
 
 The init script fills the computed columns the way FSS_Neighborhood rev25
 does (lines 288 to 328), reusing its formula:
@@ -346,8 +340,10 @@ Per location, the same steps Generic_Bugsplat runs. The ITM engine is set by
 1. **Path loss.** ITM point to point from each grid point to each
    protection point, with `itm_p2p_mechanism_rev1`, or SEADLib's
    `ITMP2P_mechanism_rev4_embed_height` when `tf_itm_dll` is 1, at `reliability`,
-   `confidence`, `FreqMHz`, and `Tpol`. Add P.2108 clutter when the row asks
-   for it, using the newest vectorized P.2108 in Nick's repositories.
+   `confidence`, `FreqMHz`, and `Tpol`. When `tf_clutter` is 1, add P.2108
+   clutter at the base station end with itu_p2108, using the ITM
+   `reliability` value as the P.2108 percentage of locations, as Nick's
+   part 1 code does. There is no separate clutter percentage.
 1. **Margin.** For each grid point, the margin is the largest over the
    protection points of (required path loss toward that point's azimuth)
    minus (path loss) minus `mitigation_dB`.

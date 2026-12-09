@@ -49,7 +49,7 @@ setup_single_entry_rev1
 42 are the FSS_Neighborhood rev25 header
 (`init_sim_folder_FSS_neigh_rev25_fdr_github.m`), unchanged, so the same
 file runs in Generic_Bugsplat and the FSS_Neighborhood aggregate code.
-Columns 43 to 55 are added for single entry and the input workbook. New
+Columns 43 to 52 are added for single entry and the input workbook. New
 fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
 
 | # | Field | Use |
@@ -98,17 +98,14 @@ fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
 | 42 | `ue_height_m` | 0 |
 | 43 | `second_required_pathloss` | From `dpa_second_threshold` |
 | 44 | `freq_mhz` | Per-location frequency (blank = `FreqMHz`) |
-| 45 | `clutter_pct` | P.2108 percent (blank = none) |
-| 46 | `input_hash` | Reruns only the locations whose inputs changed |
-| 47 | `location_name` | Shown in outputs |
-| 48 | `system_name` | Shown in outputs |
-| 49 | `classification` | `UNCLASSIFIED` or `CUI` |
-| 50 | `pattern_id` | Points to a pattern on the `Patterns` sheet |
-| 51 | `fdr_tx_mask_id` | Points to a transmit mask, for computing FDR |
-| 52 | `source` | Where the values came from |
-| 53 | `notes` | Shown in outputs |
-| 54 | `workbook_file` | Which workbook the row came from |
-| 55 | `workbook_row` | Excel row number, for error messages |
+| 45 | `input_hash` | Reruns only the locations whose inputs changed |
+| 46 | `location_name` | Shown in outputs |
+| 47 | `system_name` | Shown in outputs |
+| 48 | `pattern_id` | Points to a pattern on the `Patterns` sheet |
+| 49 | `fdr_tx_mask_id` | Points to a transmit mask, for computing FDR |
+| 50 | `notes` | Shown in outputs |
+| 51 | `workbook_file` | Which workbook the row came from |
+| 52 | `workbook_row` | Excel row number, for error messages |
 
 Computed fields, from the FSS_Neighborhood and NSF init scripts:
 
@@ -117,3 +114,6 @@ Computed fields, from the FSS_Neighborhood and NSF init scripts:
 - `dpa_second_threshold`: the same, with `second_in_ratio` in place of
   `in_ratio`
 - `required_pathloss` = ceil(`bs_eirp_reductions` − `dpa_threshold`)
+
+Clutter: when `tf_clutter` is 1, P.2108 clutter uses the ITM `reliability`
+value as its percentage of locations, so there is no separate clutter field.

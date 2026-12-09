@@ -15,7 +15,8 @@ at one shared `rev_folder` and works until every location is done.
 
 ## Goal
 
-1. On a desktop, an init script reads the location data and writes a
+1. On a desktop, an init script reads an Excel workbook that holds all the
+   run's data ([Input workbook](#input-workbook)) and writes a
    `Rev<sim_number>` folder: `cell_sim_data.mat`, one `.mat` file per run
    variable, and one subfolder per location. This works the way
    `init_sim_folders_run_NSF_7ghz_rev1.m` works today.
@@ -81,7 +82,7 @@ General_Movelist.
 | `nicklasorte/7GHz_NSF_RadioAstro`: `init_sim_folders_run_NSF_7ghz_rev1.m` | `2206cab` (2026-01-13) | The init script pattern, multi-antenna sites |
 | `nicklasorte/FSS_Neighborhood`: `init_sim_folder_FSS_neigh_rev25_fdr_github.m` | `af0f1ed` (2026-08-21) | The 42-column `cell_sim_data` header, the `dpa_threshold` formulas, `geo_sat_calc_rev1` |
 | `nicklasorte/matlab_itm`: `itm_pathloss_rev1`, `itm_p2p_mechanism_rev1`, `itm_area_rev1`, `itm_setup_rev1`, `build_itm_app_rev1`, README | `a59880a` (2026-11-21) | Path loss, terrain cache, compiled-app packaging |
-| Nick's 2.7 GHz single-entry tool (private repository) | `08589ab` | Lessons only: claim-then-work status, an atomic lock, no `pause`, atomic saves. No code or data from it goes into this public repository without Nick's approval (open decision 1). |
+| Nick's 2.7 GHz single-entry tool (private repository) | `08589ab` | Lessons and the input workbook design: claim-then-work status, an atomic lock, no `pause`, atomic saves; one column-definition function behind the reader, validator, and template. No code or data from it goes into this public repository without Nick's approval (open decision 1). |
 
 | `nicklasorte/Basic_Functions` | `a16f680` (2026-08-20) | Status, folders, retries, progress, geometry helpers |
 | `nicklasorte/General_Movelist` | `a00157b` (2026-11-24) | `load_data_*`, antenna loss, PEA lists |
@@ -113,6 +114,101 @@ tests and partial runs.
 Parts 0, 1, and 2 stay separate, as in Generic_Bugsplat, each with its own
 status file. Part 1 is almost all of the run time, and keeping it separate
 lets it run in chunks that resume mid-folder.
+
+## Input workbook
+
+All the data a run uses comes from one Excel workbook, the way the 2.7 GHz
+single-entry tool does it, in place of the hand-typed `cell_example_data`
+blocks in the NSF and FSS_Neighborhood init scripts. The init script reads
+it, checks every cell, and writes `cell_sim_data` and the run variables. A
+copy of the workbook goes into `rev_folder/run_inputs/`, so a run folder
+always shows what it was built from.
+
+One function, `input_columns_rev1`, defines every column: name, type
+(number, text, or list), whether it is required, default, allowed range,
+unit, and help text. The reader, the validator, and the template builder
+all use it, so the workbook and the code can't drift apart.
+
+### Sheets
+
+| Sheet | Rows | Becomes |
+|---|---|---|
+| `Locations` | One per location | One `cell_sim_data` row and one site folder |
+| `Points` (optional) | One per antenna, keyed by `data_label1` | `base_protection_pts` for multi-antenna sites (the VLA and ngVLA rows in the NSF script) |
+| `Patterns` (optional) | Azimuth and gain columns per `pattern_id` | `array_ant_pattern` with `TF_Custom_Ant_Pattern` = 1 |
+| `Run` | One per run variable | One `.mat` file each in `rev_folder` |
+| `Cases` (optional) | One per sensitivity case | Overrides swept across every location (`mitigation_dB`, `bs_eirp`, `tx_height_m`, `reliability`, `clutter_pct`) |
+| `README` | | How to fill it in; every column with its help text |
+| `Lists` | | Drop-down values |
+
+`make_template_rev1` writes a blank template and a filled example (the NSF
+radio astronomy sites, from public data in the 7GHz_NSF_RadioAstro
+workbooks), with drop-downs on list columns and range checks on number
+columns.
+
+### `Locations` columns
+
+The column names are the `cell_sim_data` header names (columns 1 to 42 and
+the appended columns 43 to 55), so a row maps to `cell_sim_data` with no
+renaming.
+
+| Column | Required | Notes |
+|---|---|---|
+| `data_label1` | Always | Unique; letters, digits, `-`, `_`; names the folder |
+| `location_name`, `system_name` | Always | Carried into outputs |
+| `classification` | Always | `UNCLASSIFIED` or `CUI`; any other value is refused |
+| `gmf_num` | No | Serial number only, never GMF data |
+| `latitude`, `longitude` | Always | WGS84 decimal degrees; also fill `rx_lat`, `rx_lon` and, with no `Points` rows, `base_protection_pts` and `base_polygon` |
+| `rx_height` | Always | Meters above ground |
+| `freq_mhz` | No | Blank uses `FreqMHz` on `Run` |
+| `rx_ant_gain_mb`, `ant_hor_beamwidth`, `min_ant_loss` | Pattern-dependent | Beamwidth model |
+| `min_azimuth`, `max_azimuth` | No | 0 and 360 rotate; equal values are a fixed beam |
+| `Antenna_Pattern_Str`, `pattern_id`, `ant_diamter_m` | Pattern-dependent | `omni`, `tabulated` (`Patterns` sheet), or an ITU pattern in `lib/` (`itu_antenna_appendix8_annex3`, `ant_gain_itu_465_rev2`, `antenna_pattern_rev2`) |
+| `Sat_ID`, `gs_azimuth`, `gs_elevation` | No | Earth stations: `geo_sat_calc_rev1` fills the pointing from `Sat_ID` |
+| `rx_if_bw_mhz`, `Noise_TempK` or `rx_nf`, `in_ratio`, `X_POL_dB`, `fdr_dB` | Unless `dpa_threshold` is given | Inputs to the FSS_Neighborhood threshold formula |
+| `second_in_ratio` | No | Gives `dpa_second_threshold` |
+| `dpa_threshold` | No | A fixed threshold, dBm in `rx_if_bw_mhz`; skips the formula (the NSF rows use this) |
+| `fdr_tx_mask_id` | No | With FDR_itu_337, computes `fdr_dB` from a mask on the `Patterns` sheet instead of a typed value |
+| `clutter_pct` | No | P.2108 percentage at the base station end (itu_p2108); blank is no clutter |
+| `mc_percentile`, `second_mc_percentile`, `tf_ant_square`, `azimuth_step`, `tf_keyhole_ant` | No | Carried for the FSS_Neighborhood aggregate code, with its defaults |
+| `source` | Always | Where the row's values come from |
+| `notes` | No | Carried into outputs |
+
+### `Run` values
+
+The run variables the NSF and FSS_Neighborhood init scripts save, with the
+NSF Rev 1003 values as the example: `sim_number`, `FreqMHz`,
+`reliability`, `confidence`, `Tpol`, `bs_eirp`, `tx_height_m`,
+`grid_spacing`, `sim_scale_factor`, `max_itm_dist_km`, `mitigation_dB`,
+`tf_clutter`, `tf_itm_dll`, and the server settings that aren't per run
+(`parallel_flag`, `workers`) stay on the app's command line. Each value has
+a source column. An unknown name or a non-number is an error.
+
+### Checks before anything is written
+
+- Every cell is read as text first, so `40 dBi` in a number column is an
+  error that names the cell, not a silent NaN.
+- Required, range, list, and cross-column rules come from
+  `input_columns_rev1` (for example: tabulated pattern needs a
+  `pattern_id` on `Patterns`; no threshold inputs and no `dpa_threshold`
+  is an error).
+- A row that fails is refused with the reasons in
+  `run_inputs/validation_report.xlsx`; it gets no folder. The rest of the
+  run goes ahead.
+- Several workbooks can feed one run (they must share `Run` and `Cases`
+  values, and `data_label1` can't repeat), the way the NSF script stacks
+  five spreadsheets.
+
+### Source of the code
+
+The 2.7 GHz tool already has this, tested: `input_columns_rev1`,
+`input_lists_rev1`, `read_input_workbook_rev1`, `validate_inputs_rev1`,
+`read_cases_rev1`, `build_cell_sim_data_rev1`, and `make_template_rev1`
+(which writes the Excel data validation into the sheet XML). Its columns
+are 2.7 GHz-specific (M.1851-2 radar patterns, Task A and Task B, 2.7 GHz
+tasking defaults). This repository is public, so the plan copies the
+generic logic and replaces the column and default definitions with the ones
+above (open decision 1).
 
 ## Run folder
 
@@ -191,14 +287,27 @@ the end, after column 42.
 | 40 | `tf_ue_grid` | 0 (base stations), as FSS_Neighborhood sets it; rev 1 rejects 1 |
 | 41, 42 | `ue_grid_km`, `ue_height_m` | 0, as FSS_Neighborhood sets them |
 
-Columns this repository appends:
+Columns this repository appends, after column 42. Every workbook column
+that isn't in the FSS_Neighborhood header is appended here under its
+workbook name, so a `cell_sim_data` row holds everything the run used and
+round-trips to the workbook row exactly. New fields are added at the end
+of this list, never in between.
 
 | # | Header | Content |
 |---|---|---|
 | 43 | `second_required_pathloss` | `ceil(bs_eirp_reductions - dpa_second_threshold)`; NaN when there is no second threshold |
 | 44 | `freq_mhz` | Frequency for this location (blank uses `FreqMHz`) |
-| 45 | `clutter_pct` | P.2108 percentage (blank uses `tf_clutter`) |
+| 45 | `clutter_pct` | P.2108 percentage (blank: no clutter) |
 | 46 | `input_hash` | MD5 of the row and the run variables; reruns only changed locations |
+| 47 | `location_name` | From the workbook; carried into outputs |
+| 48 | `system_name` | From the workbook; carried into outputs |
+| 49 | `classification` | `UNCLASSIFIED` or `CUI`; marks output file names for CUI rows |
+| 50 | `pattern_id` | Key into the `Patterns` sheet for a tabulated pattern |
+| 51 | `fdr_tx_mask_id` | Key into the `Patterns` sheet for the FDR transmit mask |
+| 52 | `source` | Where the row's values come from |
+| 53 | `notes` | Carried into outputs |
+| 54 | `workbook_file` | Which workbook the row came from (several can feed one run) |
+| 55 | `workbook_row` | The row's number in Excel, for error messages |
 
 The init script fills the computed columns the way FSS_Neighborhood rev25
 does (lines 288 to 328), reusing its formula:
@@ -391,7 +500,7 @@ can run. A milestone is done when its check passes on R2025b.
 |---|---|---|
 | M0 | This plan; `CLAUDE.md`; `data/SOURCES.md` with the commit of every helper the parts call | Nick approves the plan and the open decisions |
 | M1 | Server-safe helpers: `checkout_cell_status_rev2` (claim, done, failed, stale; atomic lock), `get_rev_folder_number_rev1`, `check_rev_folders_rev2`, `server_status_rev3` (heartbeat in `rev_folder`, host name on any OS) | `which` resolves every called function to `src/`, `lib/`, or a submodule; two MATLAB processes claim 50 folders and no folder is claimed twice |
-| M2 | `init_sim_folder_single_entry_rev1` and the NSF example in `examples/` | `cell_sim_data` has the FSS_Neighborhood rev25 header in columns 1 to 42; `dpa_threshold` matches FSS_Neighborhood rev25 for the same row; the Rev folder loads in the Generic_Bugsplat rev17 wrapper without error |
+| M2 | Input workbook (column definitions, reader, validator, template, NSF example workbook) and `init_sim_folder_single_entry_rev1` | A typo in any cell is refused with its cell named; the NSF example workbook builds a Rev folder and every workbook row round-trips through `cell_sim_data` unchanged; `cell_sim_data` has the FSS_Neighborhood rev25 header in columns 1 to 42; `dpa_threshold` matches FSS_Neighborhood rev25 for the same row; the Rev folder loads in the Generic_Bugsplat rev17 wrapper without error |
 | M3 | Parts 0 to 2 with a `LossFcn` option | With free-space loss in place of ITM, the zone radius matches the closed form 10^((L - 20 log10 f - 32.44)/20) km within one grid cell |
 | M4 | ITM in part 1, both engines | Owens Valley (the Rev 1003 setup in the NSF script) runs end to end with `tf_itm_dll` 1 and 0 on Windows. With 1, zone area and farthest distance match a Generic_Bugsplat run of the same setup. The 0-versus-1 differences are reported and traced to ITM 1.4 versus 1.2.2 and 3DEP versus the USGS terrain |
 | M5 | Part 3 and the scrap | Two processes on one 10-location Rev folder run each folder once and merge once |
@@ -412,11 +521,11 @@ can run. A milestone is done when its check passes on R2025b.
 
 Recommendations in brackets; the decisions are Nick's.
 
-1. **Lock and claim helpers.** `checkout_cell_status_rev1` (Basic_Functions)
-   doesn't exclude a second server. Fix it as `checkout_cell_status_rev2`
-   here, or copy the tested lock and claim helpers from the private 2.7 GHz
-   tool (this repository is public)? [Copy the generic helpers only, after
-   a check that they hold no 2.7 GHz content.]
+1. **Code from the private 2.7 GHz tool.** Copy its tested lock and claim
+   helpers and its workbook reader, validator, and template builder into
+   this public repository, with the 2.7 GHz column definitions and defaults
+   replaced? Or write them new from this plan? [Copy the generic logic
+   only, after a check that it holds no 2.7 GHz content.]
 1. **Fixed or adaptive grid.** A fixed grid at `grid_spacing` matches
    Generic_Bugsplat and makes M4's comparison direct. Adaptive edge
    refinement needs far fewer ITM links for the same edge resolution.

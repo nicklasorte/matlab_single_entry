@@ -3,7 +3,9 @@
 DRAFT//PRE-DECISIONAL. Generated December 9, 2026, by a static trace of
 function names from `wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev17`
 (Generic_Bugsplat `2b6caf4`) and `init_sim_folders_run_NSF_7ghz_rev1`
-(7GHz_NSF_RadioAstro `2206cab`), resolved against Basic_Functions
+(7GHz_NSF_RadioAstro `2206cab`), plus `geo_sat_calc_rev1`, which the FSS_Neighborhood rev25 init (`af0f1ed`)
+calls for the `cell_sim_data` header this plan adopts; resolved against
+Basic_Functions
 `a16f680`, General_Movelist `a00157b`, general_terrestrial_pathloss
 `17e5134`, and Generic_Bugsplat `2b6caf4`.
 
@@ -103,3 +105,4 @@ How to read it:
 | `wrapper_bugsplat_merge_folders_geoplot_pea2023_rev16` | Generic_Bugsplat | cd, pause | Superseded by rev17 |
 | `wrapper_grid_points_rev2_outside_USA` | Generic_Bugsplat | none | Reuse as is (submodule) |
 | `zone_pea_list_rev1` | General_Movelist | none | Reuse as is (submodule) |
+| `geo_sat_calc_rev1` | Basic_Functions | not traced (called from FSS_Neighborhood rev25 init) | Reuse as is, in init, for rows with a `Sat_ID` |

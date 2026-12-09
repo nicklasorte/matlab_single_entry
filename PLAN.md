@@ -76,7 +76,8 @@ General_Movelist.
 | Source | Commit | Used for |
 |---|---|---|
 | `nicklasorte/Generic_Bugsplat`: `wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev17.m`, `wrapper_bugsplat_create_folders_rev11.m`, `part0_grid_pts_azi_pathloss_folders_rev10_custant.m`, `part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev14.m`, `scrap_data_pop_geo_id_pea_ua_2023_rev12_zone.m`, `check_rev_folders.m`, `initialize_or_load_generic_status_rev1.m` | `2b6caf4` (2026-08-27) | The framework: run folder, parts, status files, merge |
-| `nicklasorte/7GHz_NSF_RadioAstro`: `init_sim_folders_run_NSF_7ghz_rev1.m` | `2206cab` (2026-01-13) | The init script, the 32-column `cell_sim_data` header, multi-antenna sites |
+| `nicklasorte/7GHz_NSF_RadioAstro`: `init_sim_folders_run_NSF_7ghz_rev1.m` | `2206cab` (2026-01-13) | The init script pattern, multi-antenna sites |
+| `nicklasorte/FSS_Neighborhood`: `init_sim_folder_FSS_neigh_rev25_fdr_github.m` | `af0f1ed` (2026-08-21) | The 42-column `cell_sim_data` header, the `dpa_threshold` formulas, `geo_sat_calc_rev1` |
 | `nicklasorte/matlab_itm`: `itm_pathloss_rev1`, `itm_p2p_mechanism_rev1`, `itm_area_rev1`, `itm_setup_rev1`, `build_itm_app_rev1`, README | `a59880a` (2026-11-21) | Path loss, terrain cache, compiled-app packaging |
 | Nick's 2.7 GHz single-entry tool (private repository) | `08589ab` | Lessons only: claim-then-work status, an atomic lock, no `pause`, atomic saves. No code or data from it goes into this public repository without Nick's approval (open decision 1). |
 
@@ -140,22 +141,81 @@ Rev<sim_number>/
 
 ### `cell_sim_data`
 
-Columns 1 to 32 are the header in `init_sim_folders_run_NSF_7ghz_rev1.m`
-(lines 41 to 72), unchanged, so the same file still runs in
-Generic_Bugsplat and General_Movelist. New columns go only at the end, as
-the census and PEA code expects. The ones this plan needs:
+`cell_sim_data` uses the 42-column header in FSS_Neighborhood
+`init_sim_folder_FSS_neigh_rev25_fdr_github.m` (`af0f1ed`, lines 29 to 71),
+unchanged and in the same order. Columns 1 to 32 are identical to the NSF
+radio astronomy header, so the Generic_Bugsplat parts, which look columns up
+by name, still find everything they read. The same file also runs in the
+FSS_Neighborhood aggregate code without conversion. New columns go only at
+the end, after column 42.
 
-| Column | Content | Why |
+| # | Header | Single-entry use |
 |---|---|---|
-| 33 `freq_mhz` | Frequency for this location (blank uses `FreqMHz`) | Locations in one run can sit in different sub-bands |
-| 34 `clutter_pct` | P.2108 percentage (blank uses `tf_clutter`) | Clutter set per location |
-| 35 `input_hash` | MD5 of the row and the run variables | Reruns only the locations whose inputs changed |
+| 1 | `data_label1` | Folder name |
+| 2, 3 | `latitude`, `longitude` | Location reference point |
+| 4 | `rx_bw_mhz` | Carried |
+| 5 | `rx_height` | Receive antenna height |
+| 6 | `ant_hor_beamwidth` | Antenna loss by azimuth (beamwidth model) |
+| 7, 8 | `min_azimuth`, `max_azimuth` | Pointing range; both 0 is a fixed beam |
+| 9 | `rx_ant_gain_mb` | Main-beam gain |
+| 10 | `rx_nf` | Carried |
+| 11 | `in_ratio` | Long-term I/N for `dpa_threshold` |
+| 12 | `min_ant_loss` | Antenna loss floor (beamwidth model) |
+| 13 | `fdr_dB` | FDR in `dpa_threshold` |
+| 14 | `dpa_threshold` | Computed by init (below) |
+| 15 | `required_pathloss` | Computed by init (below) |
+| 16 | `base_protection_pts` | Every antenna: lat, lon, height |
+| 17 | `base_polygon` | Location outline |
+| 18 | `gmf_num` | Serial number only; no GMF data in this repository |
+| 19, 20 | `rx_lat`, `rx_lon` | Carried |
+| 21 | `base_polyshape` | Carried |
+| 22 | `ant_diamter_m` | Antenna pattern input (spelling kept) |
+| 23 | `Sat_ID` | Satellite for `geo_sat_calc_rev1` (earth stations) |
+| 24 | `Noise_TempK` | Noise temperature for `dpa_threshold` |
+| 25 | `Ground_Elevation_m` | Carried; init fills it from matlab_itm terrain |
+| 26 | `Antenna_Pattern_Str` | Pattern name |
+| 27 | `rx_if_bw_mhz` | Bandwidth for `dpa_threshold` |
+| 28 | `array_ant_pattern` | Tabulated pattern (azimuth, gain) |
+| 29 | `TF_Custom_Ant_Pattern` | 1 uses `array_ant_pattern` |
+| 30 | `X_POL_dB` | Polarization loss in `dpa_threshold` |
+| 31, 32 | `gs_azimuth`, `gs_elevation` | Pointing; shifts the tabulated pattern |
+| 33 | `tf_ant_square` | Carried (aggregate antenna method) |
+| 34 | `second_in_ratio` | Short-term I/N for `dpa_second_threshold` |
+| 35 | `second_mc_percentile` | Carried (aggregate Monte Carlo) |
+| 36 | `mc_percentile` | Carried (aggregate Monte Carlo) |
+| 37 | `dpa_second_threshold` | Computed by init; NaN when `second_in_ratio` is blank |
+| 38 | `azimuth_step` | Carried |
+| 39 | `tf_keyhole_ant` | Carried (part 0 keyhole option) |
+| 40 | `tf_ue_grid` | 0 (base stations), as FSS_Neighborhood sets it; rev 1 rejects 1 |
+| 41, 42 | `ue_grid_km`, `ue_height_m` | 0, as FSS_Neighborhood sets them |
 
-The single-entry calculation reads `base_protection_pts` (every antenna's
-latitude, longitude, and height), `base_polygon`, `rx_height`,
-`min_azimuth`, `max_azimuth`, `ant_hor_beamwidth`, `min_ant_loss`,
-`TF_Custom_Ant_Pattern`, `array_ant_pattern`, `gs_azimuth`, `fdr_dB`,
-`dpa_threshold`, and `required_pathloss`.
+Columns this repository appends:
+
+| # | Header | Content |
+|---|---|---|
+| 43 | `second_required_pathloss` | `ceil(bs_eirp_reductions - dpa_second_threshold)`; NaN when there is no second threshold |
+| 44 | `freq_mhz` | Frequency for this location (blank uses `FreqMHz`) |
+| 45 | `clutter_pct` | P.2108 percentage (blank uses `tf_clutter`) |
+| 46 | `input_hash` | MD5 of the row and the run variables; reruns only changed locations |
+
+The init script fills the computed columns the way FSS_Neighborhood rev25
+does (lines 288 to 328), reusing its formula:
+
+- `dpa_threshold = -138.7 + 10*log10(rx_if_bw_mhz) + 10*log10(Noise_TempK)
+  + in_ratio + X_POL_dB + fdr_dB` (line 298), in dBm over `rx_if_bw_mhz`.
+  A row that gives `dpa_threshold` directly, as the NSF script does
+  (-111 dBm per 50 MHz), keeps it and skips the formula.
+- `dpa_second_threshold`: the same with `second_in_ratio` (line 313).
+- `required_pathloss = ceil(bs_eirp_reductions - dpa_threshold)`, as the NSF
+  script does (line 448).
+- `gs_azimuth` and `gs_elevation` from `geo_sat_calc_rev1`
+  (Basic_Functions), as FSS_Neighborhood calls it (line 133), for rows
+  with a `Sat_ID`.
+
+FSS_Neighborhood stops on `pause` when a threshold is NaN or when
+`TF_Custom_Ant_Pattern` isn't 1 (lines 299 to 306). The init script raises
+an error that names the row instead, and validates every row before it
+writes the Rev folder.
 
 ## The calculation
 
@@ -180,7 +240,8 @@ place of SEADLib:
    protection points of (required path loss toward that point's azimuth)
    minus (path loss) minus `mitigation_dB`.
 1. **Zone.** Points with margin above 0 dB, one zone per `mitigation_dB`
-   entry, as a polygon (convex or concave, as `tf_convex` sets in rev17),
+   entry and per threshold (`dpa_threshold`, and `dpa_second_threshold`
+   when it isn't NaN; open decision 10), as a polygon (convex or concave, as `tf_convex` sets in rev17),
    plus the farthest distance and the zone area.
 
 What changes from Generic_Bugsplat on purpose:
@@ -278,7 +339,7 @@ can run. A milestone is done when its check passes on R2025b.
 |---|---|---|
 | M0 | This plan; `CLAUDE.md`; `data/SOURCES.md` with the commit of every helper the parts call | Nick approves the plan and the open decisions |
 | M1 | Submodules and path; server-safe helpers: `checkout_cell_status_rev2` (claim, done, failed, stale; atomic lock), `get_rev_folder_number_rev1`, `check_rev_folders_rev2`, `server_status_rev3` (heartbeat in `rev_folder`, host name on any OS) | `which` resolves every called function to the recorded copy; two MATLAB processes claim 50 folders and no folder is claimed twice |
-| M2 | `init_sim_folder_single_entry_rev1` and the NSF example in `examples/` | The example Rev folder loads in the Generic_Bugsplat rev17 wrapper without error (column compatibility) |
+| M2 | `init_sim_folder_single_entry_rev1` and the NSF example in `examples/` | `cell_sim_data` has the FSS_Neighborhood rev25 header in columns 1 to 42; `dpa_threshold` matches FSS_Neighborhood rev25 for the same row; the Rev folder loads in the Generic_Bugsplat rev17 wrapper without error |
 | M3 | Parts 0 to 2 with a `LossFcn` option | With free-space loss in place of ITM, the zone radius matches the closed form 10^((L - 20 log10 f - 32.44)/20) km within one grid cell |
 | M4 | ITM in part 1 | Owens Valley (the Rev 1003 setup in the NSF script) runs end to end; zone area and farthest distance are compared with a Generic_Bugsplat run of the same setup, and every difference is traced to SEADLib (ITM 1.2.2, its terrain) versus matlab_itm (ITM 1.4, 3DEP) |
 | M5 | Part 3 and the scrap | Two processes on one 10-location Rev folder run each folder once and merge once |
@@ -328,3 +389,9 @@ Recommendations in brackets; the decisions are Nick's.
    Basic_Functions, general_terrestrial_pathloss, and Generic_Bugsplat as
    their next `_revN`, so the aggregate code gets the fixes too. [Build
    them here first; move them upstream after M6.]
+1. **Second threshold.** FSS_Neighborhood carries a short-term
+   `dpa_second_threshold`. Draw a second single-entry zone from it, or
+   leave it for the aggregate code? [Draw it when the row has one; it costs
+   no extra ITM.]
+1. **UE grid.** FSS_Neighborhood can grid UEs instead of base stations
+   (`tf_ue_grid`). [Base stations only in rev 1; error on 1.]

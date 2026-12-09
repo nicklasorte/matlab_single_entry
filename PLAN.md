@@ -1,0 +1,330 @@
+# matlab_single_entry: plan
+
+DRAFT//PRE-DECISIONAL. Plan only, rev 0, December 9, 2026. No code yet.
+
+This repository holds the single-entry coordination-zone code in MATLAB. It
+follows the Generic_Bugsplat framework that
+[7GHz_NSF_RadioAstro](https://github.com/nicklasorte/7GHz_NSF_RadioAstro)
+uses. It computes path loss with
+[matlab_itm](https://github.com/nicklasorte/matlab_itm). The code compiles to
+an app that runs on servers with the free MATLAB Runtime: each server points
+at one shared `rev_folder` and works until every location is done.
+
+## Goal
+
+1. On a desktop, an init script reads the location data and writes a
+   `Rev<sim_number>` folder: `cell_sim_data.mat`, one `.mat` file per run
+   variable, and one subfolder per location. This works the way
+   `init_sim_folders_run_NSF_7ghz_rev1.m` works today.
+1. On one or more servers, the compiled app takes `rev_folder` and the
+   Generic_Bugsplat flags, then claims a location folder no other server
+   has, runs it, marks it done, and moves on.
+1. When every folder is done, one server merges the results into tables,
+   zone polygons, KML files, and maps.
+
+The app never waits for a key press. A crashed server loses only the folder
+it was on, and a rerun picks up where the last run stopped.
+
+## Reuse first
+
+Nick's existing functions do almost all of this already. The rule for this
+repository: call the existing function from its own repository; write a
+new revision here only where the existing one can't run unattended on a
+server or calls SEADLib. A static trace from the rev17 wrapper and the NSF
+init script reaches 84 functions in five repositories
+([docs/function_inventory.md](docs/function_inventory.md)):
+
+| Plan | Functions | Examples |
+|---|---|---|
+| Reuse as is, from its repository (8 of them plots that need an offline basemap check) | 57 | `persistent_var_exist_with_corruption`, `load_data_*`, `start_parpool_poolsize_app`, `nearestpoint_app`, `geo_buffer_azi_rev1`, `horizontal_antenna_loss_app`, `calc_antenna_f1245_rev1`, `polymerge_multi_miti_rev1`, `pea_impact_overlap_xor_2020_rev2`, `zone_pea_list_rev1`, the plot functions |
+| Reuse the logic; a server-safe next revision here that changes only the flagged lines | 13 | `part0_grid_pts_azi_pathloss_folders_rev10_custant` to `_rev11`, `part1_calc_pathloss_clutter2108_dist_max64_rev14` to `_rev15`, `part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev14` to `_rev15`, `checkout_cell_status_rev1` to `_rev2`, `server_status_rev2` to `_rev3` |
+| Replace with matlab_itm | 2 | `ITMP2P_mechanism_rev4_embed_height` to `itm_p2p_mechanism_rev1`; `itm_area_dist_array_sea_rev2` to `itm_area_rev1` |
+| Not needed (matlab_itm does it) or not used in rev 1 | 6 | `find_refrac_itu452_par_GUI`, `find_tropo_itu617_parfor_GUI`, TIREM and P.2001 mechanisms |
+| Superseded by a newer revision on the chain | 4 | wrapper rev16, part0 rev7, part1 rev13, scrap rev9 |
+| Patterns for the two new entry points | 2 | NSF init script, rev17 wrapper |
+
+"Flagged" means a `pause` that waits for a key, a `cd`, a hard-coded
+`C:\` or `Z:\` path, `getenv('COMPUTERNAME')` (empty on Linux), or a path
+split on `\`. The new revision keeps the original's name with the next
+`_revN`, its inputs and outputs, and its variable names, so a diff against
+the original shows only those lines.
+
+The trace follows names that appear in code; a function reached only
+through a string (`feval`, a callback) doesn't show. M0 reruns the trace
+in MATLAB with `matlab.codetools.requiredFilesAndProducts`, which also
+lists the toolboxes the compiled app needs.
+
+Nine functions have copies in more than one repository that differ (for
+example `check_rev_folders`, `disp_progress`, `server_status_rev2`,
+`ParForWaitbarCreateMH_time`). The shallow clones carry the same commit
+date for each file, so "newest" can't be read from git. M0 diffs each set
+and records the chosen copy in `data/SOURCES.md`; the path order in
+`setup_single_entry_rev1` and the build then puts that copy first.
+
+## What "single entry" means here
+
+Single entry is one base station at a time, not the aggregate. For each
+base station grid point, the code asks one question: does this base station
+alone exceed the protection threshold at any protection point of the
+location? The zone is the set of grid points where the answer is yes, one
+zone per entry in `mitigation_dB`. This is the calculation Generic_Bugsplat
+already does (the "bugsplat"). The aggregate move-list analysis stays in
+General_Movelist.
+
+## Sources read
+
+| Source | Commit | Used for |
+|---|---|---|
+| `nicklasorte/Generic_Bugsplat`: `wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev17.m`, `wrapper_bugsplat_create_folders_rev11.m`, `part0_grid_pts_azi_pathloss_folders_rev10_custant.m`, `part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev14.m`, `scrap_data_pop_geo_id_pea_ua_2023_rev12_zone.m`, `check_rev_folders.m`, `initialize_or_load_generic_status_rev1.m` | `2b6caf4` (2026-08-27) | The framework: run folder, parts, status files, merge |
+| `nicklasorte/7GHz_NSF_RadioAstro`: `init_sim_folders_run_NSF_7ghz_rev1.m` | `2206cab` (2026-01-13) | The init script, the 32-column `cell_sim_data` header, multi-antenna sites |
+| `nicklasorte/matlab_itm`: `itm_pathloss_rev1`, `itm_p2p_mechanism_rev1`, `itm_area_rev1`, `itm_setup_rev1`, `build_itm_app_rev1`, README | `a59880a` (2026-11-21) | Path loss, terrain cache, compiled-app packaging |
+| Nick's 2.7 GHz single-entry tool (private repository) | `08589ab` | Lessons only: claim-then-work status, an atomic lock, no `pause`, atomic saves. No code or data from it goes into this public repository without Nick's approval (open decision 1). |
+
+| `nicklasorte/Basic_Functions` | `a16f680` (2026-08-20) | Status, folders, retries, progress, geometry helpers |
+| `nicklasorte/General_Movelist` | `a00157b` (2026-11-24) | `load_data_*`, antenna loss, PEA lists |
+| `nicklasorte/general_terrestrial_pathloss` | `17e5134` (2026-07-07) | Part 1, chunked path loss, P.2108, heartbeat |
+
+## How it runs
+
+```text
+init_sim_folder_single_entry_rev1(app, ...)        once, on a desktop
+  -> <sim_folder>/Rev<sim_number>/                 shared drive
+       cell_sim_data.mat, FreqMHz.mat, reliability.mat, ...   one variable per file
+       Rev<sim_number>_array_dist_pl.mat           ITM area-mode loss vs distance
+       <data_label1>/                              one folder per location
+
+SingleEntryTool (compiled; one or more per server)
+  -> wrapper_single_entry_rev1(app, rev_folder, parallel_flag, workers,
+                               tf_server_status, tf_recalculate, tf_rescrap_rev_data)
+       part0_grid_pts_azi_pathloss_folders_rev11_custant          (from rev10) grid of BS points
+       part1_calc_pathloss_clutter2108_dist_max64_rev15           (from rev14) ITM via matlab_itm
+       part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev15  (from rev14) zones
+       scrap_data_pop_geo_id_pea_ua_2023_rev13_zone               (from rev12) merge, census, PEA
+```
+
+The wrapper keeps the first seven arguments of the Generic_Bugsplat rev17
+wrapper, in the same order, so the operator procedure doesn't change.
+Name-value options after them (`LossFcn`, `Sites`, `MaxSeconds`) exist for
+tests and partial runs.
+
+Parts 0, 1, and 2 stay separate, as in Generic_Bugsplat, each with its own
+status file. Part 1 is almost all of the run time, and keeping it separate
+lets it run in chunks that resume mid-folder.
+
+## Run folder
+
+```text
+Rev<sim_number>/
+  cell_sim_data.mat                        header row, then one row per location
+  FreqMHz.mat  reliability.mat  confidence.mat  Tpol.mat
+  grid_spacing.mat  mitigation_dB.mat  tx_height_m.mat  bs_eirp_reductions.mat
+  sim_scale_factor.mat  max_itm_dist_km.mat  tf_clutter.mat
+  norm_aas_zero_elevation_data.mat
+  Rev<sim_number>_array_dist_pl.mat        loss vs distance (part 0 sizes the grid from it)
+  run_inputs/                              copy of the source files; validation report
+  terrain_manifest.mat                     tiles every location needs (from init)
+  cell_<sim_number>_<part>_status.mat      one per part: data_label1, status, server, time
+  locks/                                   short-lived lock folders
+  server_status/<server>.mat               heartbeat: time, folder, part
+  <data_label1>/
+    <data_label1>_base_protection_pts.mat
+    <data_label1>_base_polygon.mat
+    <data_label1>_sim_array_list_bs.mat    grid points: lat, lon, height, azimuth, distance
+    ITM_pathloss_<point_idx>_<data_label1>_<sim_number>.mat   saved in chunks
+    <data_label1>_margin_<sim_number>.mat
+    <data_label1>_zone_<mitigation>_<sim_number>.mat / .kml / .png
+    <data_label1>_file_<sim_number>_<part>_status.mat         marker per part
+    <data_label1>_error.txt                only when the folder failed
+  scrap/                                   merged tables, zones, map, Excel
+```
+
+### `cell_sim_data`
+
+Columns 1 to 32 are the header in `init_sim_folders_run_NSF_7ghz_rev1.m`
+(lines 41 to 72), unchanged, so the same file still runs in
+Generic_Bugsplat and General_Movelist. New columns go only at the end, as
+the census and PEA code expects. The ones this plan needs:
+
+| Column | Content | Why |
+|---|---|---|
+| 33 `freq_mhz` | Frequency for this location (blank uses `FreqMHz`) | Locations in one run can sit in different sub-bands |
+| 34 `clutter_pct` | P.2108 percentage (blank uses `tf_clutter`) | Clutter set per location |
+| 35 `input_hash` | MD5 of the row and the run variables | Reruns only the locations whose inputs changed |
+
+The single-entry calculation reads `base_protection_pts` (every antenna's
+latitude, longitude, and height), `base_polygon`, `rx_height`,
+`min_azimuth`, `max_azimuth`, `ant_hor_beamwidth`, `min_ant_loss`,
+`TF_Custom_Ant_Pattern`, `array_ant_pattern`, `gs_azimuth`, `fdr_dB`,
+`dpa_threshold`, and `required_pathloss`.
+
+## The calculation
+
+Per location, the same steps Generic_Bugsplat runs, with matlab_itm in
+place of SEADLib:
+
+1. **Required path loss.** `required_pathloss = ceil(bs_eirp_reductions -
+   dpa_threshold)`, as in the NSF init script (line 448), then reduced by
+   the receive antenna's gain toward each azimuth (custom pattern shifted
+   by `gs_azimuth`, or the beamwidth model with `min_ant_loss`).
+1. **Grid extent.** Look up each azimuth's required path loss in
+   `array_dist_pl` (ITM area mode, from `itm_area_rev1`), multiply the
+   distance by `sim_scale_factor`, and cap it at `max_itm_dist_km`. Buffer
+   every protection point by it and lay a grid at `grid_spacing` inside,
+   dropping water points.
+1. **Path loss.** ITM point to point from each grid point to each
+   protection point, with `itm_p2p_mechanism_rev1` (the drop-in replacement
+   for `ITMP2P_mechanism_rev4_embed_height`), at `reliability`,
+   `confidence`, `FreqMHz`, and `Tpol`. Add P.2108 clutter when the row asks
+   for it, using the newest vectorized P.2108 in Nick's repositories.
+1. **Margin.** For each grid point, the margin is the largest over the
+   protection points of (required path loss toward that point's azimuth)
+   minus (path loss) minus `mitigation_dB`.
+1. **Zone.** Points with margin above 0 dB, one zone per `mitigation_dB`
+   entry, as a polygon (convex or concave, as `tf_convex` sets in rev17),
+   plus the farthest distance and the zone area.
+
+What changes from Generic_Bugsplat on purpose:
+
+| Generic_Bugsplat today | This repository | Why |
+|---|---|---|
+| SEADLib.dll through `ITMP2P_mechanism_rev4_embed_height`; Windows only; failures become 1000 dB silently | `itm_p2p_mechanism_rev1` from matlab_itm; ITM 1.4; failures raise an error that names the link | Runs on Linux servers; loud failures |
+| `itm_area_dist_array_sea_rev2` | `itm_area_rev1` | Same curve, no DLL |
+| `pause` on a problem (part0 lines 138, 226, 308, 353, 433; wrapper `reliability` check) | `error()` with an identifier; the folder gets status 2 and an error file; the loop moves on | A paused compiled app hangs a server forever |
+| `cd(rev_folder)` and hard-coded `C:\` paths | Every path built with `fullfile` from `rev_folder` | Several apps share one process tree; Linux paths |
+| `check_rev_folders` splits the path on `\` | `fileparts` | Breaks on Linux and macOS |
+| Status changes only when a folder finishes | Claim first (status 3, server, time), then work; a stale claim can be taken back | Two servers otherwise run the same folder |
+| `checkout_cell_status_rev1` checks for a file, then saves one | Lock with `java.nio.file.Files.createDirectory`, which fails if the folder exists; 10-minute stale timeout; a wait limit that ends in an error | Two servers can both see "no file" |
+| `RandStream('mt19937ar','Seed','shuffle')` result unused, then the global stream reseeded | A dedicated clock-seeded `RandStream` for folder order | Folder order differs per server without touching the global stream |
+| `save` in a retry loop | Save to a temporary name, then `movefile` | A crash mid-save can't leave a corrupt file |
+| `ParForWaitbarCreateMH_time` opens a `waitbar` figure | Kept on the desktop; skipped when the app runs headless (no display on a Linux server) | A figure call can fail without a display |
+| Plots with `geobasemap` | Kept; servers use a basemap that needs no network, or skip the PNG and write the KML | Basemap tiles download at plot time |
+| One `reliability` only (wrapper pauses otherwise) | An array of reliabilities gives one zone set each; matlab_itm evaluates all of them in one geometry pass | No extra ITM cost |
+
+## Running on a server
+
+- **Entry.** The compiled app's main function parses command-line
+  arguments when `isdeployed`, so a scheduled task can start it:
+  `SingleEntryTool "/mnt/sims/Rev1003" parallel_flag=1 workers=16
+  tf_server_status=1`. With no arguments it opens a small window with the
+  same controls as the Generic_Bugsplat app.
+- **No path setup when deployed.** Skip `addpath` when `isdeployed`; find
+  packaged data files under `ctfroot`.
+- **`app` first.** Every function takes `app` first. Pass a number to print
+  to the command window, so the same code runs in MATLAB, in the app, and
+  headless. Progress goes through one message function, never `disp`.
+- **Terrain.** The init script calls `itm_setup_rev1(region=...)` for the
+  bounding box of every location's grid extent and writes
+  `terrain_manifest.mat`. Servers set `MATLAB_ITM_TERRAIN_DIR` to a shared
+  tile cache and call matlab_itm with `download=false`; at startup the app
+  checks the manifest and lists any missing tiles before it claims a
+  folder. matlab_itm writes tiles atomically, so servers can share one
+  cache.
+- **ITU maps.** The build packages matlab_itm's climate and refractivity
+  maps, as `build_itm_app_rev1` does, so the app needs no network.
+- **Parallel.** `parallel_flag=1` runs part 1 chunks in `parfor`; `workers`
+  caps the pool. Each chunk saves before the next starts.
+- **Runtime release.** The servers run the MATLAB Runtime release that
+  built the app (R2025b).
+
+## Repository layout
+
+```text
+matlab_single_entry/
+  init_sim_folder_single_entry_rev1.m     build a Rev folder
+  wrapper_single_entry_rev1.m             run a Rev folder (servers)
+  single_entry_app_rev1.m                 compiled app entry, window or headless
+  setup_single_entry_rev1.m               paths for desktop use
+  buildfile.m                             checkcode, tests, compile
+  src/                                    only the new and server-safe revisions
+  ext/                                    git submodules, each pinned to a commit
+    matlab_itm/
+    Basic_Functions/
+    General_Movelist/
+    general_terrestrial_pathloss/
+    Generic_Bugsplat/
+  examples/                               a public example run (NSF radio astronomy sites)
+  tests/                                  one test per new function; free-space fixture
+  tools/build_single_entry_app_rev1.m     MATLAB Compiler build
+  docs/function_inventory.md              every function the chain reaches, and its plan
+  data/SOURCES.md                         the chosen copy of every reused function
+```
+
+Every dependency comes in as a git submodule pinned to a commit, so a clone
+(or MATLAB's `gitclone(..., RecurseSubmodules=true)`) gets the exact
+versions the results used, and an update is one visible commit here.
+
+Path order is `src/` first, then `ext/matlab_itm`, then the four other
+repositories in the order M0 records. A server-safe revision has a new
+name, so nothing in `src/` shadows an original by accident; a test checks
+that `which` resolves every function the app calls to the expected file.
+
+The build (`tools/build_single_entry_app_rev1.m`) passes the entry
+function to `compiler.build.standaloneApplication` with `src/` and the
+submodules on the path, and adds matlab_itm's data files the way
+`build_itm_app_rev1` does. MATLAB Compiler packages only the functions the
+app reaches, so the large repositories don't bloat the app.
+
+Data files the reused code loads (census and PEA `.mat` files, for
+example `cell_pea_census_data.mat` and `Cascade_new_full_census_2010.mat`
+in Generic_Bugsplat) are listed in `data/SOURCES.md` and packaged with the
+app or staged on the shared drive (open decision 8).
+
+## Milestones
+
+Each milestone ends with a check that someone other than the code's author
+can run. A milestone is done when its check passes on R2025b.
+
+| # | Deliverable | Done when |
+|---|---|---|
+| M0 | This plan; `CLAUDE.md`; `data/SOURCES.md` with the commit of every helper the parts call | Nick approves the plan and the open decisions |
+| M1 | Submodules and path; server-safe helpers: `checkout_cell_status_rev2` (claim, done, failed, stale; atomic lock), `get_rev_folder_number_rev1`, `check_rev_folders_rev2`, `server_status_rev3` (heartbeat in `rev_folder`, host name on any OS) | `which` resolves every called function to the recorded copy; two MATLAB processes claim 50 folders and no folder is claimed twice |
+| M2 | `init_sim_folder_single_entry_rev1` and the NSF example in `examples/` | The example Rev folder loads in the Generic_Bugsplat rev17 wrapper without error (column compatibility) |
+| M3 | Parts 0 to 2 with a `LossFcn` option | With free-space loss in place of ITM, the zone radius matches the closed form 10^((L - 20 log10 f - 32.44)/20) km within one grid cell |
+| M4 | ITM in part 1 | Owens Valley (the Rev 1003 setup in the NSF script) runs end to end; zone area and farthest distance are compared with a Generic_Bugsplat run of the same setup, and every difference is traced to SEADLib (ITM 1.2.2, its terrain) versus matlab_itm (ITM 1.4, 3DEP) |
+| M5 | Part 3 and the scrap | Two processes on one 10-location Rev folder run each folder once and merge once |
+| M6 | Compiled app, headless start | The compiled app runs the M5 folder on a Linux machine with MATLAB Runtime and no network, from staged terrain |
+| M7 | Server rate test | Measured ITM links per second per core on a server; the run-time estimate in `README.md` uses it |
+| M8 | Census and PEA impact of each zone | Population in one zone matches `scrap_data_pop_geo_id_pea_ua_2023_rev12_zone` within the tract method's rounding |
+
+## Checks that run on every change
+
+- `buildtool`: `checkcode` with no new warnings, then every test.
+- Tests that need matlab_itm or terrain are filtered, not failed, when it's
+  missing, so the suite runs anywhere.
+- A NaN or infinite loss, gain, or margin is an error, not a zero (MATLAB's
+  `max(0, NaN)` returns 0).
+- Physical bound: no ITM loss below free-space loss for the same path.
+
+## Open decisions
+
+Recommendations in brackets; the decisions are Nick's.
+
+1. **Lock and claim helpers.** `checkout_cell_status_rev1` (Basic_Functions)
+   doesn't exclude a second server. Fix it as `checkout_cell_status_rev2`
+   here, or copy the tested lock and claim helpers from the private 2.7 GHz
+   tool (this repository is public)? [Copy the generic helpers only, after
+   a check that they hold no 2.7 GHz content.]
+1. **Fixed or adaptive grid.** A fixed grid at `grid_spacing` matches
+   Generic_Bugsplat and makes M4's comparison direct. Adaptive edge
+   refinement needs far fewer ITM links for the same edge resolution.
+   [Fixed for rev 1; adaptive as a `_rev2` part 0 to 2 after M4.]
+1. **Shared drive and server operating system.** Where `rev_folder` lives,
+   and whether servers are Windows or Linux. The plan supports both.
+1. **Internet on the servers.** If none, terrain staging (above) is
+   required before every run.
+1. **Base station EIRP by azimuth.** The NSF script saves
+   `norm_aas_zero_elevation_data` but sets `bs_down_tilt_reduction` to 0.
+   Use the AAS pattern in the margin, or keep a flat EIRP? [Flat for rev 1,
+   matching the NSF runs; AAS as an option.]
+1. **Both directions.** Generic_Bugsplat runs base station to federal
+   receiver only. Add federal transmitter to base station receiver here?
+   [Not in rev 1.]
+1. **Failed folders.** [Status 2 with an error file; listed in the scrap;
+   retried on the next run when their inputs or the code changed.]
+1. **Census and PEA data files.** Package them in the app, or stage them on
+   the shared drive? [Stage on the shared drive; they change more often
+   than the code.]
+1. **Fix upstream or here.** The server-safe revisions could go back into
+   Basic_Functions, general_terrestrial_pathloss, and Generic_Bugsplat as
+   their next `_revN`, so the aggregate code gets the fixes too. [Build
+   them here first; move them upstream after M6.]

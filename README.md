@@ -42,3 +42,78 @@ setup_single_entry_rev1
 - `data/`: the `.mat` files the `lib/` code loads.
 - `reference/`: the NSF radio astronomy and FSS_Neighborhood init scripts
   this tool follows (not on the path).
+
+## `cell_sim_data` fields
+
+`cell_sim_data` has a header row, then one row per location. Columns 1 to
+42 are the FSS_Neighborhood rev25 header
+(`init_sim_folder_FSS_neigh_rev25_fdr_github.m`), unchanged, so the same
+file runs in Generic_Bugsplat and the FSS_Neighborhood aggregate code.
+Columns 43 to 55 are added for single entry and the input workbook. New
+fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
+
+| # | Field | Use |
+|---|---|---|
+| 1 | `data_label1` | Location ID and folder name |
+| 2 | `latitude` | Reference point |
+| 3 | `longitude` | Reference point |
+| 4 | `rx_bw_mhz` | Kept for the aggregate code |
+| 5 | `rx_height` | Receive antenna height (m) |
+| 6 | `ant_hor_beamwidth` | Beamwidth antenna model |
+| 7 | `min_azimuth` | Pointing range start |
+| 8 | `max_azimuth` | Pointing range end (equal to 7 = fixed beam) |
+| 9 | `rx_ant_gain_mb` | Main-beam gain |
+| 10 | `rx_nf` | Noise figure |
+| 11 | `in_ratio` | Long-term I/N |
+| 12 | `min_ant_loss` | Antenna loss floor |
+| 13 | `fdr_dB` | FDR |
+| 14 | `dpa_threshold` | Computed (or given directly) |
+| 15 | `required_pathloss` | Computed |
+| 16 | `base_protection_pts` | Every antenna: lat, lon, height |
+| 17 | `base_polygon` | Location outline |
+| 18 | `gmf_num` | Serial number only |
+| 19 | `rx_lat` | Kept for the aggregate code |
+| 20 | `rx_lon` | Kept for the aggregate code |
+| 21 | `base_polyshape` | Kept for the aggregate code |
+| 22 | `ant_diamter_m` | Antenna diameter (spelling kept) |
+| 23 | `Sat_ID` | Satellite, for earth station pointing |
+| 24 | `Noise_TempK` | Noise temperature |
+| 25 | `Ground_Elevation_m` | Filled from terrain |
+| 26 | `Antenna_Pattern_Str` | Pattern name |
+| 27 | `rx_if_bw_mhz` | Threshold bandwidth |
+| 28 | `array_ant_pattern` | Tabulated pattern |
+| 29 | `TF_Custom_Ant_Pattern` | 1 = use the tabulated pattern |
+| 30 | `X_POL_dB` | Polarization loss |
+| 31 | `gs_azimuth` | Pointing azimuth |
+| 32 | `gs_elevation` | Pointing elevation |
+| 33 | `tf_ant_square` | Kept for the aggregate code |
+| 34 | `second_in_ratio` | Short-term I/N |
+| 35 | `second_mc_percentile` | Kept for the aggregate code |
+| 36 | `mc_percentile` | Kept for the aggregate code |
+| 37 | `dpa_second_threshold` | Computed; NaN if there's no short-term I/N |
+| 38 | `azimuth_step` | Kept for the aggregate code |
+| 39 | `tf_keyhole_ant` | Kept for the aggregate code |
+| 40 | `tf_ue_grid` | 0 = base stations |
+| 41 | `ue_grid_km` | 0 |
+| 42 | `ue_height_m` | 0 |
+| 43 | `second_required_pathloss` | From `dpa_second_threshold` |
+| 44 | `freq_mhz` | Per-location frequency (blank = `FreqMHz`) |
+| 45 | `clutter_pct` | P.2108 percent (blank = none) |
+| 46 | `input_hash` | Reruns only the locations whose inputs changed |
+| 47 | `location_name` | Shown in outputs |
+| 48 | `system_name` | Shown in outputs |
+| 49 | `classification` | `UNCLASSIFIED` or `CUI` |
+| 50 | `pattern_id` | Points to a pattern on the `Patterns` sheet |
+| 51 | `fdr_tx_mask_id` | Points to a transmit mask, for computing FDR |
+| 52 | `source` | Where the values came from |
+| 53 | `notes` | Shown in outputs |
+| 54 | `workbook_file` | Which workbook the row came from |
+| 55 | `workbook_row` | Excel row number, for error messages |
+
+Computed fields, from the FSS_Neighborhood and NSF init scripts:
+
+- `dpa_threshold` = −138.7 + 10·log10(`rx_if_bw_mhz`) +
+  10·log10(`Noise_TempK`) + `in_ratio` + `X_POL_dB` + `fdr_dB`
+- `dpa_second_threshold`: the same, with `second_in_ratio` in place of
+  `in_ratio`
+- `required_pathloss` = ceil(`bs_eirp_reductions` − `dpa_threshold`)

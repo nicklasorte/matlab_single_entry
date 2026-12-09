@@ -13,14 +13,17 @@ on MATLAB Runtime. The plan is [PLAN.md](PLAN.md); the reuse list is
 
 ## Start of every session
 
-1. `git pull` and `git submodule update --init`.
+1. `git pull` and `git submodule update --init`, then
+   `setup_single_entry_rev1` in MATLAB.
 1. Read `PLAN.md` (status, milestones, open decisions).
 1. Check `docs/function_inventory.md` before writing any function.
 
 ## Rules
 
-- **Reuse first.** Call Nick's existing function from its submodule in
-  `ext/`. Write a new revision in `src/` only when the original can't run
+- **Reuse first.** Nick's existing functions are in `lib/`, copied
+  unchanged; call them. Don't edit `lib/`, `data/`, or `reference/`. Only
+  matlab_itm, itu_p2108, and FDR_itu_337 are linked (submodules in `ext/`).
+  Write a new revision in `src/` only when the original can't run
   unattended on a server (a key-wait `pause`, `cd`, a hard-coded drive
   path, `getenv('COMPUTERNAME')`, a path split on `\`). SEADLib stays available behind the `tf_itm_dll` flag; matlab_itm is the default.
   The new revision keeps the name with the next `_revN`, the same inputs,

@@ -1,0 +1,9 @@
+[submodule "ext/matlab_itm"]
+	path = ext/matlab_itm
+	url = https://github.com/nicklasorte/matlab_itm
+[submodule "ext/itu_p2108"]
+	path = ext/itu_p2108
+	url = https://github.com/nicklasorte/itu_p2108
+[submodule "ext/FDR_itu_337"]
+	path = ext/FDR_itu_337
+	url = https://github.com/nicklasorte/FDR_itu_337

@@ -1,6 +1,9 @@
 # matlab_single_entry: plan
 
-DRAFT//PRE-DECISIONAL. Plan only, rev 0, December 9, 2026. No code yet.
+DRAFT//PRE-DECISIONAL. Rev 1, December 9, 2026. Status: the reused code is in
+`lib/` and `data/`, the linked repositories are in `ext/`, and
+`setup_single_entry_rev1` sets the path. The new code (init, wrapper,
+server-safe revisions, app) starts at M1.
 
 This repository holds the single-entry coordination-zone code in MATLAB. It
 follows the Generic_Bugsplat framework that
@@ -28,7 +31,7 @@ it was on, and a rerun picks up where the last run stopped.
 ## Reuse first
 
 Nick's existing functions do almost all of this already. The rule for this
-repository: call the existing function from its own repository; write a
+repository: copy the existing function into `lib/` unchanged and call it; write a
 new revision here only where the existing one can't run unattended on a
 server. SEADLib stays available behind a flag (`tf_itm_dll`). A static trace from the rev17 wrapper and the NSF
 init script reaches 84 functions in five repositories
@@ -36,7 +39,7 @@ init script reaches 84 functions in five repositories
 
 | Plan | Functions | Examples |
 |---|---|---|
-| Reuse as is, from its repository (8 of them plots that need an offline basemap check; 2 used only with `tf_itm_dll` = 1) | 59 | `persistent_var_exist_with_corruption`, `load_data_*`, `start_parpool_poolsize_app`, `nearestpoint_app`, `geo_buffer_azi_rev1`, `horizontal_antenna_loss_app`, `calc_antenna_f1245_rev1`, `polymerge_multi_miti_rev1`, `pea_impact_overlap_xor_2020_rev2`, `zone_pea_list_rev1`, the plot functions |
+| Reuse as is, copied into `lib/` (8 of them plots that need an offline basemap check; 2 used only with `tf_itm_dll` = 1) | 59 | `persistent_var_exist_with_corruption`, `load_data_*`, `start_parpool_poolsize_app`, `nearestpoint_app`, `geo_buffer_azi_rev1`, `horizontal_antenna_loss_app`, `calc_antenna_f1245_rev1`, `polymerge_multi_miti_rev1`, `pea_impact_overlap_xor_2020_rev2`, `zone_pea_list_rev1`, the plot functions |
 | Reuse the logic; a server-safe next revision here that changes only the flagged lines | 13 | `part0_grid_pts_azi_pathloss_folders_rev10_custant` to `_rev11`, `part1_calc_pathloss_clutter2108_dist_max64_rev14` to `_rev15`, `part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev14` to `_rev15`, `checkout_cell_status_rev1` to `_rev2`, `server_status_rev2` to `_rev3` |
 | Kept, with matlab_itm as the default: `tf_itm_dll` picks one | 2 | `ITMP2P_mechanism_rev4_embed_height` (SEADLib) or `itm_p2p_mechanism_rev1`; `itm_area_dist_array_sea_rev2` (SEADLib) or `itm_area_rev1` |
 | Not used in rev 1 | 4 | TIREM and P.2001 mechanisms, `check_tirem_rev1`, `matlab_longley_rice_angles_rev2` |
@@ -56,10 +59,9 @@ lists the toolboxes the compiled app needs.
 
 Nine functions have copies in more than one repository that differ (for
 example `check_rev_folders`, `disp_progress`, `server_status_rev2`,
-`ParForWaitbarCreateMH_time`). The shallow clones carry the same commit
-date for each file, so "newest" can't be read from git. M0 diffs each set
-and records the chosen copy in `data/SOURCES.md`; the path order in
-`setup_single_entry_rev1` and the build then puts that copy first.
+`ParForWaitbarCreateMH_time`). The full git history shows Basic_Functions
+has the most recent commit for all nine, so `lib/` holds those copies
+(`data/SOURCES.md`).
 
 ## What "single entry" means here
 
@@ -324,44 +326,61 @@ With `tf_itm_dll` set to 1:
 
 ```text
 matlab_single_entry/
-  init_sim_folder_single_entry_rev1.m     build a Rev folder
-  wrapper_single_entry_rev1.m             run a Rev folder (servers)
-  single_entry_app_rev1.m                 compiled app entry, window or headless
-  setup_single_entry_rev1.m               paths for desktop use
+  setup_single_entry_rev1.m               paths for desktop use (done)
+  init_sim_folder_single_entry_rev1.m     build a Rev folder (M2)
+  wrapper_single_entry_rev1.m             run a Rev folder on servers (M3 to M5)
+  single_entry_app_rev1.m                 compiled app entry, window or headless (M6)
   buildfile.m                             checkcode, tests, compile
-  src/                                    only the new and server-safe revisions
-  ext/                                    git submodules, each pinned to a commit
-    matlab_itm/
-    Basic_Functions/
-    General_Movelist/
-    general_terrestrial_pathloss/
-    Generic_Bugsplat/
+  lib/                                    92 of Nick's functions, copied unchanged (done)
+  src/                                    new and server-safe revisions
+  data/                                   .mat files the lib/ code loads; SOURCES.md (done)
+  reference/                              NSF and FSS_Neighborhood init scripts, not on the path (done)
+  ext/                                    git submodules, each pinned to a commit (done)
+    matlab_itm/                           ITM
+    itu_p2108/                            P.2108 clutter
+    FDR_itu_337/                          SM.337 FDR
   examples/                               a public example run (NSF radio astronomy sites)
   tests/                                  one test per new function; free-space fixture
   tools/build_single_entry_app_rev1.m     MATLAB Compiler build
   docs/function_inventory.md              every function the chain reaches, and its plan
-  data/SOURCES.md                         the chosen copy of every reused function
 ```
 
-Every dependency comes in as a git submodule pinned to a commit, so a clone
-(or MATLAB's `gitclone(..., RecurseSubmodules=true)`) gets the exact
-versions the results used, and an update is one visible commit here.
+Nick's functions from Basic_Functions, General_Movelist, Generic_Bugsplat,
+and general_terrestrial_pathloss are copied into `lib/` unchanged, one copy
+per function, so the repository runs and compiles on its own. When copies
+differ across repositories, `lib/` holds the one with the most recent
+commit to that file (Basic_Functions in all nine cases). `data/SOURCES.md`
+records the source repository, commit, and MD5 of every file. Files in
+`lib/` aren't edited; a change goes in `src/` as the next `_revN`.
 
-Path order is `src/` first, then `ext/matlab_itm`, then the four other
-repositories in the order M0 records. A server-safe revision has a new
-name, so nothing in `src/` shadows an original by accident; a test checks
-that `which` resolves every function the app calls to the expected file.
+Only three repositories are linked, as git submodules pinned to a commit:
+matlab_itm, itu_p2108, and FDR_itu_337. A clone needs
+`git clone --recurse-submodules` (or `git submodule update --init`), and
+MATLAB's `gitclone(..., RecurseSubmodules=true)` works the same way.
+
+- **itu_p2108** replaces `clutter_p2108_50` and
+  `p2108_terrestrial_clutter_loss_vector`, which the part 1 functions call;
+  the part 1 revision calls `p2108_terrestrial_rev1`. Neither old function
+  is copied.
+- **FDR_itu_337** gives `fdr_dB`: `fdr_modelii_compat_rev1` takes the
+  inputs of `FDR_ModelII_vector_rev2`, which the FSS_Neighborhood init
+  calls.
+
+`setup_single_entry_rev1` puts `src/`, `lib/`, the three submodules, and
+`data/` on the path, with `src/` first. A dependency check run on
+December 9, 2026 found every function the `lib/` files call in `lib/`, the
+submodules, or MATLAB, except the two old P.2108 functions (replaced, above)
+and `matlab_tirem_rev1` (an unused TIREM branch).
 
 The build (`tools/build_single_entry_app_rev1.m`) passes the entry
-function to `compiler.build.standaloneApplication` with `src/` and the
-submodules on the path, and adds matlab_itm's data files the way
-`build_itm_app_rev1` does. MATLAB Compiler packages only the functions the
-app reaches, so the large repositories don't bloat the app.
+function to `compiler.build.standaloneApplication` with that path, and adds
+the `data/` files and matlab_itm's data files the way `build_itm_app_rev1`
+does. MATLAB Compiler packages only the functions the app reaches.
 
-Data files the reused code loads (census and PEA `.mat` files, for
-example `cell_pea_census_data.mat` and `Cascade_new_full_census_2010.mat`
-in Generic_Bugsplat) are listed in `data/SOURCES.md` and packaged with the
-app or staged on the shared drive (open decision 8).
+The census, PEA, and urban area files the part 2 and scrap code load
+(`Cascade_new_full_census_2023_UA.mat` and two others, from
+census_2020_dataset) aren't copied; they're staged on the shared drive
+(open decision 8).
 
 ## Milestones
 
@@ -371,7 +390,7 @@ can run. A milestone is done when its check passes on R2025b.
 | # | Deliverable | Done when |
 |---|---|---|
 | M0 | This plan; `CLAUDE.md`; `data/SOURCES.md` with the commit of every helper the parts call | Nick approves the plan and the open decisions |
-| M1 | Submodules and path; server-safe helpers: `checkout_cell_status_rev2` (claim, done, failed, stale; atomic lock), `get_rev_folder_number_rev1`, `check_rev_folders_rev2`, `server_status_rev3` (heartbeat in `rev_folder`, host name on any OS) | `which` resolves every called function to the recorded copy; two MATLAB processes claim 50 folders and no folder is claimed twice |
+| M1 | Server-safe helpers: `checkout_cell_status_rev2` (claim, done, failed, stale; atomic lock), `get_rev_folder_number_rev1`, `check_rev_folders_rev2`, `server_status_rev3` (heartbeat in `rev_folder`, host name on any OS) | `which` resolves every called function to `src/`, `lib/`, or a submodule; two MATLAB processes claim 50 folders and no folder is claimed twice |
 | M2 | `init_sim_folder_single_entry_rev1` and the NSF example in `examples/` | `cell_sim_data` has the FSS_Neighborhood rev25 header in columns 1 to 42; `dpa_threshold` matches FSS_Neighborhood rev25 for the same row; the Rev folder loads in the Generic_Bugsplat rev17 wrapper without error |
 | M3 | Parts 0 to 2 with a `LossFcn` option | With free-space loss in place of ITM, the zone radius matches the closed form 10^((L - 20 log10 f - 32.44)/20) km within one grid cell |
 | M4 | ITM in part 1, both engines | Owens Valley (the Rev 1003 setup in the NSF script) runs end to end with `tf_itm_dll` 1 and 0 on Windows. With 1, zone area and farthest distance match a Generic_Bugsplat run of the same setup. The 0-versus-1 differences are reported and traced to ITM 1.4 versus 1.2.2 and 3DEP versus the USGS terrain |

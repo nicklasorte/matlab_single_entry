@@ -149,7 +149,7 @@ columns.
 ### `Locations` columns
 
 The column names are the `cell_sim_data` header names (columns 1 to 42 and
-the appended columns 43 to 62), so a row maps to `cell_sim_data` with no
+the appended columns 43 to 75), so a row maps to `cell_sim_data` with no
 renaming.
 
 | Column | Required | Notes |
@@ -179,8 +179,12 @@ NSF Rev 1003 values as the example: `sim_number`, `FreqMHz`,
 `grid_spacing`, `sim_scale_factor`, `max_itm_dist_km`, `mitigation_dB`,
 `tf_clutter`, `tf_itm_dll`, `string_prop_model`, and the wrapper flags
 (`tf_recalc_pathloss`, `tf_tropo_cut`, `tf_calc_rx_angle`, `tf_convex`,
-`tf_zero_row`). Columns 53 to 62 on `Locations` override the per-location
-ones. The server settings (`parallel_flag`, `workers`) stay on the app's
+`tf_zero_row`), and the FSS_Neighborhood aggregate values (`margin`,
+`move_list_margin`, `agg_check_reliability`, `move_list_reliability`,
+`mc_size`, `sim_radius_km`, `tf_full_binary_search`, `min_binaray_spacing`,
+`tf_opt`, `tf_full_turnoff`, `building_loss`, `deployment_percentage`,
+`maine_exception`, `tf_test`). Columns 53 to 75 on `Locations` override the
+per-location ones. The server settings (`parallel_flag`, `workers`) stay on the app's
 command line. Each value has
 a source column. An unknown name or a non-number is an error.
 
@@ -315,9 +319,25 @@ of this list, never in between.
 | 60 | `sim_scale_factor` | Grid extent multiplier on the area-mode distance; blank uses `sim_scale_factor` on `Run` |
 | 61 | `tf_clutter` | 1 adds P.2108 clutter; blank uses `tf_clutter` on `Run` |
 | 62 | `max_itm_dist_km` | Grid extent cap (km); blank uses `max_itm_dist_km` on `Run` |
+| 63 | `margin` | Aggregate: dB margin on the aggregate threshold (FSS_Neighborhood default 0) |
+| 64 | `move_list_margin` | Aggregate: dB margin for the move list (default 0) |
+| 65 | `agg_check_reliability` | Aggregate: reliability(s) for the aggregate check (default `reliability`) |
+| 66 | `move_list_reliability` | Aggregate: reliability(s) for the move list (default `reliability`) |
+| 67 | `mc_size` | Aggregate: Monte Carlo iterations (default 1000) |
+| 68 | `sim_radius_km` | Aggregate: neighborhood search radius, km (default 512) |
+| 69 | `tf_full_binary_search` | Aggregate: 1 searches every protection point, not only the farthest (default 1) |
+| 70 | `min_binaray_spacing` | Aggregate: minimum binary-search distance, km (default 1; spelling kept) |
+| 71 | `tf_opt` | Aggregate: 1 optimized move list, 0 WinnForum (default 1) |
+| 72 | `tf_full_turnoff` | Aggregate: full turnoff option (default 0) |
+| 73 | `building_loss` | Aggregate: building entry loss, dB (default 15) |
+| 74 | `deployment_percentage` | Aggregate: percent of base stations deployed (default 100) |
+| 75 | `maine_exception` | Aggregate: Maine exception option (default 0) |
 
-Columns 53 to 62 are the run variables in Nick's code that a location can
-override. Each matches a `.mat` file the NSF and FSS_Neighborhood init
+Columns 53 to 62 are the single-entry run variables in Nick's code that a
+location can override, and columns 63 to 75 are the FSS_Neighborhood
+aggregate run variables, so one `cell_sim_data` file carries what both the
+single-entry and the aggregate analysis need. The aggregate defaults are
+the FSS_Neighborhood rev25 values (lines 150 to 171 and 541 to 544). Each matches a `.mat` file the NSF and FSS_Neighborhood init
 scripts save and the rev17 wrapper loads with `load_data_*`. A blank cell
 uses the `Run` value, so a run where every location shares the values
 needs nothing in these columns. The init script writes the resolved value
@@ -335,6 +355,16 @@ Rules for the overrides:
   folder.
 - `required_pathloss` and `second_required_pathloss` use the row's
   `bs_eirp_reductions`.
+- The init script still writes each `Run` value to its own `.mat` file in
+  `rev_folder` (`margin.mat`, `mc_size.mat`, and so on), as FSS_Neighborhood
+  does, so today's aggregate wrapper runs on the same Rev folder unchanged.
+  It reads those run files, not columns 63 to 75, so a per-location
+  aggregate override takes effect only once an aggregate wrapper revision
+  reads it from `cell_sim_data`; until then the validator warns when a row
+  sets one that differs from the `Run` value.
+- Large run arrays stay as run files, not columns: `base_station_latlonheight`
+  (the base station laydown), `bs_eirp_dist`, `cell_aas_dist_data`, and
+  `norm_aas_zero_elevation_data`.
 
 ### Variables in Nick's code that stay out of `cell_sim_data`
 
@@ -342,13 +372,13 @@ Rules for the overrides:
 |---|---|---|
 | `sim_number` | Folder name (`get_rev_folder_number`) | Unchanged |
 | `array_dist_pl` | `Rev<sim_number>_array_dist_pl.mat` | Run file, or per folder when a row overrides its inputs (above) |
-| `norm_aas_zero_elevation_data` | Saved by the NSF and FSS_Neighborhood init scripts; not used by the single-entry parts | Run file, carried (open decision 5) |
+| `norm_aas_zero_elevation_data`, `cell_aas_dist_data`, `bs_eirp_dist`, `base_station_latlonheight` | Saved by the FSS_Neighborhood init (the first also by the NSF init); aggregate inputs, too large for a column | Run files; the first is open decision 5 for single entry |
 | `string_prop_model` | Set to `'ITM'` inside the rev17 wrapper | `Run` sheet; `ITM` only in rev 1 |
 | `tf_itm_dll` | New | `Run` sheet; one engine per run |
 | `tf_recalc_pathloss`, `tf_tropo_cut`, `tf_calc_rx_angle`, `tf_convex`, `tf_zero_row` | Set inside the rev17 wrapper (0, 0, 0, 1, 0) | `Run` sheet, same defaults, so a run records them |
 | `D_m` | Set to 1.8 m inside part 0 rev10 as a placeholder for the custom pattern | Part 0 rev11 reads `ant_diamter_m` (column 22) instead |
 | `parallel_flag`, `workers`, `tf_server_status`, `tf_recalculate`, `tf_rescrap_rev_data` | Wrapper arguments | App command line; they're per server, not per run |
-| `agg_check_reliability`, `move_list_reliability`, `move_list_margin`, `mc_size`, `margin`, `sim_radius_km`, `building_loss`, `deployment_percentage`, `bs_eirp_dist`, `cell_aas_dist_data`, `base_station_latlonheight`, `tf_opt`, `tf_full_binary_search`, `min_binaray_spacing`, `tf_full_turnoff`, `maine_exception`, `tf_test` | Saved by the FSS_Neighborhood init for the aggregate move list | Not used by single entry; not added |
+| `tf_test` | FSS_Neighborhood init (0) | `Run` sheet; a debug flag for the whole run |
 
 The init script fills the computed columns the way FSS_Neighborhood rev25
 does (lines 288 to 328), reusing its formula:

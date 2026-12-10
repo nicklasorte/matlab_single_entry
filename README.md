@@ -49,9 +49,11 @@ setup_single_entry_rev1
 42 are the FSS_Neighborhood rev25 header
 (`init_sim_folder_FSS_neigh_rev25_fdr_github.m`), unchanged, so the same
 file runs in Generic_Bugsplat and the FSS_Neighborhood aggregate code.
-Columns 43 to 62 are added for single entry and the input workbook;
-53 to 62 are run variables a location can override (blank uses the
-workbook's `Run` value). New
+Columns 43 to 75 are added for single entry, the aggregate analysis, and
+the input workbook. Columns 53 to 62 (single entry) and 63 to 75
+(aggregate, FSS_Neighborhood defaults) are run variables a location can
+override; a blank cell uses the workbook's `Run` value. One file carries
+what both analyses need. New
 fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
 
 | # | Field | Use |
@@ -118,6 +120,19 @@ fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
 | 60 | `sim_scale_factor` | Grid extent multiplier (blank = `Run` value) |
 | 61 | `tf_clutter` | 1 adds P.2108 clutter (blank = `Run` value) |
 | 62 | `max_itm_dist_km` | Grid extent cap, km (blank = `Run` value) |
+| 63 | `margin` | Aggregate: dB margin on the threshold (default 0) |
+| 64 | `move_list_margin` | Aggregate: dB margin for the move list (default 0) |
+| 65 | `agg_check_reliability` | Aggregate: reliability for the aggregate check (default `reliability`) |
+| 66 | `move_list_reliability` | Aggregate: reliability for the move list (default `reliability`) |
+| 67 | `mc_size` | Aggregate: Monte Carlo iterations (default 1000) |
+| 68 | `sim_radius_km` | Aggregate: search radius, km (default 512) |
+| 69 | `tf_full_binary_search` | Aggregate: 1 searches every protection point (default 1) |
+| 70 | `min_binaray_spacing` | Aggregate: minimum search distance, km (default 1; spelling kept) |
+| 71 | `tf_opt` | Aggregate: 1 optimized move list, 0 WinnForum (default 1) |
+| 72 | `tf_full_turnoff` | Aggregate: full turnoff option (default 0) |
+| 73 | `building_loss` | Aggregate: building entry loss, dB (default 15) |
+| 74 | `deployment_percentage` | Aggregate: percent deployed (default 100) |
+| 75 | `maine_exception` | Aggregate: Maine exception option (default 0) |
 
 Computed fields, from the FSS_Neighborhood and NSF init scripts:
 

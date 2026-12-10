@@ -149,7 +149,7 @@ columns.
 ### `Locations` columns
 
 The column names are the `cell_sim_data` header names (columns 1 to 42 and
-the appended columns 43 to 52), so a row maps to `cell_sim_data` with no
+the appended columns 43 to 62), so a row maps to `cell_sim_data` with no
 renaming.
 
 | Column | Required | Notes |
@@ -177,8 +177,11 @@ The run variables the NSF and FSS_Neighborhood init scripts save, with the
 NSF Rev 1003 values as the example: `sim_number`, `FreqMHz`,
 `reliability`, `confidence`, `Tpol`, `bs_eirp`, `tx_height_m`,
 `grid_spacing`, `sim_scale_factor`, `max_itm_dist_km`, `mitigation_dB`,
-`tf_clutter`, `tf_itm_dll`, and the server settings that aren't per run
-(`parallel_flag`, `workers`) stay on the app's command line. Each value has
+`tf_clutter`, `tf_itm_dll`, `string_prop_model`, and the wrapper flags
+(`tf_recalc_pathloss`, `tf_tropo_cut`, `tf_calc_rx_angle`, `tf_convex`,
+`tf_zero_row`). Columns 53 to 62 on `Locations` override the per-location
+ones. The server settings (`parallel_flag`, `workers`) stay on the app's
+command line. Each value has
 a source column. An unknown name or a non-number is an error.
 
 ### Checks before anything is written
@@ -302,6 +305,50 @@ of this list, never in between.
 | 50 | `notes` | Carried into outputs |
 | 51 | `workbook_file` | Which workbook the row came from (several can feed one run) |
 | 52 | `workbook_row` | The row's number in Excel, for error messages |
+| 53 | `reliability` | ITM time percentage(s); blank uses `reliability` on `Run`. Also the P.2108 percentage when `tf_clutter` is 1 |
+| 54 | `confidence` | ITM confidence percentage; blank uses `confidence` on `Run` |
+| 55 | `Tpol` | Polarization, 0 horizontal or 1 vertical; blank uses `Tpol` on `Run` |
+| 56 | `tx_height_m` | Base station antenna height (m); blank uses `tx_height_m` on `Run` |
+| 57 | `bs_eirp_reductions` | Base station EIRP (dBm in `rx_if_bw_mhz`); blank uses `bs_eirp_reductions` on `Run`. `required_pathloss` uses this row's value |
+| 58 | `mitigation_dB` | EIRP reductions (dB), one zone each; blank uses `mitigation_dB` on `Run` |
+| 59 | `grid_spacing` | Base station grid spacing (km); blank uses `grid_spacing` on `Run` |
+| 60 | `sim_scale_factor` | Grid extent multiplier on the area-mode distance; blank uses `sim_scale_factor` on `Run` |
+| 61 | `tf_clutter` | 1 adds P.2108 clutter; blank uses `tf_clutter` on `Run` |
+| 62 | `max_itm_dist_km` | Grid extent cap (km); blank uses `max_itm_dist_km` on `Run` |
+
+Columns 53 to 62 are the run variables in Nick's code that a location can
+override. Each matches a `.mat` file the NSF and FSS_Neighborhood init
+scripts save and the rev17 wrapper loads with `load_data_*`. A blank cell
+uses the `Run` value, so a run where every location shares the values
+needs nothing in these columns. The init script writes the resolved value
+into every row, so `cell_sim_data` alone shows what each location used.
+
+Rules for the overrides:
+
+- `reliability` and `mitigation_dB` can be arrays, but each row's array
+  must have the same length as the `Run` array, because the merged tables
+  have one column per value.
+- The rev17 wrapper computes one `array_dist_pl` (area-mode loss versus
+  distance) for the whole run, from `FreqMHz`, `reliability`,
+  `tx_height_m`, and `max_itm_dist_km`. When a row overrides any of those
+  (or `freq_mhz`), part 0 computes that row's own curve and saves it in its
+  folder.
+- `required_pathloss` and `second_required_pathloss` use the row's
+  `bs_eirp_reductions`.
+
+### Variables in Nick's code that stay out of `cell_sim_data`
+
+| Variable | Where it is today | In this repository |
+|---|---|---|
+| `sim_number` | Folder name (`get_rev_folder_number`) | Unchanged |
+| `array_dist_pl` | `Rev<sim_number>_array_dist_pl.mat` | Run file, or per folder when a row overrides its inputs (above) |
+| `norm_aas_zero_elevation_data` | Saved by the NSF and FSS_Neighborhood init scripts; not used by the single-entry parts | Run file, carried (open decision 5) |
+| `string_prop_model` | Set to `'ITM'` inside the rev17 wrapper | `Run` sheet; `ITM` only in rev 1 |
+| `tf_itm_dll` | New | `Run` sheet; one engine per run |
+| `tf_recalc_pathloss`, `tf_tropo_cut`, `tf_calc_rx_angle`, `tf_convex`, `tf_zero_row` | Set inside the rev17 wrapper (0, 0, 0, 1, 0) | `Run` sheet, same defaults, so a run records them |
+| `D_m` | Set to 1.8 m inside part 0 rev10 as a placeholder for the custom pattern | Part 0 rev11 reads `ant_diamter_m` (column 22) instead |
+| `parallel_flag`, `workers`, `tf_server_status`, `tf_recalculate`, `tf_rescrap_rev_data` | Wrapper arguments | App command line; they're per server, not per run |
+| `agg_check_reliability`, `move_list_reliability`, `move_list_margin`, `mc_size`, `margin`, `sim_radius_km`, `building_loss`, `deployment_percentage`, `bs_eirp_dist`, `cell_aas_dist_data`, `base_station_latlonheight`, `tf_opt`, `tf_full_binary_search`, `min_binaray_spacing`, `tf_full_turnoff`, `maine_exception`, `tf_test` | Saved by the FSS_Neighborhood init for the aggregate move list | Not used by single entry; not added |
 
 The init script fills the computed columns the way FSS_Neighborhood rev25
 does (lines 288 to 328), reusing its formula:
@@ -496,7 +543,7 @@ can run. A milestone is done when its check passes on R2025b.
 |---|---|---|
 | M0 | This plan; `CLAUDE.md`; `data/SOURCES.md` with the commit of every helper the parts call | Nick approves the plan and the open decisions |
 | M1 | Server-safe helpers: `checkout_cell_status_rev2` (claim, done, failed, stale; atomic lock), `get_rev_folder_number_rev1`, `check_rev_folders_rev2`, `server_status_rev3` (heartbeat in `rev_folder`, host name on any OS) | `which` resolves every called function to `src/`, `lib/`, or a submodule; two MATLAB processes claim 50 folders and no folder is claimed twice |
-| M2 | Input workbook (column definitions, reader, validator, template, NSF example workbook) and `init_sim_folder_single_entry_rev1` | A typo in any cell is refused with its cell named; the NSF example workbook builds a Rev folder and every workbook row round-trips through `cell_sim_data` unchanged; `cell_sim_data` has the FSS_Neighborhood rev25 header in columns 1 to 42; `dpa_threshold` matches FSS_Neighborhood rev25 for the same row; the Rev folder loads in the Generic_Bugsplat rev17 wrapper without error |
+| M2 | Input workbook (column definitions, reader, validator, template, NSF example workbook) and `init_sim_folder_single_entry_rev1` | A typo in any cell is refused with its cell named; the NSF example workbook builds a Rev folder and every workbook row round-trips through `cell_sim_data` unchanged; a blank override column resolves to the `Run` value and a filled one to its own; `cell_sim_data` has the FSS_Neighborhood rev25 header in columns 1 to 42; `dpa_threshold` matches FSS_Neighborhood rev25 for the same row; the Rev folder loads in the Generic_Bugsplat rev17 wrapper without error |
 | M3 | Parts 0 to 2 with a `LossFcn` option | With free-space loss in place of ITM, the zone radius matches the closed form 10^((L - 20 log10 f - 32.44)/20) km within one grid cell |
 | M4 | ITM in part 1, both engines | Owens Valley (the Rev 1003 setup in the NSF script) runs end to end with `tf_itm_dll` 1 and 0 on Windows. With 1, zone area and farthest distance match a Generic_Bugsplat run of the same setup. The 0-versus-1 differences are reported and traced to ITM 1.4 versus 1.2.2 and 3DEP versus the USGS terrain |
 | M5 | Part 3 and the scrap | Two processes on one 10-location Rev folder run each folder once and merge once |

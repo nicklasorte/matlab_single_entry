@@ -49,7 +49,9 @@ setup_single_entry_rev1
 42 are the FSS_Neighborhood rev25 header
 (`init_sim_folder_FSS_neigh_rev25_fdr_github.m`), unchanged, so the same
 file runs in Generic_Bugsplat and the FSS_Neighborhood aggregate code.
-Columns 43 to 52 are added for single entry and the input workbook. New
+Columns 43 to 62 are added for single entry and the input workbook;
+53 to 62 are run variables a location can override (blank uses the
+workbook's `Run` value). New
 fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
 
 | # | Field | Use |
@@ -106,6 +108,16 @@ fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
 | 50 | `notes` | Shown in outputs |
 | 51 | `workbook_file` | Which workbook the row came from |
 | 52 | `workbook_row` | Excel row number, for error messages |
+| 53 | `reliability` | ITM reliability (blank = `Run` value); also the P.2108 percentage |
+| 54 | `confidence` | ITM confidence (blank = `Run` value) |
+| 55 | `Tpol` | Polarization, 0 H or 1 V (blank = `Run` value) |
+| 56 | `tx_height_m` | Base station height, m (blank = `Run` value) |
+| 57 | `bs_eirp_reductions` | Base station EIRP (blank = `Run` value) |
+| 58 | `mitigation_dB` | EIRP reductions, one zone each (blank = `Run` value) |
+| 59 | `grid_spacing` | Grid spacing, km (blank = `Run` value) |
+| 60 | `sim_scale_factor` | Grid extent multiplier (blank = `Run` value) |
+| 61 | `tf_clutter` | 1 adds P.2108 clutter (blank = `Run` value) |
+| 62 | `max_itm_dist_km` | Grid extent cap, km (blank = `Run` value) |
 
 Computed fields, from the FSS_Neighborhood and NSF init scripts:
 

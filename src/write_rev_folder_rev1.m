@@ -13,9 +13,9 @@ function files = write_rev_folder_rev1(app, rev_folder, cell_sim_data, run)
 %     Rev<sim_number>_array_dist_pl.mat, when run has array_dist_pl
 %   norm_aas_zero_elevation_data defaults to a flat pattern: azimuth -180
 %   to 180 in column 1 and zeros in columns 2 to 4 (rural, suburban,
-%   urban), as the NSF and P2P init scripts save it.
+%   urban), as the NSF init script saves it.
 %
-%   rev_folder must end in Rev<sim_number> (for example ...\Rev109), the
+%   rev_folder must end in Rev<sim_number> (for example ...\Rev1003), the
 %   name get_rev_folder_number reads. Each file is saved under a temporary
 %   name in rev_folder, then renamed into place with an atomic move, so a
 %   reader never sees a missing or partial file.

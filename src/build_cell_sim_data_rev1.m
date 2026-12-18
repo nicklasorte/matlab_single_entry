@@ -35,9 +35,9 @@ function cell_sim_data = build_cell_sim_data_rev1(app, locations, run)
 %                     + in_ratio + X_POL_dB + fdr_dB - G
 %   G is rx_ant_gain_mb, because part0_grid_pts_azi_pathloss_folders_rev10_custant
 %   normalizes the antenna pattern to 0 dB at its peak before it adds it to
-%   required_pathloss (as init_p2p_example_rev109_github in p2p_adjacent
-%   does). For Antenna_Pattern_Str "itu_antenna_appendix8_annex3", part 0
-%   keeps the absolute gain, so G is 0 (as FSS_Neighborhood rev25 does).
+%   required_pathloss. For Antenna_Pattern_Str
+%   "itu_antenna_appendix8_annex3", part 0 keeps the absolute gain, so G is
+%   0 (as FSS_Neighborhood rev25 does).
 %   dpa_second_threshold uses second_in_ratio in place of in_ratio; NaN
 %   when second_in_ratio is blank.
 %     required_pathloss        = ceil(bs_eirp_reductions - dpa_threshold)

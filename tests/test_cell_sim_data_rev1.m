@@ -37,7 +37,7 @@ classdef test_cell_sim_data_rev1 < matlab.unittest.TestCase
             loc.Antenna_Pattern_Str = ["itu_antenna_f1245"; "itu_antenna_f1245"];
             loc.TF_Custom_Ant_Pattern = [1; 1];
             loc.grid_spacing = [NaN; 10];          % blank, then an override
-            loc.study_link_id = ["L1"; "L1"];      % not a cell_sim_data column
+            loc.notes_extra = ["a"; "b"];          % not a cell_sim_data column
         end
 
         function v = get(c, row, name)
@@ -65,8 +65,8 @@ classdef test_cell_sim_data_rev1 < matlab.unittest.TestCase
             tc.verifySize(c, [3, 76]);
             tc.verifyEqual(c(1, 1:3), {'data_label1', 'latitude', 'longitude'});
             tc.verifyEqual(c{1, 75}, 'maine_exception');
-            tc.verifyEqual(c{1, 76}, 'study_link_id');
-            tc.verifyEqual(c(2:3, 76), {'L1'; 'L1'});
+            tc.verifyEqual(c{1, 76}, 'notes_extra');
+            tc.verifyEqual(c(2:3, 76), {'a'; 'b'});
             tc.verifyClass(c{2, 1}, "char");
         end
 

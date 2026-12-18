@@ -60,6 +60,19 @@ classdef test_init_p2p_rev_folder_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(s.tf_itm_dll, 1);
         end
 
+        function co_channel_fdr(tc)
+            % fdr_dB=0: every site gets 0 dB, and required path loss rises by
+            % the mask FDR it replaces (within the ceil rounding).
+            tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("single_entry:P2PSitesSkipped"));
+            c_mask = init_p2p_rev_folder_rev1(1, tc.Workbook, fullfile(tmp, "Rev8"), tf_array_dist_pl=false);
+            c_zero = init_p2p_rev_folder_rev1(1, tc.Workbook, fullfile(tmp, "Rev9"), fdr_dB=0, tf_array_dist_pl=false);
+            g = @(c, name) cell2mat(c(2:end, strcmp(c(1, :), name)));
+            tc.verifyEqual(g(c_zero, 'fdr_dB'), zeros(size(c_zero, 1) - 1, 1));
+            tc.verifyEqual(g(c_zero, 'required_pathloss') - g(c_mask, 'required_pathloss'), ...
+                g(c_mask, 'fdr_dB'), AbsTol=1);
+        end
+
         function unknown_label_errors(tc)
             rev = fullfile(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "Rev5");
             tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("single_entry:P2PSitesSkipped"));

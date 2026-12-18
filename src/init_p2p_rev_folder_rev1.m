@@ -32,6 +32,9 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %                         inside the second; the later one wins)
 %     tx_eirp_dbm_mhz     42.5; bs_eirp_reductions =
 %                         tx_eirp_dbm_mhz + 10log10(tx_bw_mhz)
+%     fdr_dB              [] computes FDR from the OOBE mask; a number
+%                         sets every site's FDR to it (0 = co-channel, no
+%                         frequency rejection)
 %     in_ratio_db         -10
 %     noise_temp_k        293
 %     x_pol_db            2
@@ -68,6 +71,7 @@ arguments
     opts.cond_pwr_dbm (1, 1) double = 37.5
     opts.oobe_seg (:, 3) double = [7400 7420 -13; 7420 7440 -30; 7430 Inf -40]
     opts.tx_eirp_dbm_mhz (1, 1) double = 42.5
+    opts.fdr_dB double {mustBeScalarOrEmpty, mustBeFinite} = []
     opts.in_ratio_db (1, 1) double = -10
     opts.noise_temp_k (1, 1) double = 293
     opts.x_pol_db (1, 1) double = 2
@@ -97,11 +101,15 @@ if ~isempty(opts.data_label1)
     sites = sites(ismember(sites.data_label1, opts.data_label1), :);
 end
 
-% 2. FDR against the base station OOBE mask
-[off, eirp] = oobe_eirp_mask_rev1(app, opts.tx_bw_mhz, opts.tx_center_mhz, opts.cond_pwr_dbm, opts.oobe_seg);
-[tx_off, tx_att] = fdr_mask_from_psd_rev1(off, eirp);
-sites.fdr_dB = fdr_receivers_rev1(app, tx_off, tx_att, sites.rx_if_bw_mhz, ...
-    abs(opts.tx_center_mhz - sites.rx_freq_mhz));
+% 2. FDR against the base station OOBE mask, or one value for every site
+if isempty(opts.fdr_dB)
+    [off, eirp] = oobe_eirp_mask_rev1(app, opts.tx_bw_mhz, opts.tx_center_mhz, opts.cond_pwr_dbm, opts.oobe_seg);
+    [tx_off, tx_att] = fdr_mask_from_psd_rev1(off, eirp);
+    sites.fdr_dB = fdr_receivers_rev1(app, tx_off, tx_att, sites.rx_if_bw_mhz, ...
+        abs(opts.tx_center_mhz - sites.rx_freq_mhz));
+else
+    sites.fdr_dB = repmat(opts.fdr_dB, height(sites), 1);
+end
 
 % 3. Receiver values from rev109
 n = height(sites);

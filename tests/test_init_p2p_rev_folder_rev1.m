@@ -40,8 +40,12 @@ classdef test_init_p2p_rev_folder_rev1 < matlab.unittest.TestCase
             lab = string(g('data_label1'));
             fdr = cell2mat(g('fdr_dB'));
             tc.verifyGreaterThan(fdr(lab == "L1_B"), fdr(lab == "L1_A"));
-            csv = readtable(fullfile(rev, "run_inputs", "skipped_sites.csv"), TextType="string");
+            csv = readtable(fullfile(rev, "skipped_sites.csv"), TextType="string");
             tc.verifyEqual(csv.data_label1, ["L3_A"; "L4_A"; "L3_B"]);
+            % No subfolders: check_rev_folders (lib) would take one for a location
+            % and part 1 of the rev17 wrapper would wait on it forever.
+            sub = dir(rev);
+            tc.verifyEmpty(setdiff({sub([sub.isdir]).name}, {'.', '..'}), "the Rev folder has no subfolders before a run");
         end
 
         function single_site(tc)

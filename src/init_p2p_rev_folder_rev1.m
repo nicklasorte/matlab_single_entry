@@ -15,7 +15,8 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %        itm_area_dist_array_sea_rev2 (SEADLib, Windows), unless
 %        opts.tf_array_dist_pl is false.
 %     6. Writes the Rev folder (write_rev_folder_rev1), and the sites left
-%        out to run_inputs/skipped_sites.csv.
+%        out to skipped_sites.csv in rev_folder. It creates no subfolder:
+%        the Generic_Bugsplat parts treat every subfolder as a location.
 %   The generic_bugsplat_rev2_0 app, or
 %   wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev17, then runs it.
 %
@@ -129,13 +130,11 @@ if opts.tf_array_dist_pl
         opts.area_rx_height_m, opts.max_itm_dist_km, opts.FreqMHz);
 end
 
-% 6. Rev folder
+% 6. Rev folder. No subfolders here: the Generic_Bugsplat parts treat every
+% subfolder of rev_folder as a location (check_rev_folders), so the list of
+% sites left out goes in rev_folder itself.
 files = write_rev_folder_rev1(app, rev_folder, cell_sim_data, run);
-inputs = fullfile(rev_folder, "run_inputs");
-if ~isfolder(inputs)
-    mkdir(inputs);
-end
-skipped_file = fullfile(inputs, "skipped_sites.csv");
+skipped_file = fullfile(rev_folder, "skipped_sites.csv");
 writetable(skipped, skipped_file);
 files(end + 1) = skipped_file;
 end

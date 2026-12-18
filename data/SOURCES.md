@@ -9,7 +9,7 @@ line was replaced with `<REDACTED_API_KEY>` in 10 files (marked
 "key redacted" below). No code changed; the MD5 column is of the original
 file.
 
-Copied on December 9, 2026, from these repository heads: Basic_Functions `a16f680`, General_Movelist `a00157b`, Generic_Bugsplat `2b6caf4`, general_terrestrial_pathloss `17e5134`.
+Copied on December 9, 2026, from these repository heads: Basic_Functions `a16f680`, General_Movelist `a00157b`, Generic_Bugsplat `2b6caf4`, general_terrestrial_pathloss `17e5134`. On December 18, 2026, the three files Generic_Bugsplat `d276db5` changed were copied again (part 0 rev10, the rev17 wrapper, `census2020_xor_poly_miti_rev2`).
 
 When the same function exists in more than one repository, the copy with
 the most recent commit to that file was taken. In all nine such cases that
@@ -38,7 +38,7 @@ was Basic_Functions; the other repositories' copies are listed.
 | `binary_shape_merge_rev1` | Basic_Functions | `3fa64d8` 2025-04-24 | `9a03f9cf` |  |
 | `calc_antenna_f1245_rev1` | General_Movelist | `2c9f149` 2026-08-31 | `38b0e679` |  |
 | `calc_azi_pathloss_rev1` | Generic_Bugsplat | `5cde338` 2025-04-12 | `595a31c0` |  |
-| `census2020_xor_poly_miti_rev2` | Generic_Bugsplat | `b96bec1` 2026-01-13 | `04ce0438` |  |
+| `census2020_xor_poly_miti_rev2` | Generic_Bugsplat | `d276db5` 2026-12-17 | `d91873a6` |  |
 | `check_ml_toolbox` | Basic_Functions | `e5af86e` 2025-02-01 | `840c0d9d` | Generic_Bugsplat, General_Movelist, general_terrestrial_pathloss (identical) |
 | `check_parallel_toolbox` | Basic_Functions | `e5af86e` 2025-02-01 | `af9bd6a8` | Generic_Bugsplat, General_Movelist, general_terrestrial_pathloss (differ) |
 | `check_rev_folders` | Basic_Functions | `b0c179a` 2025-04-12 | `cd175529` | Generic_Bugsplat, general_terrestrial_pathloss (differ) |
@@ -88,7 +88,7 @@ was Basic_Functions; the other repositories' copies are listed.
 | `matlab_longley_rice_angles_rev2` | general_terrestrial_pathloss | `10e853a` 2024-01-14 | `db50a53c` |  |
 | `nearestpoint_app` | general_terrestrial_pathloss | `296009d` 2025-04-12 | `d85daf9a` | Basic_Functions, General_Movelist (identical) |
 | `parfor_rand_parchunk_PropModel_precheck_order_rev9` | general_terrestrial_pathloss | `9bff176` 2026-02-22 | `1276ebaa` |  |
-| `part0_grid_pts_azi_pathloss_folders_rev10_custant` (key redacted) | Generic_Bugsplat | `5c6b6ba` 2026-08-06 | `01fff54a` |  |
+| `part0_grid_pts_azi_pathloss_folders_rev10_custant` (key redacted) | Generic_Bugsplat | `d276db5` 2026-12-17 | `d371967c` |  |
 | `part0_grid_pts_azi_pathloss_folders_rev7_custant` (key redacted) | Generic_Bugsplat | `b96bec1` 2026-01-13 | `431d43c9` |  |
 | `part1_calc_pathloss_clutter2108_dist_max64_rev14` | general_terrestrial_pathloss | `17e5134` 2026-07-07 | `67b0f5ac` |  |
 | `part1_calc_pathloss_clutter2108_max64_rev13` | general_terrestrial_pathloss | `17e5134` 2026-07-07 | `474b6d10` |  |
@@ -115,7 +115,7 @@ was Basic_Functions; the other repositories' copies are listed.
 | `simple_persistent_var_exist` | Basic_Functions | `e5af86e` 2025-02-01 | `0eadb903` | general_terrestrial_pathloss (identical) |
 | `start_parpool_poolsize_app` | Basic_Functions | `e5af86e` 2025-02-01 | `08d28b8c` | General_Movelist, general_terrestrial_pathloss (identical) |
 | `urban_area_impact_overlap_xor_2020_rev2` | Generic_Bugsplat | `2cd4712` 2026-01-14 | `0cf1b3bf` |  |
-| `wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev17` | Generic_Bugsplat | `5c6b6ba` 2026-08-06 | `5c756a87` |  |
+| `wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev17` | Generic_Bugsplat | `d276db5` 2026-12-17 | `df056ec0` |  |
 | `wrapper_bugsplat_merge_folders_geoplot_pea2023_rev16` | Generic_Bugsplat | `2cd4712` 2026-01-14 | `0f5a8c8e` |  |
 | `wrapper_grid_points_rev2_outside_USA` | Generic_Bugsplat | `5c6b6ba` 2026-08-06 | `ac12565f` |  |
 | `zone_pea_list_rev1` | General_Movelist | `111e290` 2026-06-06 | `80b88bb2` |  |

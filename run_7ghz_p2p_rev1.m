@@ -279,13 +279,13 @@ end
 end
 
 function c = remote_main(r)
-% origin/main's commit after a fetch, "" if unknown
+% origin/main's commit after a fetch, "" if unknown. log returns the
+% commits newest first, with the commit IDs as row names.
 c = "";
 try
-    b = r.Branches;
-    hit = b(string({b.Name}) == "origin/main");
-    if ~isempty(hit)
-        c = string(hit(1).LastCommit.ID);
+    t = log(r, Revisions="origin/main");
+    if height(t) > 0
+        c = string(t.Properties.RowNames{1});
     end
 catch
 end
@@ -429,9 +429,11 @@ if numel(x) ~= 1
     error("p2pRun:Handoff", "%s must hold exactly one .xlsx workbook (found %d).", h, numel(x));
 end
 s.workbook = string(fullfile(h, x.name));
-o = detectImportOptions(settings_file, Delimiter=",", TextType="string");
-o = setvartype(o, o.VariableNames, "string");    % detectImportOptions also undoes the CSV's doubled quotes
-t = readtable(settings_file, o);
+c = readcell(settings_file, Delimiter=",", TextType="string");   % readcell undoes the doubled quotes;
+if size(c, 2) ~= 2 || ~isequal(string(c(1, :)), ["name", "value"])  % detectImportOptions misreads mixed rows
+    error("p2pRun:Handoff", "run_settings.csv must have the columns name and value.");
+end
+t = table(string(c(2:end, 1)), string(c(2:end, 2)), VariableNames=["name", "value"]);
 wb_sha = "";
 for k = 1:height(t)                  % a few dozen rows
     name = t.name(k);

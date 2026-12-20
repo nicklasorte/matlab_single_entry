@@ -144,10 +144,8 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(isfile(fullfile(rev, "results_summary.csv")));
             tc.verifyNotEmpty(dir(fullfile(rev, "run_record_*.csv")));
             rf = fullfile(rev, dir(fullfile(rev, "run_record_*.csv")).name);
-            o = detectImportOptions(rf, TextType="string");
-            o = setvartype(o, o.VariableNames, "string");
-            rec = readtable(rf, o);
-            tc.verifyEqual(rec.value(rec.item == "matlab_single_entry"), extractBefore(tc.Head, 8));
+            rec = string(readcell(rf, Delimiter=","));       % detectImportOptions misreads mixed rows
+            tc.verifyEqual(rec(rec(:, 1) == "matlab_single_entry", 2), extractBefore(tc.Head, 8));
             for f = ["run_settings.csv", "reference_summary.csv"]
                 tc.verifyTrue(isfile(fullfile(hand, f)), f);
             end

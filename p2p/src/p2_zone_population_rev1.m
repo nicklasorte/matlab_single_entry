@@ -25,7 +25,9 @@ if ~isempty(zone)
     w = warning("off", "all");                          % polyshape repair messages
     restore = onCleanup(@() warning(w));
     p = polyshape(zone(:, 2), zone(:, 1));
-    inside(box) = isinterior(p, lon(box), lat(box));
+    if any(box)                                         % isinterior errors on zero query points
+        inside(box) = isinterior(p, lon(box), lat(box));
+    end
 end
 pop = sum(tract_pop(inside));
 geoids = tract_geoid(inside);

@@ -1,0 +1,630 @@
+function part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, parallel_flag, workers, cell_sim_data, tf_itm_dll, tf_recalc_pathloss, tf_server_status)
+%PART1_CALC_PATHLOSS_CLUTTER2108_DIST_MAX64_REV17 Path loss for every location, with inputs from cell_sim_data.
+%   part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder,
+%       parallel_flag, workers, cell_sim_data, tf_itm_dll,
+%       tf_recalc_pathloss, tf_server_status)
+%   computes the ITM path loss from every sim point part 0 laid down
+%   (<label>_sim_array_list_bs.mat) to each receive point, for every
+%   location in cell_sim_data, and saves it for part 2. It does nothing
+%   else (no zone or edge logic). Rev17 (PLAN_part1_rev17.md) keeps rev16's
+%   files and interface and changes:
+%
+%   Inputs: every one from the location's cell_sim_data row
+%     location_sim_inputs_rev2 reads reliability, confidence, FreqMHz, Tpol,
+%     tf_clutter, and tx_height_m; the receive points are the row's
+%     base_protection_pts. The whole row must equal part0_row, the row part
+%     0 saved in <label>_sim_inputs.mat, and part 0's marker
+%     (<label>_file_<sim>_grid_points_status.mat) must be no older than
+%     that file; otherwise the location stops with p2p:Part1Inputs (run
+%     part 0 again). part 0's <label>_base_protection_pts.mat, which part 2
+%     reads, must equal the row, and column 3 of every sim point must equal
+%     tx_height_m. numel(reliability) must equal the Rev folder's.
+%
+%   Path loss: pathloss_chunk_cache_rev1, one cache per location folder
+%     (cache_dir = <rev_folder>/<label>), one folder per receive point
+%     (cache_name rx_<k>). All paths are split into 24 to 64 chunks
+%     (rev14's rule), chunks with missing paths are worked in random order
+%     (parfor with parallel_flag), and each chunk is saved once, as its own
+%     file, by the worker that computes it; nothing is rewritten. Corrupt
+%     chunk files are deleted and recomputed. Keys (transmitter latitude, longitude,
+%     height) and losses are stored as doubles (full precision). The folder
+%     is named by a SHA-256 hash of the ITM settings (sig: FreqMHz, reliability,
+%     confidence, Tpol, engine, itm_p2p_mechanism_rev1's settings, and the
+%     matlab_single_entry commit, from p2p_pinned_commit_rev1). Its
+%     compute function is itm_p2p_mechanism_rev1 (tf_itm_dll 0) or the
+%     SEADLib mechanism (tf_itm_dll 1, serial, in the location folder).
+%
+%   Paths under 1 km (ITM's lower limit) get free-space loss on the slant
+%     range, the same in every reliability column, with mode 0 (line of
+%     sight); they never reach ITM, so ITM's distance warning doesn't fire.
+%     The rule is in the cache settings.
+%
+%   Checks on every result, from the cache or not: finite; not 999 dB or
+%     more; mode not 999 or 333 (both engines, red team RT-09); not more
+%     than 6 dB below free space on the slant range.
+%
+%   Clutter (tf_clutter 1; 0 is none, other values stop the location):
+%     ITU-R P.2108 sec. 3.2 from itu_p2108 (pinned in
+%     p2p/config/dependencies_p2p_rev1.csv; its commit is in the digest), one vectorized p2108_terrestrial_rev1 call,
+%     distances as a column and reliability as a row; 0 dB under 0.25 km.
+%     Part 2 doesn't read the clutter file today.
+%
+%   Outputs, in <rev_folder>/<label>/ (rev16's names, variables, shapes)
+%     ITM_pathloss_<pt>_<sim>_<label>.mat        pathloss      N by K
+%     ITM_prop_mode_<pt>_<sim>_<label>.mat       prop_mode     N by 1
+%     P2108_clutter_loss_<pt>_<sim>_<label>.mat  clutter_loss  N by K
+%       Each of the three also holds part1_digest, the location's digest,
+%       so a stale file is never taken for a finished one.
+%     <label>_ITM_<sim>_part1_inputs.mat          digest and engine
+%     <label>_ITM_<sim>_dll_status.mat            completion marker
+%     pathloss_<hash>_rx_<pt>/chunk_<keyhash>.mat the path loss cache
+%   Files for receive points above the current count are deleted. In
+%   <rev_folder>: cell_ITM_<sim>_dll_status.mat, 1 for each completed
+%   location and 0 for the rest.
+%
+%   Restarts and several servers
+%     - A finished location is skipped when tf_recalc_pathloss = 0 and its
+%       SHA-256 digest (sig, the sim points, the receive points,
+%       tf_clutter) is unchanged; otherwise it is recomputed (only changed
+%       paths are computed, through the cache) and part 2's cache files
+%       (<label>_array_full_pl_data_ITM_*km.mat,
+%       <label>_full_prop_mode_data_ITM_*km.mat) are deleted, with part
+%       2's marker for the location (<label>_ITM_<sim>_contour_pop_status.mat)
+%       and part 2 rev16's cell_bound_ITM_<sim>_<label>.mat and zones file;
+%       its entry in <rev_folder>/cell_ITM_<sim>_contour_pop_status.mat is
+%       set to 0 under part 2's checkout file (RT-07).
+%       tf_recalc_pathloss = 1 also deletes the location's path loss cache
+%       and ignores finished per-point files.
+%     - Locations (folder_idx), receive points, and chunks run in an order
+%       unique to each process (process_rand_stream_rev1; RT-03).
+%     - A receive point whose three final files are ready for the digest
+%       (final_point_ready_rev1, Nick's persistent exist check: a file that
+%       won't load is deleted) is skipped, and the same check stops its
+%       chunks once another server finishes it (rev14's tf_stop_subchunk).
+%     - A location that stops writes <label>_ITM_<sim>_error.mat and gets
+%       no marker; the others still run, and the call ends with
+%       p2p:Part1Failed.
+%     - No cd except around the SEADLib call. Writes are atomic (java.nio
+%       ATOMIC_MOVE); loads and saves retry at most 10 times. Two servers on
+%       one location: each skips a chunk file that already exists, and a
+%       chunk file is never replaced, so nothing is lost or overwritten.
+%
+%   Inputs
+%     app                 app handle, or 1 for none
+%     rev_folder          Rev folder path, ending in Rev<number>
+%     parallel_flag       1: the chunks run with parfor on a pool of `workers`
+%     workers             pool size when parallel_flag is 1
+%     cell_sim_data       header row plus one row per location
+%     tf_itm_dll          0 matlab_itm, 1 SEADLib
+%     tf_recalc_pathloss  1 recomputes every location from scratch
+%     tf_server_status    passed to server_status_rev2
+%
+%   Errors: p2p:ItmEngine (bad tf_itm_dll, or a failed result check),
+%   p2p:Part1Inputs (per location, recorded), p2p:Part1Failed (end of
+%   call), p2p:Part1Load (a file that won't load after 10 tries).
+%
+%   Built-ins: distance, wgs84Ellipsoid, RandStream, randperm, java.nio
+%   Files.move, java.security.MessageDigest, typecast, jsonencode,
+%   isequaln, readtable, onCleanup. Cache: pathloss_chunk_cache_rev1. Considered checkout_cell_status_rev1 and
+%   finish_cell_status_rev1: they spin forever on a stale lock and mark
+%   failed folders complete (red team RT-06, RT-07), so not used.
+%
+%   DRAFT//PRE-DECISIONAL.
+
+arguments
+    app
+    rev_folder (1, 1) string
+    parallel_flag (1, 1) double {mustBeMember(parallel_flag, [0 1])}
+    workers (1, 1) double {mustBePositive, mustBeInteger}
+    cell_sim_data cell
+    tf_itm_dll (1, 1) double
+    tf_recalc_pathloss (1, 1) double {mustBeMember(tf_recalc_pathloss, [0 1])}
+    tf_server_status (1, 1) double
+end
+
+if ~ismember(tf_itm_dll, [0 1])
+    error("p2p:ItmEngine", "tf_itm_dll must be 0 (matlab_itm) or 1 (SEADLib), not %g.", tf_itm_dll);
+end
+rev_folder = strip(rev_folder, "right", filesep);
+[~, rev_name] = fileparts(rev_folder);
+sim_number = str2double(extractAfter(rev_name, "Rev"));
+if ~isfolder(rev_folder) || ~startsWith(rev_name, "Rev") || ~(isfinite(sim_number) && sim_number == round(sim_number))
+    error("p2p:Part1Inputs", "rev_folder must be an existing folder named Rev<number>: %s", rev_folder);
+end
+server_status_rev3(app, tf_server_status)
+
+if size(cell_sim_data, 1) < 2
+    error("p2p:Part1Inputs", "cell_sim_data needs a header row and at least one location row.");   % RT-15
+end
+header = string(cell_sim_data(1, :));
+label_col = find(matches(header, "data_label1"));
+if numel(label_col) ~= 1
+    error("p2p:Part1Inputs", "cell_sim_data needs exactly one data_label1 column.");
+end
+labels = string(cell_sim_data(2:end, label_col));
+[u, ~, j] = unique(labels);
+dup = u(accumarray(j, 1) > 1);
+if ~isempty(dup)
+    error("p2p:Part1Inputs", "cell_sim_data lists these locations more than once: %s", strjoin(dup, ", "));   % RT-12
+end
+rev_inputs = rev_folder_inputs(rev_folder);
+mse_commit = pinned_commit("matlab_single_entry");
+p2108_commit = pinned_commit("itu_p2108");
+if ~isfield(rev_inputs, "reliability")
+    error("p2p:Part1Inputs", "%s has no reliability.mat; part 2 needs it.", rev_folder);
+end
+
+% Folders the run ignores
+d = dir(rev_folder);
+sub = string({d([d.isdir]).name});
+extra = setdiff(sub(~startsWith(sub, ".")), labels);
+if ~isempty(extra)
+    disp_progress(app, "Part1: folders not in cell_sim_data, ignored: " + strjoin(extra, ", "));
+end
+
+if parallel_flag == 1
+    pool = gcp("nocreate");
+    if isempty(pool)
+        parpool(p2p_worker_count_rev1(workers));   % at least 2 GB per worker, no more than the cores
+    end
+end
+
+order = randperm(process_rand_stream_rev1(), numel(labels));   % folder_idx order, unique per process (RT-03)
+failed = strings(0, 1);
+for k = order
+    label = labels(k);
+    folder = fullfile(rev_folder, label);
+    try
+        run_location(app, folder, label, sim_number, cell_sim_data([1, k + 1], :), rev_inputs, ...
+            tf_itm_dll, tf_recalc_pathloss, parallel_flag, mse_commit, p2108_commit);
+    catch err
+        failed(end + 1, 1) = label + " (" + err.identifier + ")"; %#ok<AGROW>
+        % No error file beside a location another server (or an earlier
+        % run) finished: its marker is on disk (RT-09)
+        if isfolder(folder) && ~isfile(fullfile(folder, label + "_ITM_" + sim_number + "_dll_status.mat"))
+            part1_error = struct(identifier=err.identifier, message=err.message);
+            save_atomic(fullfile(folder, label + "_ITM_" + sim_number + "_error.mat"), "part1_error", part1_error);
+        end
+        disp_progress(app, "Part1: " + label + " failed: " + err.message);
+    end
+    server_status_rev3(app, tf_server_status)
+end
+
+% Compatibility status file: 1 for each location whose marker is on disk.
+% Built from the markers, not this server's own list, so a server that
+% finishes last can't mark a location another server finished as 0
+% (RT-08). No active code reads it (part 1 rev14 to rev16 did).
+done = isfile(fullfile(rev_folder, labels, labels + "_ITM_" + sim_number + "_dll_status.mat"));
+cell_status = [cellstr(labels), num2cell(double(done(:)))];
+save_atomic(fullfile(rev_folder, "cell_ITM_" + sim_number + "_dll_status.mat"), "cell_status", cell_status);
+server_status_rev3(app, tf_server_status)
+if ~isempty(failed)
+    error("p2p:Part1Failed", "Part 1 failed for %d location(s): %s", numel(failed), strjoin(failed, "; "));
+end
+end
+
+% ------------------------------------------------------------------------
+function run_location(app, folder, label, sim_number, csd_rows, rev_inputs, tf_itm_dll, tf_recalc, parallel_flag, mse_commit, p2108_commit)
+if ~isfolder(folder)
+    error("p2p:Part1Inputs", "%s has a cell_sim_data row but no folder.", label);
+end
+tag = label + "_ITM_" + sim_number;
+marker = fullfile(folder, tag + "_dll_status.mat");
+inputs_file = fullfile(folder, tag + "_part1_inputs.mat");
+error_file = fullfile(folder, tag + "_error.mat");
+header = string(csd_rows(1, :));
+row = csd_rows(2, :);
+
+% 1. Inputs, all from the row, which must be the row part 0 used
+row_inputs = location_sim_inputs_rev2(app, row, csd_rows(1, :).', rev_inputs);
+sim_inputs_file = fullfile(folder, label + "_sim_inputs.mat");
+part0_marker = fullfile(folder, label + "_file_" + sim_number + "_grid_points_status.mat");
+if ~isfile(sim_inputs_file) || ~isfile(part0_marker)
+    error("p2p:Part1Inputs", "%s: part 0's _sim_inputs.mat or completion marker is missing; run part 0.", label);
+end
+part0_row = load_bounded(sim_inputs_file, "part0_row");
+if ~isequaln(part0_row, row)
+    error("p2p:Part1Inputs", "%s: the cell_sim_data row changed after part 0; run part 0 again.", label);
+end
+if dir(part0_marker).datenum < dir(sim_inputs_file).datenum
+    error("p2p:Part1Inputs", "%s: part 0's marker is older than _sim_inputs.mat (part 0 didn't finish); run part 0 again.", label);
+end
+% The six inputs part 1 uses, kept with rmfield (no field-by-field loop)
+used_names = ["reliability", "confidence", "FreqMHz", "Tpol", "tf_clutter", "tx_height_m"];
+missing = setdiff(used_names, string(fieldnames(row_inputs)));
+if ~isempty(missing)
+    error("p2p:Part1Inputs", "%s: no value for %s.", label, strjoin(missing, ", "));
+end
+used = rmfield(row_inputs, setdiff(string(fieldnames(row_inputs)), used_names));
+used.reliability = used.reliability(:).';
+if any(used.reliability <= 0 | used.reliability >= 100) || any(used.confidence <= 0 | used.confidence >= 100)
+    error("p2p:Part1Inputs", "%s: reliability and confidence must be inside (0, 100).", label);
+end
+if ~isscalar(used.FreqMHz) || used.FreqMHz < 20 || used.FreqMHz > 20000
+    error("p2p:Part1Inputs", "%s: FreqMHz must be one value from 20 to 20,000 MHz.", label);
+end
+if ~isscalar(used.tf_clutter) || ~ismember(used.tf_clutter, [0 1])
+    error("p2p:Part1Inputs", "%s: tf_clutter must be 0 (no clutter) or 1 (P.2108 sec. 3.2, itu_p2108), not %s.", ...
+        label, mat2str(used.tf_clutter));
+end
+if ~isscalar(used.Tpol) || ~ismember(used.Tpol, [0 1])
+    error("p2p:Part1Inputs", "%s: Tpol must be 0 or 1.", label);
+end
+if numel(used.reliability) ~= numel(rev_inputs.reliability)
+    error("p2p:Part1Inputs", "%s: %d reliability values, but the Rev folder has %d; part 2 sizes by the Rev folder's.", ...
+        label, numel(used.reliability), numel(rev_inputs.reliability));
+end
+
+% 2. Points: receive points from the row (part 2's file must agree), sim points from part 0
+pp_col = find(matches(header, "base_protection_pts"));
+if ~isscalar(pp_col)
+    error("p2p:Part1Inputs", "%s: cell_sim_data needs one base_protection_pts column.", label);
+end
+rx_pts = double(row{pp_col});
+if isempty(rx_pts) || size(rx_pts, 2) < 3 || any(~isfinite(rx_pts(:, 1:3)), "all")
+    error("p2p:Part1Inputs", "%s: base_protection_pts needs rows of [lat lon height].", label);
+end
+rx_pts = rx_pts(:, 1:3);
+bs_file = fullfile(folder, label + "_sim_array_list_bs.mat");
+rx_file = fullfile(folder, label + "_base_protection_pts.mat");
+if ~isfile(bs_file) || ~isfile(rx_file)
+    error("p2p:Part1Inputs", "%s: missing _sim_array_list_bs.mat or _base_protection_pts.mat; run part 0.", label);
+end
+rx_saved = double(load_bounded(rx_file, "base_protection_pts"));
+if ~isequaln(rx_saved(:, 1:min(3, end)), rx_pts)
+    error("p2p:Part1Inputs", "%s: _base_protection_pts.mat (part 2 reads it) differs from the row; run part 0 again.", label);
+end
+bs = load_bounded(bs_file, "sim_array_list_bs");
+if isempty(bs) || size(bs, 2) < 3
+    error("p2p:Part1Inputs", "%s: sim_array_list_bs needs rows of [lat lon height].", label);
+end
+bs = double(bs(:, 1:3));
+if any(abs(bs(:, 3) - used.tx_height_m) > 1e-9)
+    error("p2p:Part1Inputs", "%s: sim point heights differ from the row's tx_height_m (%g m); run part 0 again.", label, used.tx_height_m);
+end
+num_bs = size(bs, 1);
+
+% 3. Digest of everything that sets the saved results; skip if unchanged
+sig = cache_sig(used, tf_itm_dll, mse_commit);
+clutter_tag = "";
+if used.tf_clutter == 1
+    clutter_tag = "itu_p2108@" + p2108_commit;     % the clutter code's commit, only when clutter is on
+end
+digest = sha256_hex(jsonencode(sig) + clutter_tag, bs, rx_pts, used.tf_clutter);
+record = struct(digest=digest, engine=engine_name(tf_itm_dll));
+final = @(k) fullfile(folder, ["ITM_pathloss", "ITM_prop_mode", "P2108_clutter_loss"] + ...
+    "_" + k + "_" + sim_number + "_" + label + ".mat");
+num_rx = size(rx_pts, 1);
+if tf_recalc == 0 && isfile(marker) && isequal(load_record(inputs_file), record) ...
+        && all(arrayfun(@(k) final_point_ready_rev1(final(k), digest), 1:num_rx))   % RT-10: every point's files too
+    delete_if(error_file);                                                        % RT-09
+    return
+end
+delete_if(marker);
+delete_if(error_file);
+delete_pattern(folder, label + "_array_full_pl_data_ITM_*km.mat");   % part 2's cache
+delete_pattern(folder, label + "_full_prop_mode_data_ITM_*km.mat");
+reset_part2_status(folder, label, sim_number);                        % RT-07
+if tf_recalc == 1
+    delete_cache(folder);                                                % from scratch
+end
+
+% 4 to 6. Each receive point, in an order unique to this process (rev15's
+% array_rand_point_idx), through the location's cache. A point whose three
+% final files are ready for this digest (final_point_ready_rev1, Nick's
+% persistent exist check) is skipped; the same check is the cache's
+% stop_fn, so chunks stop once another server finishes the point (rev14's
+% tf_stop_subchunk). tf_recalc = 1 ignores finished files (rev15).
+t0 = tic;
+fn = @(t, r) compute_paths(app, folder, t, r, used, tf_itm_dll);
+n_cached = 0;
+n_skipped = 0;
+for point_idx = randperm(process_rand_stream_rev1(), num_rx)
+    files = final(point_idx);
+    if tf_recalc == 0 && final_point_ready_rev1(files, digest)
+        n_skipped = n_skipped + 1;
+        continue
+    end
+    stop_fn = [];
+    if tf_recalc == 0
+        stop_fn = @() final_point_ready_rev1(files, digest);
+    end
+    rx = rx_pts(point_idx, :);
+    [res, info] = pathloss_chunk_cache_rev1(app, bs, repmat(rx, num_bs, 1), sig, folder, compute_fn=fn, ...
+        parallel=(parallel_flag == 1 && tf_itm_dll == 0), cache_name="rx_" + point_idx, stop_fn=stop_fn);
+    if info.stopped
+        n_skipped = n_skipped + 1;          % another server finished this point
+        continue
+    end
+    n_cached = n_cached + info.n_cached;
+    pathloss = res.loss_db;
+    prop_mode = res.mode_code;
+    check_loss(label, pathloss, prop_mode, bs, rx, used, num_bs);
+    clutter_loss = clutter(bs, rx, used, num_bs);
+    save_atomic(files(1), "pathloss", pathloss, digest);
+    save_atomic(files(2), "prop_mode", prop_mode, digest);
+    save_atomic(files(3), "clutter_loss", clutter_loss, digest);
+end
+not_ready = find(~arrayfun(@(k) final_point_ready_rev1(final(k), digest), 1:num_rx));
+if ~isempty(not_ready)
+    error("p2p:Part1Load", "%s: receive point(s) %s have no finished files for these inputs.", label, mat2str(not_ready));
+end
+delete_extra_points(folder, label, sim_number, num_rx);
+save_atomic(inputs_file, "part1_inputs", record);
+comp_list = NaN(1);
+save_atomic(marker, "comp_list", comp_list);
+delete_if(error_file);                 % last: a failure written meanwhile by another server doesn't survive (RT-09)
+disp_progress(app, sprintf("Part1: %s done: %d sim points, %d receive points (%d already finished), %d paths from the cache, %s, %.1f s", ...
+    label, num_bs, num_rx, n_skipped, n_cached, engine_name(tf_itm_dll), toc(t0)));
+end
+
+% ------------------------------------------------------------------------
+function [loss_db, elev_deg, mode_code] = compute_paths(app, folder, tx, rx, used, tf_itm_dll)
+% The cache's compute function: one row of rx per row of tx (one receive
+% point repeated). Same engine calls as rev16; no takeoff angles.
+if any(abs(rx - rx(1, :)) > 0, "all")
+    error("p2p:ItmEngine", "compute_paths expects one receive point per call.");
+end
+% Paths under 1 km (ITM's lower limit) get free-space loss on the slant
+% range and mode 0 (line of sight), and never reach ITM, so no warning
+% (Nick, 2026-12-19: "Just do fspl for paths under 1km. No warn.")
+n = size(tx, 1);
+K = numel(used.reliability);
+d_km = distance(rx(1, 1), rx(1, 2), tx(:, 1), tx(:, 2), wgs84Ellipsoid("km"));
+short = d_km < 1;
+loss_db = NaN(n, K);
+mode_code = zeros(n, 1);
+loss_db(short, :) = repmat(fspl_db(d_km(short), tx(short, 3) - rx(1, 3), used.FreqMHz), 1, K);
+if any(~short)
+    if tf_itm_dll == 0
+        [L, pm] = itm_p2p_mechanism_rev1(tx(~short, :), rx(1, :), used.reliability, used.confidence, used.FreqMHz, ...
+            used.Tpol, validity="warn");
+    else
+        [L, pm] = seadlib_chunk(app, folder, tx(~short, :), rx(1, :), used);
+    end
+    loss_db(~short, :) = L;
+    mode_code(~short) = double(pm(:, 1));
+end
+elev_deg = NaN(n, 2);
+end
+
+function sig = cache_sig(used, tf_itm_dll, mse_commit)
+% Every setting that changes the loss; the cache names its file by its hash
+sig = struct(FreqMHz=used.FreqMHz, reliability=used.reliability, confidence=used.confidence, ...
+    Tpol=used.Tpol, engine=engine_name(tf_itm_dll), mechanism="itm_p2p_mechanism_rev1", ...
+    epsilon=25, sigma=0.02, mdvar=13, climate_rule="endpoints", N_0="midpoint", ...
+    terrain_source="auto", spacing="default", validity="warn", matlab_single_entry=mse_commit, ...
+    short_paths="free space under 1 km");
+end
+
+function h = sha256_hex(json, varargin)
+% SHA-256 of the settings text and the numeric arrays (their bytes)
+md = java.security.MessageDigest.getInstance("SHA-256");
+md.update(unicode2native(char(json), "UTF-8"));
+% Each array's size and values as bytes, in one update (the same digest as
+% one update per array: SHA-256 is fed as a stream)
+bytes = cellfun(@(v) typecast([size(v), reshape(double(v), 1, [])], "uint8"), varargin, UniformOutput=false);
+md.update([uint8([]), bytes{:}]);
+h = lower(string(reshape(dec2hex(typecast(md.digest(), "uint8"), 2).', 1, [])));
+end
+
+function c = pinned_commit(name)
+% The commit of a dependency (p2p_pinned_commit_rev1): matlab_single_entry's
+% own checked-out commit, the others from p2p/config/dependencies_p2p_rev1.csv
+c = p2p_pinned_commit_rev1(name);
+end
+
+function [pl, pm] = seadlib_chunk(app, folder, bs, rx, used)
+% ITMP2P_mechanism_rev4_embed_height reads its maps and writes ERROR_*.mat
+% by relative path, so it runs in the location folder.
+old = cd(folder);
+restore = onCleanup(@() cd(old));
+[pl, pm] = ITMP2P_mechanism_rev4_embed_height(app, bs, rx, used.reliability, used.confidence, ...
+    used.FreqMHz, used.Tpol, 0);
+clear restore
+bad = any(~isfinite(pl) | pl >= 999, 2) | pm(:, 1) == 999 | pm(:, 1) == 333;
+if any(bad)
+    error("p2p:ItmEngine", "SEADLib failed on %d of %d paths (999/1000 dB or mode 999/333).", nnz(bad), numel(bad));
+end
+end
+
+function check_loss(label, pathloss, prop_mode, bs, rx, used, num_bs)
+K = numel(used.reliability);
+if ~isequal(size(pathloss), [num_bs K]) || size(prop_mode, 1) ~= num_bs
+    error("p2p:ItmEngine", "%s: path loss is %s, expected %d by %d.", label, mat2str(size(pathloss)), num_bs, K);
+end
+if any(~isfinite(pathloss(:)))
+    error("p2p:ItmEngine", "%s: non-finite path loss.", label);
+end
+bad = any(pathloss >= 999, 2) | ismember(prop_mode(:, 1), [999 333]);   % CLAUDE.md: never accept these, either engine
+if any(bad)
+    error("p2p:ItmEngine", "%s: %d paths returned 999/1000 dB or mode 999/333.", label, nnz(bad));
+end
+% Free-space loss on the slant range; ITM can be up to 6 dB below it (two-ray)
+d_km = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
+fspl = fspl_db(d_km, bs(:, 3) - rx(3), used.FreqMHz);
+low = pathloss < fspl - 6;
+if any(low(:))
+    error("p2p:ItmEngine", "%s: %d path loss values are more than 6 dB below free space.", label, nnz(any(low, 2)));
+end
+end
+
+function L = fspl_db(d_km, dh_m, FreqMHz)
+% Free-space loss on the slant range (ground distance and height
+% difference), at least 1 m: 20 log10(km) + 20 log10(MHz) + 32.45 dB
+slant_km = max(hypot(d_km, dh_m/1000), 1e-3);
+L = 20*log10(slant_km) + 20*log10(FreqMHz) + 32.45;
+end
+
+function clutter_loss = clutter(bs, rx, used, num_bs)
+K = numel(used.reliability);
+clutter_loss = zeros(num_bs, K);
+if used.tf_clutter ~= 1             % Nick, 2026-12-19: P.2108 clutter for tf_clutter == 1
+    return
+end
+d_km = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
+in_range = d_km >= 0.25;      % P.2108 sec. 3.2 holds from 0.25 km; closer paths get 0 dB
+clutter_loss(in_range, :) = p2108_terrestrial_rev1(used.FreqMHz/1000, d_km(in_range), used.reliability);   % column x row: N by K
+end
+
+% ------------------------------------------------------------------------
+function s = rev_folder_inputs(rev_folder)
+% The Rev folder's run values, the fallback for blank cells
+s = struct();
+for n = ["reliability", "confidence", "FreqMHz", "Tpol", "grid_spacing", "mitigation_dB", ...
+        "tx_height_m", "bs_eirp_reductions", "sim_scale_factor", "tf_clutter", "max_itm_dist_km"]
+    f = fullfile(rev_folder, n + ".mat");
+    if isfile(f)
+        s.(n) = load_bounded(f, n);
+    end
+end
+end
+
+function name = engine_name(tf_itm_dll)
+if tf_itm_dll == 1
+    name = "SEADLib";
+else
+    name = "matlab_itm";
+end
+end
+
+function r = load_record(file)
+% The location's inputs record, or [] if it's missing or won't load. A
+% record that won't load is corrupt: it's deleted and the location is
+% recomputed instead of failing on every run (RT-11).
+r = [];
+if ~isfile(file)
+    return
+end
+for attempt = 1:3
+    try
+        r = load(file, "part1_inputs").part1_inputs;
+        return
+    catch
+        if attempt == 3
+            delete_if(file);
+            return
+        end
+        pause(0.2)
+    end
+end
+end
+
+function v = load_bounded(file, var)
+for attempt = 1:10
+    try
+        v = load(file, var).(var);
+        return
+    catch err
+        if attempt == 10
+            error("p2p:Part1Load", "Can't load %s from %s: %s", var, file, err.message);
+        end
+        pause(0.5)
+    end
+end
+end
+
+function save_atomic(file, var, value, digest)
+% Write to a temporary file in the same folder, then rename into place.
+% With digest, the file also holds part1_digest (final per-point files).
+[folder, name] = fileparts(file);
+S.(var) = value;
+if nargin == 4
+    S.part1_digest = digest;
+end
+for attempt = 1:10
+    tmp = fullfile(folder, name + ".part_" + string(java.util.UUID.randomUUID()) + ".mat");
+    try
+        save(tmp, "-struct", "S");
+        java.nio.file.Files.move(java.io.File(char(tmp)).toPath(), java.io.File(char(file)).toPath(), ...
+            [java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE]);
+        return
+    catch err
+        delete_if(tmp);
+        if attempt == 10
+            error("p2p:Part1Load", "Can't save %s: %s", file, err.message);
+        end
+        pause(0.5)
+    end
+end
+end
+
+function reset_part2_status(folder, label, sim_number)
+% RT-07: part 1 is recomputing this location, so part 2's results for it
+% are out of date. Delete part 2's marker (<label>_ITM_<sim>_contour_pop_status.mat)
+% and set the location's entry in the Rev folder's status cell to 0, under
+% part 2's checkout file (checkout_cell_status_rev1's protocol), with a
+% bounded wait instead of an endless one.
+delete_if(fullfile(folder, label + "_ITM_" + sim_number + "_contour_pop_status.mat"));
+% Part 2 rev16's outputs too: the scrap step reads cell_bound without a
+% marker, so an old one must not outlive the path loss it came from (P2-01)
+delete_if(fullfile(folder, "cell_bound_ITM_" + sim_number + "_" + label + ".mat"));
+delete_if(fullfile(folder, label + "_ITM_" + sim_number + "_zones.mat"));
+rev_folder = fileparts(folder);
+status_file = fullfile(rev_folder, "cell_ITM_" + sim_number + "_contour_pop_status.mat");
+if ~isfile(status_file)
+    return
+end
+checkout = fullfile(rev_folder, "TF_checkout_ITM_" + sim_number + "_contour_pop_status.mat");
+% Take the checkout with an exclusive create (java.nio.file.Files.createFile
+% fails if the file exists), so two part 1 servers can't both hold it;
+% part 2's checkout_cell_status_rev1 still checks then saves (RT-14).
+target = java.io.File(char(checkout)).toPath();
+for attempt = 1:600                                % up to about 2 minutes
+    try
+        java.nio.file.Files.createFile(target, javaArray("java.nio.file.attribute.FileAttribute", 0));
+        break
+    catch
+        if attempt == 600
+            error("p2p:Part1Load", "Part 2's checkout file %s didn't clear in 2 minutes.", checkout);
+        end
+        pause(0.2)
+    end
+end
+release = onCleanup(@() delete_if(checkout));
+cell_status = load_bounded(status_file, "cell_status");
+hit = strcmp(cell_status(:, 1), label);
+if any(hit) && ~isequal(cell_status(hit, 2), num2cell(zeros(nnz(hit), 1)))
+    cell_status(hit, 2) = {0};
+    save_atomic(status_file, "cell_status", cell_status);
+end
+end
+
+function delete_if(file)
+if isfile(file)
+    delete(file);
+end
+end
+
+function delete_pattern(folder, pattern)
+delete_files(dir(fullfile(folder, pattern)));
+end
+
+function delete_files(d)
+% One delete call for the whole list
+if ~isempty(d)
+    f = fullfile({d.folder}, {d.name});
+    delete(f{:});
+end
+end
+
+function delete_cache(folder)
+% The location's path loss cache (pathloss_<hash> folders)
+d = dir(fullfile(folder, "pathloss_*"));
+d = d([d.isdir]);
+for k = 1:numel(d)           % a few folders; rmdir takes one at a time
+    rmdir(fullfile(d(k).folder, d(k).name), "s");
+end
+end
+
+function delete_extra_points(folder, label, sim_number, num_rx)
+% Files of receive points above the current count, so part 2 can't read
+% them: one dir call, the point number read from every name at once
+d = dir(fullfile(folder, "*_" + sim_number + "_" + label + ".mat"));
+tok = regexp(string({d.name}), "^(?:ITM_pathloss|ITM_prop_mode|P2108_clutter_loss)_(\d+)_" + ...
+    sim_number + "_" + regexptranslate("escape", label) + "\.mat$", "tokens", "once");
+pt = NaN(size(d));
+hit = ~cellfun(@isempty, tok);
+pt(hit) = str2double([tok{hit}]);
+delete_files(d(pt > num_rx));
+end

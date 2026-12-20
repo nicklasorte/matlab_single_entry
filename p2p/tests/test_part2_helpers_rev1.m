@@ -217,6 +217,18 @@ classdef test_part2_helpers_rev1 < matlab.unittest.TestCase
             tc.verifyEmpty(ids);
         end
 
+        function population_no_tract_near_the_zone(tc)
+            % A zone with no tract center inside its bounding box (a site far
+            % from any populated tract): 0 people, no geo IDs, no error.
+            % isinterior errors on zero query points, which stopped a real
+            % site in the rev15 comparison.
+            zone = [0 0; 0 1; 1 1; 1 0; 0 0];
+            [pop, ids, inside] = p2_zone_population_rev1(zone, [5; 6], [5; 6], [10; 20], [1; 2]);
+            tc.verifyEqual(pop, 0);
+            tc.verifyEmpty(ids);
+            tc.verifyEqual(inside, false(2, 1));
+        end
+
         function population_matches_rev15_off_edges(tc)
             % Random tract centers (none on an edge): the same tracts as rev15's
             % find_points_inside_contour_two_step

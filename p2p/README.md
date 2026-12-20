@@ -11,9 +11,9 @@ census population inside each zone. One file runs all of it:
 
 You need:
 
-- MATLAB R2025b or later with the Mapping, Statistics and Machine Learning,
-  and Phased Array System toolboxes. Parallel Computing Toolbox is needed
-  only when `workers` is more than 0.
+- MATLAB R2025b or later with the Mapping and Statistics and Machine
+  Learning toolboxes. Parallel Computing Toolbox is needed only when
+  `workers` is more than 0.
 - Internet access to github.com. The runner downloads the code it needs.
 - The links workbook, from whoever asked you to run the analysis. It isn't
   in this repo.

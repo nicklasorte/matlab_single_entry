@@ -11,7 +11,9 @@ function array_gain = itu_antenna_appendix8_annex3_rev2(app, FreqMHz, ant_diamte
 %   Errors: p2p:Appendix8 (an angle outside 0 to 180 degrees, or G < 48 dBi
 %   with D/lambda >= 100, which has no branch). The original paused there.
 %
-%   Built-ins: freq2wavelen, logical indexing.
+%   Built-ins: logical indexing. The wavelength is c/f with c = 299,792,458
+%   m/s, the value freq2wavelen uses, so no toolbox beyond MATLAB is needed
+%   (freq2wavelen is in Phased Array System Toolbox).
 
 arguments
     app %#ok<INUSA> app keeps the shared call signature
@@ -24,7 +26,7 @@ phi = phi_array(:);
 if any(phi < 0 | phi > 180)
     error("p2p:Appendix8", "Angles must be 0 to 180 degrees.");
 end
-wavelen_m = freq2wavelen(FreqMHz*10^6);
+wavelen_m = 299792458/(FreqMHz*10^6);   % c/f, the speed of light freq2wavelen uses (no Phased Array toolbox)
 g_max = ant_gain_dBi;
 d_lambda = ant_diamter_m/wavelen_m;
 g1 = 2 + 15*log10(d_lambda);

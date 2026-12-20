@@ -26,9 +26,9 @@ function result = run_7ghz_p2p_rev1(varargin)
 %   To make a handoff after your own run, set make_handoff to an empty
 %   folder.
 %
-%   Requirements: MATLAB R2025b or later with the Mapping, Statistics and
-%   Machine Learning, and Phased Array System toolboxes (Parallel Computing
-%   too when workers > 0), and internet access to github.com. With
+%   Requirements: MATLAB R2025b or later with the Mapping and Statistics
+%   and Machine Learning toolboxes (Parallel Computing too when workers >
+%   0), and internet access to github.com. With
 %   tf_itm_dll = false, path loss uses matlab_itm, which downloads USGS
 %   3DEP terrain on first use: for many sites this can take hours and tens
 %   of GB of disk.
@@ -204,8 +204,7 @@ function check_matlab(s)
 if isMATLABReleaseOlderThan("R2025b")
     error("p2pRun:Matlab", "This pipeline needs MATLAB R2025b or later; this is %s.", version("-release"));
 end
-need = ["Mapping Toolbox", "MAP_Toolbox"; "Statistics and Machine Learning Toolbox", "Statistics_Toolbox"; ...
-    "Phased Array System Toolbox", "Phased_Array_System_Toolbox"];
+need = ["Mapping Toolbox", "MAP_Toolbox"; "Statistics and Machine Learning Toolbox", "Statistics_Toolbox"];
 if s.workers > 0
     need = [need; "Parallel Computing Toolbox", "Distrib_Computing_Toolbox"];
 end

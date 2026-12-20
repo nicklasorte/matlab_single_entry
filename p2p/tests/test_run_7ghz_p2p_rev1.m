@@ -85,6 +85,18 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "pipeline_ref", "0000000"), "p2pRun:Pipeline");
         end
 
+        function main_on_a_fresh_copy(tc)
+            % The default for recipients: pipeline_ref "main" into an empty
+            % code folder (the clone is already on main)
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            r = tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+                "code_folder", fullfile(tc.Tmp, "fresh"), "pipeline_ref", "main");
+            tc.verifyEqual(r.pipeline_commit, extractBefore(tc.Head, 8));
+            r = tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+                "code_folder", fullfile(tc.Tmp, "fresh"), "pipeline_ref", "main");          % second run, same copy
+            tc.verifyEqual(r.pipeline_commit, extractBefore(tc.Head, 8));
+        end
+
         function changed_copy_not_moved(tc)
             code = fullfile(tc.Tmp, "code");
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));

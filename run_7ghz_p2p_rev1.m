@@ -363,7 +363,7 @@ if ~isequal(s.locations, "all")
 end
 fprintf("Building %s from %s\n", s.rev_folder, s.workbook);
 init_p2p_rev_folder_rev1(1, s.workbook, s.rev_folder, args{:}, "tf_itm_dll", double(s.tf_itm_dll));
-run_inputs = inputs; %#ok<NASGU>
+run_inputs = inputs;
 save(record, "run_inputs");          % last: a Rev folder without it is rebuilt
 end
 

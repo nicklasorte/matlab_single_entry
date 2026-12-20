@@ -15,6 +15,14 @@ shared `rev_folder`.
   reused, revised for servers, or replaced.
 - [CLAUDE.md](CLAUDE.md): working rules.
 
+## 7 GHz point-to-point zones
+
+To run the 7 GHz P2P analysis from a links workbook, download the one file
+[`run_7ghz_p2p_rev1.m`](run_7ghz_p2p_rev1.m), set its settings, and run
+it: it downloads this repo and the other code it needs. See
+[p2p/README.md](p2p/README.md) for the steps, the requirements, and how to
+recreate someone else's run from a handoff folder.
+
 ## Get it
 
 ```text

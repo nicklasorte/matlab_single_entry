@@ -1,0 +1,551 @@
+function result = run_7ghz_p2p_rev1(varargin)
+%RUN_7GHZ_P2P_REV1 Run the 7 GHz P2P coordination-zone analysis from a links workbook.
+%   Download this one file, set the values under "Settings" below, and press
+%   Run (or call run_7ghz_p2p_rev1 with name-value pairs that override them).
+%   It:
+%     1. Checks MATLAB, the toolboxes, and the settings.
+%     2. Downloads matlab_single_entry (this pipeline) into the code folder
+%        and moves it to pipeline_ref ("main" is the newest), then reports
+%        whether newer code exists.
+%     3. Downloads the other public repos at the commits the pipeline lists
+%        (p2p/setup_p2p_rev1) and reports any that have newer commits.
+%     4. Reads the links workbook and builds cell_sim_data and the Rev
+%        folder (init_p2p_rev_folder_rev1), or reuses a Rev folder built
+%        from the same workbook and settings.
+%     5. Writes a run record, then runs parts 0, 1, and 2
+%        (wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev20).
+%     6. Writes results_summary.csv (zone size and population per site,
+%        mitigation, and reliability) and, when a reference summary came
+%        with a handoff folder, compares the results with it.
+%
+%   To recreate someone else's run, set handoff_folder to the folder they
+%   sent: their links workbook, run_settings.csv (the exact code commit and
+%   every setting), and reference_summary.csv (their results). Nothing else
+%   needs setting except rev_folder.
+%
+%   To make a handoff after your own run, set make_handoff to an empty
+%   folder.
+%
+%   Requirements: MATLAB R2025b or later with the Mapping, Statistics and
+%   Machine Learning, and Phased Array System toolboxes (Parallel Computing
+%   too when workers > 0), and internet access to github.com. With
+%   tf_itm_dll = false, path loss uses matlab_itm, which downloads USGS
+%   3DEP terrain on first use: for many sites this can take hours and tens
+%   of GB of disk.
+%
+%   The outputs are study results: keep the Rev folder private.
+%
+%   Output: result, a struct with the Rev folder, the summary table, the
+%   reference comparison, and the commits used.
+%
+%   Errors: p2pRun:Settings, p2pRun:Matlab, p2pRun:Toolbox,
+%   p2pRun:Pipeline, p2pRun:Handoff, p2pRun:RevFolderInputs, and the
+%   pipeline's own errors (p2p:*).
+%
+%   DRAFT//PRE-DECISIONAL.
+
+% ---- Settings --------------------------------------------------------------
+s.workbook       = "";        % the links workbook (.xlsx); "" opens a file picker
+s.handoff_folder = "";        % a handoff folder (workbook + run_settings.csv); its settings win
+s.rev_folder     = "";        % an empty folder named Rev<number>, for example C:\p2p\Rev1
+s.locations      = "all";     % "all", or data_label1 values, for example ["LINK1_A" "LINK1_B"]
+s.workers        = 4;         % parallel workers for path loss; 0 for none
+s.tf_itm_dll     = false;     % true: SEADLib ITM DLL with USGS terrain in seadlib_dir (Windows only)
+s.seadlib_dir    = "C:\USGS";
+s.pipeline_ref   = "main";    % pipeline commit; "main" is the newest
+s.code_folder    = "";        % code repos; "" puts them in p2p_code next to rev_folder
+s.terrain_folder = "";        % matlab_itm terrain tiles; "" uses matlab_itm's own folder
+s.tf_plot        = false;     % true saves a zone map per site
+s.make_handoff   = "";        % an empty folder: write a handoff of this run there
+% ----------------------------------------------------------------------------
+
+s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
+s.cell_sim_data = struct();   % options for init_p2p_rev_folder_rev1 (set by a handoff)
+s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
+s = apply_overrides(s, varargin);
+result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
+    pipeline_commit="", notes=strings(0, 1));
+
+% 1. Handoff, settings, and the computer
+ref_file = "";
+if s.handoff_folder ~= ""
+    [s, ref_file, handoff_sha] = read_handoff(s);
+end
+if s.workbook == "" && usejava("desktop") && ~isdeployed
+    [f, p] = uigetfile("*.xlsx", "Choose the links workbook");
+    if isequal(f, 0)
+        error("p2pRun:Settings", "No workbook chosen.");
+    end
+    s.workbook = string(fullfile(p, f));
+end
+s = check_settings(s);
+if s.handoff_folder ~= "" && handoff_sha ~= file_sha256(s.workbook)
+    error("p2pRun:Handoff", "The workbook in %s isn't the one run_settings.csv was made from (SHA-256 differs).", s.handoff_folder);
+end
+check_matlab(s);
+
+% 2. Pipeline code
+[repo, notes] = get_pipeline_code(s);
+result.notes = [result.notes; notes];
+result.pipeline_commit = extractBefore(head_commit(repo), 8);
+if s.stop_after == "code"
+    result.status = "stopped after code";
+    return
+end
+
+% 3. Libraries and paths
+addpath(fullfile(repo, "p2p"));
+[info, ~] = setup_p2p_rev1(code_folder=s.code_folder);
+result.notes = [result.notes; library_notes(info)];
+if s.terrain_folder ~= ""
+    setenv("MATLAB_ITM_TERRAIN_DIR", s.terrain_folder);
+end
+
+% 4. Workbook and Rev folder
+wb_sha = file_sha256(s.workbook);
+inputs = struct(workbook_sha256=wb_sha, locations=s.locations, cell_sim_data=s.cell_sim_data, ...
+    tf_itm_dll=double(s.tf_itm_dll));
+build_or_reuse_rev_folder(s, inputs);
+result.rev_folder = s.rev_folder;
+if s.stop_after == "rev_folder"
+    result.status = "stopped after the Rev folder";
+    return
+end
+
+% 5. Run record, then parts 0 to 2
+record_file = write_run_record(s, info, result.pipeline_commit, wb_sha);
+fprintf("Run record: %s\n", record_file);
+if s.tf_itm_dll && s.seadlib_dir ~= ""
+    setenv("SEADLIB_DIR", s.seadlib_dir);
+end
+parallel_flag = double(s.workers > 0);
+if parallel_flag == 1 && s.terrain_folder ~= ""
+    pool = gcp;
+    wait(parfevalOnAll(pool, @setenv, 0, "MATLAB_ITM_TERRAIN_DIR", s.terrain_folder));
+end
+wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev20(1, s.rev_folder, parallel_flag, max(s.workers, 1), 0, 0, 0, ...
+    double(s.tf_itm_dll), tf_plot=double(s.tf_plot));
+
+% 6. Summary, reference check, handoff
+result.summary = results_summary(s.rev_folder);
+writetable(result.summary, fullfile(s.rev_folder, "results_summary.csv"));
+if ref_file ~= ""
+    [result.match, result.differences] = compare_with_reference(result.summary, readtable(ref_file, TextType="string"));
+    if result.match
+        fprintf("Results match the reference summary (%d rows).\n", height(result.summary));
+    else
+        fprintf("Results differ from the reference summary in %d rows:\n", height(result.differences));
+        disp(result.differences)
+    end
+end
+if s.make_handoff ~= ""
+    write_handoff(s, result.pipeline_commit, wb_sha, result.summary);
+    fprintf("Handoff written to %s\n", s.make_handoff);
+end
+result.status = "done";
+fprintf("Done: %d sites, results in %s\n", numel(unique(result.summary.data_label1)), s.rev_folder);
+end
+
+% ========================================================================
+function s = apply_overrides(s, args)
+if mod(numel(args), 2) ~= 0
+    error("p2pRun:Settings", "Overrides come as name-value pairs.");
+end
+for k = 1:2:numel(args)
+    name = string(args{k});
+    if ~isfield(s, name)
+        error("p2pRun:Settings", "Unknown setting: %s.", name);
+    end
+    v = args{k + 1};
+    if ischar(v)
+        v = string(v);
+    end
+    s.(name) = v;
+end
+end
+
+function s = check_settings(s)
+if s.workbook == "" || ~isfile(s.workbook)
+    error("p2pRun:Settings", "Set workbook to the links workbook (.xlsx): %s", s.workbook);
+end
+if s.rev_folder == ""
+    error("p2pRun:Settings", "Set rev_folder to an empty folder named Rev<number>.");
+end
+s.rev_folder = full_path(s.rev_folder);
+[~, name] = fileparts(s.rev_folder);
+n = str2double(extractAfter(name, "Rev"));
+if ~startsWith(name, "Rev") || ~(isfinite(n) && n == round(n) && n >= 0)
+    error("p2pRun:Settings", "rev_folder must be named Rev<number>, for example Rev1: %s", s.rev_folder);
+end
+if s.code_folder == ""
+    s.code_folder = fullfile(fileparts(s.rev_folder), "p2p_code");
+end
+s.code_folder = full_path(s.code_folder);
+% The parts treat every subfolder of the Rev folder as a site
+for f = ["code_folder", "terrain_folder"]
+    if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
+        error("p2pRun:Settings", "%s can't be inside rev_folder: every subfolder of a Rev folder is treated as a site.", f);
+    end
+end
+if ~isscalar(s.workers) || s.workers < 0 || s.workers ~= round(s.workers)
+    error("p2pRun:Settings", "workers must be 0 or a whole number.");
+end
+s.tf_itm_dll = logical(s.tf_itm_dll);
+if s.tf_itm_dll && (~ispc || ~isfile(fullfile(s.seadlib_dir, "SEADLib.dll")))
+    error("p2pRun:Settings", "tf_itm_dll = true needs Windows and SEADLib.dll in %s; set tf_itm_dll = false to use matlab_itm.", s.seadlib_dir);
+end
+s.locations = string(s.locations);
+if s.pipeline_ref == ""
+    error("p2pRun:Settings", "pipeline_ref can't be empty; use ""main"" for the newest code.");
+end
+end
+
+function check_matlab(s)
+if isMATLABReleaseOlderThan("R2025b")
+    error("p2pRun:Matlab", "This pipeline needs MATLAB R2025b or later; this is %s.", version("-release"));
+end
+need = ["Mapping Toolbox", "MAP_Toolbox"; "Statistics and Machine Learning Toolbox", "Statistics_Toolbox"; ...
+    "Phased Array System Toolbox", "Phased_Array_System_Toolbox"];
+if s.workers > 0
+    need = [need; "Parallel Computing Toolbox", "Distrib_Computing_Toolbox"];
+end
+installed = string({ver().Name});
+missing = need(~ismember(need(:, 1), installed) | ~arrayfun(@(k) license("test", need(k, 2)), (1:size(need, 1)).'), 1);
+if ~isempty(missing)
+    error("p2pRun:Toolbox", "Missing or unlicensed: %s.", strjoin(missing, ", "));
+end
+end
+
+% ------------------------------------------------------------------------
+function [repo, notes] = get_pipeline_code(s)
+% matlab_single_entry at pipeline_ref, in <code_folder>/matlab_single_entry,
+% with its submodules. Built-ins: gitclone, gitrepo, fetch, merge,
+% createBranch, switchBranch (no git through system()).
+notes = strings(0, 1);
+repo = fullfile(s.code_folder, "matlab_single_entry");
+ref = s.pipeline_ref;
+if ~isfolder(s.code_folder)
+    mkdir(s.code_folder);
+end
+if ~isfolder(fullfile(repo, ".git"))
+    fprintf("Downloading the pipeline code into %s\n", repo);
+    try
+        gitclone(s.pipeline_url, repo, RecurseSubmodules=true);
+    catch err
+        error("p2pRun:Pipeline", "Couldn't download %s: %s", s.pipeline_url, err.message);
+    end
+end
+r = gitrepo(repo);
+r = fetch_or_reclone(r, s.pipeline_url, repo);
+if ~isempty(r.ModifiedFiles)
+    error("p2pRun:Pipeline", "%s has changes of its own; move or delete that folder and run again.", repo);
+end
+newest = remote_main(r);
+if ref == "main"
+    switchBranch(r, "main");
+    merge(r, "origin/main");
+elseif ~startsWith(r.LastCommit.ID, ref)
+    pin = "pin_" + ref;
+    try
+        switchBranch(r, pin);
+    catch
+        try
+            createBranch(r, pin, StartPoint=ref);
+        catch err
+            error("p2pRun:Pipeline", "Pipeline commit %s wasn't found in %s: %s", ref, s.pipeline_url, err.message);
+        end
+        switchBranch(r, pin);
+    end
+end
+r = gitrepo(repo);
+if ref ~= "main" && ~startsWith(r.LastCommit.ID, ref)
+    error("p2pRun:Pipeline", "The pipeline code is at %s, not %s.", extractBefore(r.LastCommit.ID, 8), ref);
+end
+update_submodules(repo);
+commit = string(r.LastCommit.ID);
+fprintf("Pipeline code: %s\n", extractBefore(commit, 8));
+if newest ~= "" && newest ~= commit
+    notes(end + 1) = sprintf("Newer pipeline code exists: main is at %s, this run uses %s.", ...
+        extractBefore(newest, 8), extractBefore(commit, 8));
+    fprintf("%s\n", notes(end));
+end
+% A newer copy of this runner in the pipeline repo
+here = string(mfilename("fullpath")) + ".m";
+there = fullfile(repo, "run_7ghz_p2p_rev1.m");
+if isfile(there) && isfile(here) && ~strcmp(fileread(here), fileread(there))
+    notes(end + 1) = "This runner differs from the copy in the pipeline repo (" + there + "); consider using that copy.";
+    fprintf("%s\n", notes(end));
+end
+end
+
+function c = remote_main(r)
+% origin/main's commit after a fetch, "" if unknown
+c = "";
+try
+    b = r.Branches;
+    hit = b(string({b.Name}) == "origin/main");
+    if ~isempty(hit)
+        c = string(hit(1).LastCommit.ID);
+    end
+catch
+end
+end
+
+function update_submodules(repo)
+% Submodules (ext/matlab_itm, ext/FDR_itu_337) must be present
+need = [fullfile(repo, "ext", "matlab_itm", "itm_pathloss_rev1.m"), fullfile(repo, "ext", "FDR_itu_337", "src", "fdr_sm337_vec_rev1.m")];
+if all(isfile(need))
+    return
+end
+try
+    r = gitrepo(repo);
+    updateSubmodules(r);
+catch err
+    error("p2pRun:Pipeline", "matlab_single_entry's submodules are missing and couldn't be downloaded (%s). Delete %s and run again.", err.message, repo);
+end
+end
+
+function r = fetch_or_reclone(r, url, repo)
+% Fetch, or, where fetch fails in an existing copy (some network drives),
+% move the copy aside and download it again
+try
+    fetch(r);
+    return
+catch fetch_err
+end
+stale = repo + "_stale_" + string(datetime("now", Format="yyyyMMdd_HHmmss"));
+fprintf("Fetch failed in %s (%s); moving it to %s and downloading again\n", repo, fetch_err.message, stale);
+clear r
+movefile(repo, stale);
+r = gitclone(url, repo, RecurseSubmodules=true);
+end
+
+function notes = library_notes(info)
+notes = strings(0, 1);
+for k = 1:height(info)              % a few repos
+    try
+        r = gitrepo(info.folder(k));
+        fetch(r);
+        newest = remote_main(r);
+        if newest ~= "" && ~startsWith(newest, info.commit(k))
+            notes(end + 1, 1) = sprintf("%s: the pipeline uses %s; main is at %s (the pipeline's list decides).", ...
+                info.name(k), info.commit(k), extractBefore(newest, 8)); %#ok<AGROW>
+            fprintf("%s\n", notes(end));
+        end
+    catch
+        notes(end + 1, 1) = info.name(k) + ": couldn't check for newer commits."; %#ok<AGROW>
+    end
+end
+end
+
+% ------------------------------------------------------------------------
+function build_or_reuse_rev_folder(s, inputs)
+record = fullfile(s.rev_folder, "run_inputs.mat");
+if isfolder(s.rev_folder) && isfile(record)
+    old = load(record, "run_inputs").run_inputs;
+    if ~isequaln(old, inputs)
+        error("p2pRun:RevFolderInputs", "%s was built from a different workbook or different settings; use a new Rev folder.", s.rev_folder);
+    end
+    fprintf("Reusing %s (same workbook and settings)\n", s.rev_folder);
+    return
+end
+if isfolder(s.rev_folder)
+    d = dir(s.rev_folder);
+    if any(~startsWith(string({d.name}), "."))
+        error("p2pRun:Settings", "%s isn't empty and wasn't made by this runner; use an empty folder.", s.rev_folder);
+    end
+else
+    mkdir(s.rev_folder);
+end
+args = namedargs2cell(s.cell_sim_data);
+if ~isequal(s.locations, "all")
+    args = [args, {"data_label1", s.locations}];
+end
+fprintf("Building %s from %s\n", s.rev_folder, s.workbook);
+init_p2p_rev_folder_rev1(1, s.workbook, s.rev_folder, args{:}, "tf_itm_dll", double(s.tf_itm_dll));
+run_inputs = inputs; %#ok<NASGU>
+save(record, "run_inputs");          % last: a Rev folder without it is rebuilt
+end
+
+function file = write_run_record(s, info, pipeline_commit, wb_sha)
+names = ["matlab_release"; "computer"; "matlab_single_entry"; info.name; "workbook_file"; "workbook_sha256"; ...
+    "rev_folder"; "locations"; "workers"; "tf_itm_dll"; "time"];
+[~, wb_name, wb_ext] = fileparts(s.workbook);
+values = [string(version("-release")); string(computer); pipeline_commit; info.commit; wb_name + wb_ext; wb_sha; ...
+    s.rev_folder; strjoin(s.locations, " "); string(s.workers); string(s.tf_itm_dll); ...
+    string(datetime("now", Format="yyyy-MM-dd HH:mm:ss"))];
+file = fullfile(s.rev_folder, "run_record_" + string(datetime("now", Format="yyyyMMdd_HHmmss")) + ".csv");
+writetable(table(names, values, VariableNames=["item", "value"]), file);
+end
+
+% ------------------------------------------------------------------------
+function T = results_summary(rev_folder)
+% One row per site, mitigation, and reliability, from each site's zones file
+d = dir(fullfile(rev_folder, "*", "*_zones.mat"));
+parts = cell(numel(d), 1);
+keep = ["mitigation_dB", "reliability", "n_kept", "max_knn_km", "max_margin_db", "pop_convex", "pop_radial", ...
+    "buffer_exceeded_convex", "buffer_exceeded_radial"];
+for k = 1:numel(d)                   % one file per site
+    z = load(fullfile(d(k).folder, d(k).name), "zones").zones;
+    [~, label] = fileparts(d(k).folder);
+    t = z(:, keep);
+    t = addvars(t, repmat(string(label), height(t), 1), Before=1, NewVariableNames="data_label1");
+    parts{k} = t;
+end
+T = vertcat(parts{:});
+if isempty(T)
+    T = table(strings(0, 1), VariableNames="data_label1");
+    return
+end
+T = sortrows(T, ["data_label1", "mitigation_dB", "reliability"]);
+end
+
+function [match, diffs] = compare_with_reference(T, R)
+% Every reference row must have a result row with the same values; counts
+% and populations exactly, distances and margins to 1e-9 relative
+key = ["data_label1", "mitigation_dB", "reliability"];
+vals = ["n_kept", "max_knn_km", "max_margin_db", "pop_convex", "pop_radial"];
+R.data_label1 = string(R.data_label1);
+J = outerjoin(R(:, [key, vals]), T(:, [key, vals]), Keys=key, MergeKeys=true, ...
+    LeftVariables=[key, vals], RightVariables=vals);
+ref = J{:, vals + "_left"};
+got = J{:, vals + "_right"};
+same = (ref == got) | (isnan(ref) & isnan(got)) | abs(ref - got) <= 1e-9*max(abs(ref), abs(got));
+bad = ~all(same, 2);
+diffs = J(bad, :);
+match = ~any(bad);
+end
+
+% ------------------------------------------------------------------------
+function [s, ref_file, wb_sha] = read_handoff(s)
+h = full_path(s.handoff_folder);
+settings_file = fullfile(h, "run_settings.csv");
+if ~isfile(settings_file)
+    error("p2pRun:Handoff", "%s has no run_settings.csv.", h);
+end
+x = dir(fullfile(h, "*.xlsx"));
+x = x(~startsWith(string({x.name}), "~$"));
+if numel(x) ~= 1
+    error("p2pRun:Handoff", "%s must hold exactly one .xlsx workbook (found %d).", h, numel(x));
+end
+s.workbook = string(fullfile(h, x.name));
+t = readtable(settings_file, TextType="string", Delimiter=",", Format="%s%s");
+wb_sha = "";
+for k = 1:height(t)                  % a few dozen rows
+    name = t.name(k);
+    v = decode_value(t.value(k));
+    if startsWith(name, "csd.")
+        s.cell_sim_data.(extractAfter(name, "csd.")) = v;
+    elseif name == "workbook_sha256"
+        wb_sha = string(v);
+    elseif ismember(name, ["pipeline_ref", "locations", "tf_plot"])
+        s.(name) = string(v);
+        if name == "tf_plot"
+            s.tf_plot = logical(v);
+        end
+    elseif name == "tf_itm_dll" && logical(v) ~= logical(s.tf_itm_dll)
+        fprintf("Note: the handoff run used tf_itm_dll = %d; this run uses %d, so path loss may differ slightly.\n", v, s.tf_itm_dll);
+    end
+end
+if s.locations == "all"
+    s.locations = "all";
+end
+ref_file = fullfile(h, "reference_summary.csv");
+if ~isfile(ref_file)
+    ref_file = "";
+end
+end
+
+function write_handoff(s, pipeline_commit, wb_sha, summary)
+h = full_path(s.make_handoff);
+if ~isfolder(h)
+    mkdir(h);
+end
+copyfile(s.workbook, h);
+names = ["pipeline_ref"; "workbook_sha256"; "locations"; "tf_itm_dll"; "tf_plot"];
+values = [encode_value(pipeline_commit); encode_value(wb_sha); encode_value(s.locations); encode_value(double(s.tf_itm_dll)); ...
+    encode_value(logical(s.tf_plot))];
+f = string(fieldnames(s.cell_sim_data));
+for k = 1:numel(f)                   % the cell_sim_data options this run used
+    names(end + 1, 1) = "csd." + f(k); %#ok<AGROW>
+    values(end + 1, 1) = encode_value(s.cell_sim_data.(f(k))); %#ok<AGROW>
+end
+writetable(table(names, values, VariableNames=["name", "value"]), fullfile(h, "run_settings.csv"), QuoteStrings="all");
+writetable(summary, fullfile(h, "reference_summary.csv"));
+end
+
+function t = encode_value(v)
+% Numbers as "num:" + mat2str at 17 digits (exact, keeps shape and Inf,
+% which JSON can't); everything else as "json:" + jsonencode
+if isnumeric(v)
+    t = "num:" + string(mat2str(double(v), 17));
+else
+    t = "json:" + string(jsonencode(v));
+end
+end
+
+function v = decode_value(t)
+% The inverse of encode_value, without eval: rows split on ";", values on
+% spaces, str2double reads Inf and NaN
+t = string(t);
+if startsWith(t, "num:")
+    body = strip(erase(extractAfter(t, "num:"), ["[", "]"]));
+    if body == ""
+        v = [];
+        return
+    end
+    rows = strip(split(body, ";"));
+    cells = arrayfun(@(r) str2double(split(r)).', rows, UniformOutput=false);
+    v = vertcat(cells{:});
+    if any(isnan(v(:)) & ~contains(lower(body), "nan"))
+        error("p2pRun:Handoff", "Can't read the number %s in run_settings.csv.", t);
+    end
+elseif startsWith(t, "json:")
+    v = jsondecode(char(extractAfter(t, "json:")));
+else
+    error("p2pRun:Handoff", "Unknown value %s in run_settings.csv.", t);
+end
+end
+
+% ------------------------------------------------------------------------
+function p = full_path(p)
+p = string(p);
+if ~startsWith(p, filesep) && ~(ispc && ~isempty(regexp(p, "^[A-Za-z]:", "once")))
+    p = fullfile(pwd, p);
+end
+p = strip(p, "right", filesep);
+end
+
+function h = file_sha256(file)
+fid = fopen(file, "r");
+if fid < 0
+    error("p2pRun:Settings", "Can't read %s.", file);
+end
+c = onCleanup(@() fclose(fid));
+md = java.security.MessageDigest.getInstance("SHA-256");
+md.update(fread(fid, Inf, "*uint8"));
+h = lower(string(reshape(dec2hex(typecast(md.digest(), "uint8"), 2).', 1, [])));
+end
+
+function c = head_commit(folder)
+% The checked-out commit, read from .git files ("" if unknown)
+c = "";
+g = fullfile(folder, ".git");
+if ~isfile(fullfile(g, "HEAD"))
+    return
+end
+head = strtrim(string(fileread(fullfile(g, "HEAD"))));
+if ~startsWith(head, "ref:")
+    c = head;
+    return
+end
+ref = strtrim(extractAfter(head, "ref:"));
+if isfile(fullfile(g, ref))
+    c = strtrim(string(fileread(fullfile(g, ref))));
+elseif isfile(fullfile(g, "packed-refs"))
+    tok = regexp(fileread(fullfile(g, "packed-refs")), "(?m)^([0-9a-f]{40}) " + regexptranslate("escape", ref) + "\s*$", "tokens", "once");
+    if ~isempty(tok)
+        c = string(tok{1});
+    end
+end
+end

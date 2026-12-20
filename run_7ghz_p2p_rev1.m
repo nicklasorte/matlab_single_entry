@@ -376,7 +376,7 @@ values = [string(version("-release")); string(computer); pipeline_commit; info.c
     s.rev_folder; strjoin(s.locations, " "); string(s.workers); string(s.tf_itm_dll); ...
     string(datetime("now", Format="yyyy-MM-dd HH:mm:ss"))];
 file = fullfile(s.rev_folder, "run_record_" + string(datetime("now", Format="yyyyMMdd_HHmmss")) + ".csv");
-writetable(table(names, values, VariableNames=["item", "value"]), file);
+writetable(table(names, values, VariableNames=["item", "value"]), file, QuoteStrings="all");   % commits like 31d9312 stay text
 end
 
 % ------------------------------------------------------------------------

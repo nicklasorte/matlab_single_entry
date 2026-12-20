@@ -241,7 +241,9 @@ if ~isempty(r.ModifiedFiles)
 end
 newest = remote_main(r);
 if ref == "main"
-    switchBranch(r, "main");
+    if string(r.CurrentBranch.Name) ~= "main"      % a fresh clone is already on main
+        switchBranch(r, "main");
+    end
     merge(r, "origin/main");
 elseif ~startsWith(r.LastCommit.ID, ref)
     pin = "pin_" + ref;

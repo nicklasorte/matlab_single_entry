@@ -101,7 +101,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             gitclone(tc.Repo, remote);
             fid = fopen(fullfile(remote, "NEWER.txt"), "w"); fprintf(fid, "newer\n"); fclose(fid);
             g = gitrepo(remote);
-            add(g, "NEWER.txt");
+            add(g, fullfile(remote, "NEWER.txt"));
             commit(g, Message="A newer commit");
             newer = test_run_7ghz_p2p_rev1.head(remote);
             code = fullfile(tc.Tmp, "code");
@@ -143,7 +143,10 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(unique(r.summary.data_label1), "R1_A");
             tc.verifyTrue(isfile(fullfile(rev, "results_summary.csv")));
             tc.verifyNotEmpty(dir(fullfile(rev, "run_record_*.csv")));
-            rec = readtable(fullfile(rev, dir(fullfile(rev, "run_record_*.csv")).name), TextType="string");
+            rf = fullfile(rev, dir(fullfile(rev, "run_record_*.csv")).name);
+            o = detectImportOptions(rf, TextType="string");
+            o = setvartype(o, o.VariableNames, "string");
+            rec = readtable(rf, o);
             tc.verifyEqual(rec.value(rec.item == "matlab_single_entry"), extractBefore(tc.Head, 8));
             for f = ["run_settings.csv", "reference_summary.csv"]
                 tc.verifyTrue(isfile(fullfile(hand, f)), f);

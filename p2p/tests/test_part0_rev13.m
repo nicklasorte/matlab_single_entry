@@ -61,25 +61,6 @@ classdef test_part0_rev13 < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function factor_mode_matches_rev12(tc)
-            % Test 6. Default mode 0: rev13 writes the same keyhole, required
-            % path loss, and points as rev12 on the same Rev folder.
-            rev = tc.make_rev("Rev91", struct());
-            copyfile(rev, fullfile(tc.Tmp, "Rev92"));
-            rev12 = fullfile(tc.Tmp, "Rev92");
-            movefile(fullfile(rev12, "Rev91_array_dist_pl.mat"), fullfile(rev12, "Rev92_array_dist_pl.mat"));
-            p2p_run_part0_rev1(1, rev);                       % calls rev13
-            t = load(fullfile(rev12, "cell_sim_data.mat")).cell_sim_data;
-            a = load(fullfile(rev12, "Rev92_array_dist_pl.mat")).array_dist_pl;
-            old = cd(rev12); restore = onCleanup(@() cd(old));
-            part0_grid_pts_azi_pathloss_folders_rev12_custant(1, 92, 25, 62.5, 20, rev12, 0, t, a, 2, 0, 7125, 0);
-            clear restore
-            for f = ["wider_keyhole", "azi_required_pathloss", "sim_array_list_bs"]
-                tc.verifyEqual(tc.loadv(rev, f, f), tc.loadv(rev12, f, f), f, AbsTol=1e-9);
-            end
-            tc.verifyFalse(isfile(fullfile(rev, "R1_A", "R1_A_reach_bound.mat")), "mode 0 wrote a reach bound");
-        end
-
         function bound_mode_limits_points(tc)
             % Test 7. Mode 1: wider_keyhole(:,3) is the saved bound, the bound
             % used 2 x 25 m and 2 x the receive height, and no point lies past

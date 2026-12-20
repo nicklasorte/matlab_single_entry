@@ -54,7 +54,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
     end
 
     methods
-        function r = run(tc, varargin)
+        function r = run_runner(tc, varargin)
             r = run_7ghz_p2p_rev1("pipeline_url", tc.Repo, "pipeline_ref", tc.Head, "code_folder", tc.Code, ...
                 "workers", 0, "locations", "R1_A", "cell_sim_data", tc.Opts, varargin{:});
         end
@@ -63,13 +63,13 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
     methods (Test)
         function settings_checked_first(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
-            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "NotARev")), "p2pRun:Settings");
-            tc.verifyError(@() tc.run("workbook", fullfile(tc.Tmp, "none.xlsx"), "rev_folder", fullfile(tc.Tmp, "Rev1")), "p2pRun:Settings");
-            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), ...
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "NotARev")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", fullfile(tc.Tmp, "none.xlsx"), "rev_folder", fullfile(tc.Tmp, "Rev1")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), ...
                 "code_folder", fullfile(tc.Tmp, "Rev1", "code")), "p2pRun:Settings");
-            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "no_such", 1), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "no_such", 1), "p2pRun:Settings");
             if ~ispc
-                tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "tf_itm_dll", true), "p2pRun:Settings");
+                tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "tf_itm_dll", true), "p2pRun:Settings");
             end
             % Nothing was downloaded or built by a failed settings check
             tc.verifyFalse(isfolder(fullfile(tc.Tmp, "Rev1")));
@@ -77,21 +77,21 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
 
         function code_at_ref(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
-            r = tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code");
+            r = tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code");
             tc.verifyEqual(r.status, "stopped after code");
             tc.verifyEqual(r.pipeline_commit, extractBefore(tc.Head, 8));
             tc.verifyTrue(isfile(fullfile(tc.Code, "matlab_single_entry", "ext", "matlab_itm", "itm_pathloss_rev1.m")), "submodules");
-            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
                 "pipeline_ref", "0000000"), "p2pRun:Pipeline");
         end
 
         function changed_copy_not_moved(tc)
             code = fullfile(tc.Tmp, "code");
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
-            tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", "code_folder", code);
+            tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", "code_folder", code);
             f = fullfile(code, "matlab_single_entry", "README.md");
             fid = fopen(f, "a"); fprintf(fid, "\nlocal edit\n"); fclose(fid);
-            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
                 "code_folder", code), "p2pRun:Pipeline");
         end
 
@@ -106,11 +106,11 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             newer = test_run_7ghz_p2p_rev1.head(remote);
             code = fullfile(tc.Tmp, "code");
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
-            r = tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+            r = tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
                 "pipeline_url", remote, "code_folder", code);
             tc.verifyEqual(r.pipeline_commit, extractBefore(tc.Head, 8));
             tc.verifyTrue(any(contains(r.notes, "Newer pipeline code exists")), "no note about newer code");
-            r = tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+            r = tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
                 "pipeline_url", remote, "code_folder", code, "pipeline_ref", "main");
             tc.verifyEqual(r.pipeline_commit, extractBefore(newer, 8));
         end
@@ -118,25 +118,25 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
         function rev_folder_built_reused_or_refused(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             rev = fullfile(tc.Tmp, "Rev3");
-            r = tc.run("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder");
+            r = tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder");
             tc.verifyEqual(r.status, "stopped after the Rev folder");
             tc.verifyTrue(isfile(fullfile(rev, "cell_sim_data.mat")));
             tc.verifyTrue(isfile(fullfile(rev, "run_inputs.mat")));
             d = dir(rev);
             tc.verifyEmpty(setdiff(string({d([d.isdir]).name}), [".", ".."]), "the runner made a subfolder in the Rev folder");
-            tc.run("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder");      % reused
+            tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder");      % reused
             wb2 = tc.workbook(fullfile(tc.Tmp, "wb2"), 7175);                           % a different workbook
-            tc.verifyError(@() tc.run("workbook", wb2, "rev_folder", rev, "stop_after", "rev_folder"), "p2pRun:RevFolderInputs");
+            tc.verifyError(@() tc.run_runner("workbook", wb2, "rev_folder", rev, "stop_after", "rev_folder"), "p2pRun:RevFolderInputs");
             other = fullfile(tc.Tmp, "Rev4");
             mkdir(other); fclose(fopen(fullfile(other, "notes.txt"), "w"));
-            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", other, "stop_after", "rev_folder"), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", other, "stop_after", "rev_folder"), "p2pRun:Settings");
         end
 
         function full_run_handoff_and_check(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             rev = fullfile(tc.Tmp, "Rev5");
             hand = fullfile(tc.Tmp, "handoff");
-            r = tc.run("workbook", wb, "rev_folder", rev, "make_handoff", hand);
+            r = tc.run_runner("workbook", wb, "rev_folder", rev, "make_handoff", hand);
             tc.verifyEqual(r.status, "done");
             % 2 mitigations by 1 reliability for the one site
             tc.verifyEqual(height(r.summary), 2);
@@ -154,7 +154,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             z = fullfile(rev, "R1_A", "R1_A_ITM_5_zones.mat");
             t0 = dir(z).datenum;
             pause(1.1)
-            tc.run("workbook", wb, "rev_folder", rev);
+            tc.run_runner("workbook", wb, "rev_folder", rev);
             tc.verifyEqual(dir(z).datenum, t0, "the rerun recomputed part 2");
 
             % Recreate from the handoff alone (new Rev folder): results match

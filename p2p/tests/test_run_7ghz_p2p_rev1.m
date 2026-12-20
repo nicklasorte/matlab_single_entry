@@ -1,0 +1,183 @@
+classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
+    %TEST_RUN_7GHZ_P2P_REV1 Tests for the one-file runner, run_7ghz_p2p_rev1.
+    %   The runner downloads the pipeline from this matlab_single_entry copy
+    %   (a local path as pipeline_url, so no push is needed) into a temporary
+    %   code folder, then runs one made-up Kansas site. Synthetic data only.
+    %   The pipeline commit under test must be committed in this copy.
+    %   Run with: runtests('test_run_7ghz_p2p_rev1')
+
+    properties
+        Repo        % this matlab_single_entry copy
+        Head        % its checked-out commit
+        Code        % shared code folder (downloads once per test class)
+        Tmp
+        Opts        % cell_sim_data options for a fast run
+    end
+
+    methods (TestClassSetup)
+        function setup(tc)
+            tc.Repo = string(fileparts(fileparts(fileparts(mfilename("fullpath")))));
+            here = path;
+            tc.addTeardown(@path, here);         % the runner adds paths
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(tc.Repo));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(fileparts(mfilename("fullpath"))));
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture(["p2p:SitesSkipped", ...
+                "MATLAB:table:ModifiedAndSavedVarnames", "itm:validity:Distance"]));
+            tc.Head = test_run_7ghz_p2p_rev1.head(tc.Repo);
+            tc.Code = string(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            tc.Opts = struct(grid_spacing=20, sim_scale_factor=2, fdr_dB=0, mitigation_dB=[0 10]);
+        end
+    end
+
+    methods (TestMethodSetup)
+        function temp(tc)
+            tc.Tmp = string(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+        end
+    end
+
+    methods (Static)
+        function c = head(repo)
+            r = gitrepo(repo);
+            c = string(r.LastCommit.ID);
+        end
+
+        function wb = workbook(folder, freq)
+            % One made-up link in Kansas (test_part0_rev12_e2e's first link)
+            links = test_part0_rev12_e2e.links();
+            links = links(1, :);
+            if nargin > 1
+                links.("A_Original Freq1") = freq;
+            end
+            if ~isfolder(folder), mkdir(folder); end
+            wb = test_p2p_links_rev1.write_workbook(folder, links, "Revised Table for FCC");
+        end
+    end
+
+    methods
+        function r = run(tc, varargin)
+            r = run_7ghz_p2p_rev1("pipeline_url", tc.Repo, "pipeline_ref", tc.Head, "code_folder", tc.Code, ...
+                "workers", 0, "locations", "R1_A", "cell_sim_data", tc.Opts, varargin{:});
+        end
+    end
+
+    methods (Test)
+        function settings_checked_first(tc)
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "NotARev")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run("workbook", fullfile(tc.Tmp, "none.xlsx"), "rev_folder", fullfile(tc.Tmp, "Rev1")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), ...
+                "code_folder", fullfile(tc.Tmp, "Rev1", "code")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "no_such", 1), "p2pRun:Settings");
+            if ~ispc
+                tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "tf_itm_dll", true), "p2pRun:Settings");
+            end
+            % Nothing was downloaded or built by a failed settings check
+            tc.verifyFalse(isfolder(fullfile(tc.Tmp, "Rev1")));
+        end
+
+        function code_at_ref(tc)
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            r = tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code");
+            tc.verifyEqual(r.status, "stopped after code");
+            tc.verifyEqual(r.pipeline_commit, extractBefore(tc.Head, 8));
+            tc.verifyTrue(isfile(fullfile(tc.Code, "matlab_single_entry", "ext", "matlab_itm", "itm_pathloss_rev1.m")), "submodules");
+            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+                "pipeline_ref", "0000000"), "p2pRun:Pipeline");
+        end
+
+        function changed_copy_not_moved(tc)
+            code = fullfile(tc.Tmp, "code");
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", "code_folder", code);
+            f = fullfile(code, "matlab_single_entry", "README.md");
+            fid = fopen(f, "a"); fprintf(fid, "\nlocal edit\n"); fclose(fid);
+            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+                "code_folder", code), "p2pRun:Pipeline");
+        end
+
+        function newer_code_reported_and_main_moves(tc)
+            % A local remote one commit ahead of the commit under test
+            remote = fullfile(tc.Tmp, "remote");
+            gitclone(tc.Repo, remote);
+            fid = fopen(fullfile(remote, "NEWER.txt"), "w"); fprintf(fid, "newer\n"); fclose(fid);
+            g = gitrepo(remote);
+            add(g, "NEWER.txt");
+            commit(g, Message="A newer commit");
+            newer = test_run_7ghz_p2p_rev1.head(remote);
+            code = fullfile(tc.Tmp, "code");
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            r = tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+                "pipeline_url", remote, "code_folder", code);
+            tc.verifyEqual(r.pipeline_commit, extractBefore(tc.Head, 8));
+            tc.verifyTrue(any(contains(r.notes, "Newer pipeline code exists")), "no note about newer code");
+            r = tc.run("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", ...
+                "pipeline_url", remote, "code_folder", code, "pipeline_ref", "main");
+            tc.verifyEqual(r.pipeline_commit, extractBefore(newer, 8));
+        end
+
+        function rev_folder_built_reused_or_refused(tc)
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            rev = fullfile(tc.Tmp, "Rev3");
+            r = tc.run("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder");
+            tc.verifyEqual(r.status, "stopped after the Rev folder");
+            tc.verifyTrue(isfile(fullfile(rev, "cell_sim_data.mat")));
+            tc.verifyTrue(isfile(fullfile(rev, "run_inputs.mat")));
+            d = dir(rev);
+            tc.verifyEmpty(setdiff(string({d([d.isdir]).name}), [".", ".."]), "the runner made a subfolder in the Rev folder");
+            tc.run("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder");      % reused
+            wb2 = tc.workbook(fullfile(tc.Tmp, "wb2"), 7175);                           % a different workbook
+            tc.verifyError(@() tc.run("workbook", wb2, "rev_folder", rev, "stop_after", "rev_folder"), "p2pRun:RevFolderInputs");
+            other = fullfile(tc.Tmp, "Rev4");
+            mkdir(other); fclose(fopen(fullfile(other, "notes.txt"), "w"));
+            tc.verifyError(@() tc.run("workbook", wb, "rev_folder", other, "stop_after", "rev_folder"), "p2pRun:Settings");
+        end
+
+        function full_run_handoff_and_check(tc)
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            rev = fullfile(tc.Tmp, "Rev5");
+            hand = fullfile(tc.Tmp, "handoff");
+            r = tc.run("workbook", wb, "rev_folder", rev, "make_handoff", hand);
+            tc.verifyEqual(r.status, "done");
+            % 2 mitigations by 1 reliability for the one site
+            tc.verifyEqual(height(r.summary), 2);
+            tc.verifyEqual(unique(r.summary.data_label1), "R1_A");
+            tc.verifyTrue(isfile(fullfile(rev, "results_summary.csv")));
+            tc.verifyNotEmpty(dir(fullfile(rev, "run_record_*.csv")));
+            rec = readtable(fullfile(rev, dir(fullfile(rev, "run_record_*.csv")).name), TextType="string");
+            tc.verifyEqual(rec.value(rec.item == "matlab_single_entry"), extractBefore(tc.Head, 8));
+            for f = ["run_settings.csv", "reference_summary.csv"]
+                tc.verifyTrue(isfile(fullfile(hand, f)), f);
+            end
+            tc.verifyNumElements(dir(fullfile(hand, "*.xlsx")), 1);
+
+            % A rerun recomputes nothing
+            z = fullfile(rev, "R1_A", "R1_A_ITM_5_zones.mat");
+            t0 = dir(z).datenum;
+            pause(1.1)
+            tc.run("workbook", wb, "rev_folder", rev);
+            tc.verifyEqual(dir(z).datenum, t0, "the rerun recomputed part 2");
+
+            % Recreate from the handoff alone (new Rev folder): results match
+            r2 = run_7ghz_p2p_rev1("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev6"), ...
+                "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0);
+            tc.verifyEqual(r2.pipeline_commit, extractBefore(tc.Head, 8), "the handoff's commit wasn't used");
+            tc.verifyTrue(r2.match, "a recreated run didn't match its reference summary");
+
+            % A changed reference value is reported, row by row
+            ref = readtable(fullfile(hand, "reference_summary.csv"), TextType="string");
+            ref.pop_convex(1) = ref.pop_convex(1) + 1;
+            writetable(ref, fullfile(hand, "reference_summary.csv"));
+            r3 = run_7ghz_p2p_rev1("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev6"), ...
+                "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0);
+            tc.verifyFalse(r3.match);
+            tc.verifyEqual(height(r3.differences), 1);
+
+            % A different workbook in the handoff folder is refused
+            x = dir(fullfile(hand, "*.xlsx"));
+            delete(fullfile(hand, x.name));
+            copyfile(tc.workbook(fullfile(tc.Tmp, "wb3"), 7175), fullfile(hand, x.name));
+            tc.verifyError(@() run_7ghz_p2p_rev1("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev7"), ...
+                "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0), "p2pRun:Handoff");
+        end
+    end
+end

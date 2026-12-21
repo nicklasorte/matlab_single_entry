@@ -106,6 +106,12 @@ check_matlab(s);
 
 % 2. Pipeline code
 [repo, notes] = get_pipeline_code(s);
+% Drop every function MATLAB already holds in memory: a rerun in the same
+% session otherwise keeps running the old pipeline code, because MATLAB
+% doesn't always see changed files on a network drive (a Z: drive,
+% 2026-12-21). Built-ins: rehash, clear.
+rehash
+clear functions %#ok<CLFUNC> the pipeline code may have just moved to a new commit
 result.notes = [result.notes; notes];
 result.pipeline_commit = extractBefore(head_commit(repo), 8);
 if s.stop_after == "code"

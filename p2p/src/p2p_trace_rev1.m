@@ -25,5 +25,9 @@ end
 if msg ~= ""
     label = label + ": " + msg;
 end
-disp_TextArea_PastText(app, char(label))
+if isa(app, "double")                     % no app: print here, so code without lib/ on its path still runs
+    fprintf("%s\n", label);
+else
+    disp_TextArea_PastText(app, char(label))
+end
 end

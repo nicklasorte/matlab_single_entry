@@ -16,7 +16,8 @@ function part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_hei
 %   time a location is computed (red team RT-08; rev12 wrote it only when
 %   missing).
 %   Vectorized helpers, each tested equal to the loop version it replaces
-%   (tests/test_part0_helpers_vectorized.m): itu_antenna_appendix8_annex3_rev2,
+%   (tests/test_part0_helpers_vectorized.m): itu_antenna_appendix8_annex3_rev2 (superseded 2026-12-21 by
+%   part0_appendix8_pattern_rev1, which calls matlab_antenna_patterns),
 %   part0_appendix8_azi_gain_rev2 (also wraps the azimuth at 360, RT-17),
 %   base_buffer_azi_multi_rev5, and
 %   part0_grid_points_rev2 (wrapper_grid_points_rev3_outside_USA,
@@ -458,7 +459,7 @@ if ~isempty(zero_idx)==1
                         temp_ant_gain=temp_single_cell_sim_data{col_ant_gain_idx};
                         ant_gain_dBi=temp_ant_gain; %%%%%%%%dBi
                         array_ant_phi=0:0.1:180; %%%%%%%The steps to calculate antenna pattern
-                        [array_ant_gain]=itu_antenna_appendix8_annex3_rev2(app,FreqMHz,ant_diamter_m,ant_gain_dBi,array_ant_phi);   %%%%%%%Rev13: vectorized
+                        [array_ant_gain]=part0_appendix8_pattern_rev1(FreqMHz,ant_diamter_m,ant_gain_dBi,array_ant_phi);   %%%%%%%matlab_antenna_patterns antenna_ap8_annex3_rev1 (equations by D/lambda; Nick, 2026-12-21)
 
 
                         %%%%%%%%%%%%%%Plot and Save

@@ -1,5 +1,8 @@
 function array_gain = itu_antenna_appendix8_annex3_rev2(app, FreqMHz, ant_diamter_m, ant_gain_dBi, phi_array)
 %ITU_ANTENNA_APPENDIX8_ANNEX3_REV2 ITU RR Appendix 8, Annex 3 antenna gain, vectorized.
+%   SUPERSEDED (2026-12-21): part 0 uses part0_appendix8_pattern_rev1, which
+%   calls antenna_ap8_annex3_rev1 in matlab_antenna_patterns (equations picked
+%   by D/lambda, as the Annex does). Kept for its tests and earlier results.
 %   array_gain = ITU_ANTENNA_APPENDIX8_ANNEX3_REV2(app, FreqMHz,
 %       ant_diamter_m, ant_gain_dBi, phi_array)
 %   returns [phi (degrees), gain (dBi)], one row per element of phi_array,

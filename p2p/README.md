@@ -80,7 +80,9 @@ out = s5_population_rev1([], zones, fullfile(rev_folder, "outputs", "step5_conve
 It writes `zone_population.csv`, `tract_encumbrance.csv`,
 `urban_area_encumbrance.csv`, `pea_encumbrance.csv`, and
 `encumbrance_summary.csv`. A census tract counts as covered when its center
-(the TIGER/Line internal point) is inside a zone, on the edge included.
+(the TIGER/Line internal point) is inside a zone, on the edge included. A
+site whose zone is empty (no kept points) gets a 1 km radius circle, and
+step 5 counts the people in it (`circle_1km` in `zone_population.csv`).
 Urban areas and PEAs count whole member tracts. Covered population splits
 into exclusive (one zone) and overlap (two or more zones). Census data comes
 from [census_2020_dataset](https://github.com/nicklasorte/census_2020_dataset),

@@ -17,6 +17,11 @@ function result = run_7ghz_p2p_rev1(varargin)
 %     6. Writes results_summary.csv (zone size and population per site,
 %        mitigation, and reliability) and, when a reference summary came
 %        with a handoff folder, compares the results with it.
+%     7. Optional, when step5_zone_type, step5_reliability, and
+%        step5_mitigation_dB are set: step 5 (s5_population_rev1) for every
+%        combination of them, which writes the population, urban area, and
+%        PEA tables to step5_folder (default <rev_folder>_step5, next to the
+%        Rev folder, since every subfolder of a Rev folder is read as a site).
 %
 %   To recreate someone else's run, set handoff_folder to the folder they
 %   sent: their links workbook, run_settings.csv (the exact code commit and
@@ -57,14 +62,20 @@ s.code_folder    = "";        % code repos; "" puts them in p2p_code next to rev
 s.terrain_folder = "";        % matlab_itm terrain tiles; "" uses matlab_itm's own folder
 s.tf_plot        = false;     % true saves a zone map per site
 s.make_handoff   = "";        % an empty folder: write a handoff of this run there
+% Step 5 (optional; leave all three empty to skip it)
+s.step5_zone_type     = strings(1, 0);  % "convex", "radial", or both
+s.step5_reliability   = [];             % percent, for example 50
+s.step5_mitigation_dB = [];             % dB, for example [0 10]
+s.step5_folder        = "";             % "" puts the tables in <rev_folder>_step5
 % ----------------------------------------------------------------------------
 
 s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
 s.cell_sim_data = struct();   % options for init_p2p_rev_folder_rev1 (set by a handoff)
 s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
+s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
@@ -138,8 +149,20 @@ if ref_file ~= ""
         disp(result.differences)
     end
 end
+% 7. Step 5 (optional)
+if ~isempty(s.step5_zone_type)
+    result.step5 = run_step5(s);
+    if s.step5_reference ~= ""
+        result.step5_match = compare_step5(result.step5, readtable(s.step5_reference, TextType="string"));
+        if result.step5_match
+            fprintf("Step 5 matches the reference (%d rows).\n", height(result.step5));
+        else
+            fprintf("Step 5 differs from the reference.\n");
+        end
+    end
+end
 if s.make_handoff ~= ""
-    write_handoff(s, result.pipeline_commit, wb_sha, result.summary);
+    write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5);
     fprintf("Handoff written to %s\n", s.make_handoff);
 end
 result.status = "done";
@@ -182,7 +205,8 @@ if s.code_folder == ""
 end
 s.code_folder = full_path(s.code_folder);
 % The parts treat every subfolder of the Rev folder as a site
-for f = ["code_folder", "terrain_folder"]
+s = check_step5(s);
+for f = ["code_folder", "terrain_folder", "step5_folder"]
     if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
         error("p2pRun:Settings", "%s can't be inside rev_folder: every subfolder of a Rev folder is treated as a site.", f);
     end
@@ -418,6 +442,62 @@ match = ~any(bad);
 end
 
 % ------------------------------------------------------------------------
+function s = check_step5(s)
+% All three step 5 settings, or none; step5_folder defaults to <rev_folder>_step5
+s.step5_zone_type = string(s.step5_zone_type);
+given = [~isempty(s.step5_zone_type), ~isempty(s.step5_reliability), ~isempty(s.step5_mitigation_dB)];
+if any(given) && ~all(given)
+    error("p2pRun:Settings", "Step 5 needs step5_zone_type, step5_reliability, and step5_mitigation_dB (or none of them).");
+end
+if ~any(given)
+    return
+end
+if ~all(ismember(s.step5_zone_type, ["convex", "radial"]))
+    error("p2pRun:Settings", "step5_zone_type must be ""convex"", ""radial"", or both.");
+end
+if ~isnumeric(s.step5_reliability) || ~isnumeric(s.step5_mitigation_dB) || ...
+        any(~isfinite([s.step5_reliability(:); s.step5_mitigation_dB(:)]))
+    error("p2pRun:Settings", "step5_reliability and step5_mitigation_dB must be finite numbers.");
+end
+if s.step5_folder == ""
+    s.step5_folder = s.rev_folder + "_step5";
+end
+s.step5_folder = full_path(s.step5_folder);
+end
+
+function T = run_step5(s)
+% Step 5 for every zone type, reliability, and mitigation, one folder each
+[~, name] = fileparts(s.rev_folder);
+sim = str2double(extractAfter(name, "Rev"));
+[zt, rel, mi] = ndgrid(1:numel(s.step5_zone_type), 1:numel(s.step5_reliability), 1:numel(s.step5_mitigation_dB));
+n = numel(zt);
+rows = cell(n, 1);
+for k = 1:n                          % a few combinations
+    t = s.step5_zone_type(zt(k));
+    r = s.step5_reliability(rel(k));
+    m = s.step5_mitigation_dB(mi(k));
+    folder = fullfile(s.step5_folder, t + "_" + compose("%g", r) + "pct_" + compose("%g", m) + "dB");
+    zones = s5_read_rev_zones_rev1(s.rev_folder, sim, t, r, m);
+    out = s5_population_rev1([], zones, folder);
+    rows{k} = [table(t, r, m, folder, VariableNames=["zone_type", "reliability", "mitigation_dB", "folder"]), out.summary];
+end
+T = vertcat(rows{:});
+end
+
+function match = compare_step5(T, R)
+% Every reference row must have a step 5 row with the same counts (exact)
+cols = ["total_population", "encumbered_population", "exclusive_population", "overlap_population", ...
+    "uncovered_population", "zones", "tracts_covered"];
+match = height(R) == height(T);
+for k = 1:height(R)
+    row = T.zone_type == R.zone_type(k) & T.reliability == R.reliability(k) & T.mitigation_dB == R.mitigation_dB(k);
+    if nnz(row) ~= 1 || ~isequal(T{row, cols}, R{k, cols})
+        match = false;
+        fprintf("Step 5 row differs: %s, %g%%, %g dB.\n", R.zone_type(k), R.reliability(k), R.mitigation_dB(k));
+    end
+end
+end
+
 function [s, ref_file, wb_sha] = read_handoff(s)
 h = full_path(s.handoff_folder);
 settings_file = fullfile(h, "run_settings.csv");
@@ -443,6 +523,10 @@ for k = 1:height(t)                  % a few dozen rows
         s.cell_sim_data.(extractAfter(name, "csd.")) = v;
     elseif name == "workbook_sha256"
         wb_sha = string(v);
+    elseif name == "step5_zone_type"
+        s.step5_zone_type = string(v);
+    elseif ismember(name, ["step5_reliability", "step5_mitigation_dB"])
+        s.(name) = v;
     elseif ismember(name, ["pipeline_ref", "locations", "tf_plot"])
         s.(name) = string(v);
         if name == "tf_plot"
@@ -459,9 +543,12 @@ ref_file = fullfile(h, "reference_summary.csv");
 if ~isfile(ref_file)
     ref_file = "";
 end
+if isfile(fullfile(h, "reference_step5.csv"))
+    s.step5_reference = string(fullfile(h, "reference_step5.csv"));
+end
 end
 
-function write_handoff(s, pipeline_commit, wb_sha, summary)
+function write_handoff(s, pipeline_commit, wb_sha, summary, step5)
 h = full_path(s.make_handoff);
 if ~isfolder(h)
     mkdir(h);
@@ -474,6 +561,11 @@ f = string(fieldnames(s.cell_sim_data));
 for k = 1:numel(f)                   % the cell_sim_data options this run used
     names(end + 1, 1) = "csd." + f(k); %#ok<AGROW>
     values(end + 1, 1) = encode_value(s.cell_sim_data.(f(k))); %#ok<AGROW>
+end
+if ~isempty(step5)                   % step 5 settings and results
+    names = [names; "step5_zone_type"; "step5_reliability"; "step5_mitigation_dB"];
+    values = [values; encode_value(s.step5_zone_type); encode_value(s.step5_reliability); encode_value(s.step5_mitigation_dB)];
+    writetable(removevars(step5, "folder"), fullfile(h, "reference_step5.csv"));
 end
 writetable(table(names, values, VariableNames=["name", "value"]), fullfile(h, "run_settings.csv"), QuoteStrings="all");
 writetable(summary, fullfile(h, "reference_summary.csv"));

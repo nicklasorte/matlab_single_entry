@@ -172,13 +172,34 @@ classdef test_step5_rev1 < matlab.unittest.TestCase
             z = s5_read_rev_zones_rev1(rev, 101, "convex", 50, 10);
             tc.verifyEqual(z.zone_id, ["SITE_A"; "SITE_B"]);
             tc.verifyEqual(z.polygon{1}, [0 0; 0 2; 2 2; 2 0; 0 0]);
-            tc.verifyEqual(z.polygon{2}, zeros(0, 2));                % n_kept 0: empty zone, kept
+            % n_kept 0: a 1 km circle around SITE_B at (10, 10) (Nick, 2026-12-21)
+            tc.verifyEqual(z.circle_1km, [false; true]);
+            d = distance(10, 10, z.polygon{2}(:, 1), z.polygon{2}(:, 2), wgs84Ellipsoid("m"));
+            tc.verifyEqual(d, 1000*ones(size(d)), AbsTol=1);
+            z0 = s5_read_rev_zones_rev1(rev, 101, "convex", 50, 10, empty_radius_m=0);
+            tc.verifyEqual(z0.polygon{2}, zeros(0, 2));               % 0 keeps an empty zone empty
             z = s5_read_rev_zones_rev1(rev, 101, "radial", 50, 10);
             tc.verifyEqual(z.polygon{1}, [0 0; 0 1; 1 1; 1 0; 0 0]);
             tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "convex", 90, 0), "p2p:Step5Inputs");     % no 90% row at 0 dB
             tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "square", 50, 10), "MATLAB:validators:mustBeMember");
+            cell_sim_data = {'data_label1'; 'SITE_A'; 'SITE_B'};        % no location columns
+            save(fullfile(rev, "cell_sim_data.mat"), "cell_sim_data");
+            tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "convex", 50, 10), "p2p:Step5Inputs");
             delete(fullfile(rev, "SITE_B", "SITE_B_ITM_101_zones.mat"));
             tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "convex", 50, 10), "p2p:Step5Inputs");
+        end
+
+        function empty_zone_counts_people_in_1km(tc)
+            % SITE_B has no kept points at 10 dB; its 1 km circle around
+            % (10, 10) holds T5 (pop 500), so step 5 counts 500 people there
+            rev = tc.fake_rev();
+            f = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            out = s5_population_rev1([], s5_read_rev_zones_rev1(rev, 101, "convex", 50, 10), f, census=tc.census());
+            tc.verifyEqual(out.zone.zone_id, ["SITE_A"; "SITE_B"]);
+            tc.verifyEqual(out.zone.population, [600; 500]);          % SITE_A lat 0-2, lon 0-2: T1 T2 T3
+            tc.verifyEqual(out.zone.circle_1km, [false; true]);
+            z = readtable(fullfile(f, "zone_population.csv"), TextType="string");
+            tc.verifyEqual(z.circle_1km, [0; 1]);
         end
 
         function writes_the_csv_files(tc)
@@ -215,7 +236,7 @@ classdef test_step5_rev1 < matlab.unittest.TestCase
         function rev = fake_rev(tc)
             rev = fullfile(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "Rev101");
             mkdir(rev);
-            cell_sim_data = {'data_label1'; 'SITE_A'; 'SITE_B'};
+            cell_sim_data = {'data_label1', 'latitude', 'longitude'; 'SITE_A', 0.5, 0.5; 'SITE_B', 10, 10};
             save(fullfile(rev, "cell_sim_data.mat"), "cell_sim_data");
             sq = [0 0; 0 2; 2 2; 2 0; 0 0];
             small = [0 0; 0 1; 1 1; 1 0; 0 0];

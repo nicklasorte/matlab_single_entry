@@ -27,7 +27,8 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
         function [rev, links] = fake_rev(tc)
             rev = fullfile(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "Rev7");
             mkdir(rev);
-            cell_sim_data = {'data_label1'; 'L1_A'; 'L1_B'; 'L2_A'; 'L3_A'; 'L4_A'};
+            cell_sim_data = [{'data_label1', 'latitude', 'longitude'}; ...
+                {'L1_A', 40, -100; 'L1_B', 41, -100; 'L2_A', 40, -100; 'L3_A', 42, -100; 'L4_A', 42, -100}];
             save(fullfile(rev, "cell_sim_data.mat"), "cell_sim_data");
             sq = @(a, b, c, d) [a c; a d; b d; b c; a c];
             convex = {sq(0, 2, 0, 2); zeros(0, 2); sq(1, 3, 1, 3); sq(5, 6, 5, 6); sq(7, 8, 7, 8)};

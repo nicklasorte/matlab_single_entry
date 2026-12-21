@@ -442,7 +442,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             [rev, csd] = tc.make_rev(tc.loc("L1", "bs", zeros(0, 3)), name="Rev42");
             tc.reset_count();
             part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 0, 0, 0);
-            tc.verifyEqual(tc.stub_count(), 0, "ITM called for an empty grid");
+            tc.verifyEqual(tc.stub_count().calls, 0, "ITM called for an empty grid");
             S = load(fullfile(rev, "L1", "ITM_pathloss_1_42_L1.mat"));
             tc.verifySize(S.pathloss, [0 1]);
             tc.verifySize(load(fullfile(rev, "L1", "ITM_prop_mode_1_42_L1.mat")).prop_mode, [0 1]);

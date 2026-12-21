@@ -48,6 +48,8 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             if nargin > 1
                 links.("A_Original Freq1") = freq;
             end
+            links.("A_SITE_Serial Number") = "DOI   100001";   % made-up GMF serials
+            links.("B_SITE_Serial Number") = "FAA 200002";
             if ~isfolder(folder), mkdir(folder); end
             wb = test_p2p_links_rev1.write_workbook(folder, links, "Revised Table for FCC");
         end
@@ -204,6 +206,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "step5_reliability", 50, "step5_mitigation_dB", 0), "p2pRun:Settings");
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "step5_zone_type", "convex", ...
                 "step5_reliability", 50, "step5_mitigation_dB", 0, "step5_folder", fullfile(rev, "s5")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "kml_reliability", 50), "p2pRun:Settings");
             tc.verifyFalse(isfolder(rev));
             % Valid step 5 settings pass the check (an unknown setting would also raise p2pRun:Settings)
             r = tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "code", "step5_zone_type", "convex", ...
@@ -218,7 +221,17 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             rev = fullfile(tc.Tmp, "Rev8");
             hand = fullfile(tc.Tmp, "handoff");
             r = tc.run_runner("workbook", wb, "rev_folder", rev, "make_handoff", hand, ...
-                "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10]);
+                "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10], ...
+                "kml_reliability", 50, "kml_mitigation_dB", 10);
+            % Zone KML files: convex hull and concave (radial), one polygon per
+            % GMF serial; the one site run here is R1_A, serial "DOI 100001"
+            tc.verifyEqual(height(r.kml), 2);
+            for k = 1:2
+                tc.verifyTrue(startsWith(r.kml.file(k), fullfile(tc.Tmp, "Rev8_kml")), r.kml.file(k));
+                T = readgeotable(r.kml.file(k));
+                tc.verifyEqual(string(T.Name), "DOI 100001");
+            end
+            tc.verifyEqual(sort(extractAfter(r.kml.file, "10dB_")), ["concave.kml"; "convex_hull.kml"]);
             tc.verifyEqual(height(r.step5), 4);
             names = ["zone_population", "tract_encumbrance", "urban_area_encumbrance", "pea_encumbrance", "encumbrance_summary"];
             for k = 1:height(r.step5)

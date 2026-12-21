@@ -39,6 +39,9 @@ end
 t0 = tic;
 tz = s5_tract_zone_rev1(zones.polygon, census.tracts(:, 2), census.tracts(:, 3));
 out = s5_encumbrance_tables_rev1(tz, string(zones.zone_id), census);
+if ismember("circle_1km", string(zones.Properties.VariableNames))
+    out.zone.circle_1km = zones.circle_1km;          % the zone is the 1 km circle around an empty site
+end
 if ~isfolder(out_folder)
     mkdir(out_folder);
 end
@@ -63,7 +66,7 @@ for k = 1:3
     end
     v{k} = load(f, vars(k)).(vars(k));
 end
-c = struct(tracts=v{1}, ua={v{2}}, pea={v{3}});   % braces keep the cells whole
+c = struct(tracts=v{1}, ua=v(2), pea=v(3));   % v(2) is a 1-by-1 cell, so the field keeps the whole cell array
 end
 
 function show(app, msg)

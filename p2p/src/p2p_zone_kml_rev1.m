@@ -17,20 +17,20 @@ function out = p2p_zone_kml_rev1(rev_folder, sim_number, zone_type, reliability,
 %   polygon (polyshape union). The placemark is named by the GMF serial
 %   there, spaces collapsed ("DOI   123456" becomes "DOI 123456"), or by
 %   every serial there, sorted and joined with "; ". A location whose zones
-%   are all empty (no kept points) gets a 1 km radius circle around it
-%   (Nick, 2026-12-21; geodesic on WGS84, 360 points). Each placemark's
+%   are all empty (no kept points) is the 1 km radius circle that
+%   s5_read_rev_zones_rev1 puts around each empty zone's site (Nick,
+%   2026-12-21), so the KML and step 5 use the same circle. Each placemark's
 %   description lists the zone type, reliability, mitigation, location, and
 %   receive sites (data_label1).
 %
 %   Returns a table, one row per location, sorted by latitude then
 %   longitude: name, latitude, longitude, sites (";"-joined data_label1),
-%   n_sites, circle_1km (true where the 1 km circle stands in for the zone).
+%   n_sites, circle_1km (true where every site there has only the 1 km circle).
 %
 %   Errors: p2p:ZoneKml (missing serial or location columns, a site with no
 %   links row, a blank serial or location), plus s5_read_rev_zones_rev1's.
 %
-%   Built-ins: polyshape, union, regions, and holes (merge and rings);
-%   scircle1 with wgs84Ellipsoid (the 1 km circle).
+%   Built-ins: polyshape, union, regions, and holes (merge and rings).
 %   kmlwrite was considered: it writes a zone in several pieces as a Folder
 %   of "Part N" placemarks, and readgeotable then drops the file's other
 %   placemarks (checked in R2025b), so this function writes the KML text:
@@ -94,15 +94,8 @@ for k = 1:n                                        % one location, one to a few 
     sites(k) = strjoin(labels(members), ";");
     name(k) = strjoin(unique(serial(members)), "; ");
     polys = zones.polygon(members);
-    polys = polys(~cellfun(@isempty, polys));
-    if ~isempty(polys)
-        p = union(cellfun(@(z) polyshape(z(:, 2), z(:, 1)), polys));
-    end
-    if isempty(polys) || p.NumRegions == 0          % no kept points: a 1 km circle
-        [clat, clon] = scircle1(loc(k, 1), loc(k, 2), 1000, [], wgs84Ellipsoid("m"), "degrees", 360);
-        p = polyshape(clon, clat);
-        circle_1km(k) = true;
-    end
+    p = union(cellfun(@(z) polyshape(z(:, 2), z(:, 1)), polys));
+    circle_1km(k) = all(zones.circle_1km(members));
     shapes{k} = polygons_kml(p);
 end
 out = table(name, loc(:, 1), loc(:, 2), sites, n_sites, circle_1km, ...

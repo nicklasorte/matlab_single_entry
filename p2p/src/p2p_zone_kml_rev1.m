@@ -1,0 +1,145 @@
+function out = p2p_zone_kml_rev1(rev_folder, sim_number, zone_type, reliability, mitigation_dB, links, kml_file)
+%P2P_ZONE_KML_REV1 One KML file of every site's zone, one polygon per GMF serial number.
+%   out = P2P_ZONE_KML_REV1(rev_folder, sim_number, zone_type, reliability,
+%       mitigation_dB, links, kml_file)
+%     rev_folder     a Rev folder that part 2 rev16 finished
+%     sim_number     its sim number (the number in Rev<number>)
+%     zone_type      "convex" (convex hull) or "radial" (the concave zone)
+%     reliability    one reliability, percent; mitigation_dB one mitigation, dB
+%     links          the links table (read_p2p_links_rev1), for the serials
+%                    in "A_SITE_Serial Number" and "B_SITE_Serial Number"
+%     kml_file       the KML file to write (its folder is created)
+%   Writes one polygon placemark per GMF serial number (Nick, 2026-12-21),
+%   named by the serial with its spaces collapsed ("DOI   123456" becomes
+%   "DOI 123456"). Receive sites with the same serial (one site on several
+%   links) are merged into one polygon (polyshape union). A serial whose
+%   zones are all empty (no kept points) gets no placemark. Each
+%   placemark's description lists the zone type, reliability, mitigation,
+%   and the receive sites (data_label1) in it.
+%
+%   Returns a table, one row per serial: name, sites (";"-joined
+%   data_label1), n_sites, written.
+%
+%   Errors: p2p:ZoneKml (no serial columns, a site with no links row, a
+%   blank serial), plus s5_read_rev_zones_rev1's.
+%
+%   Built-ins: polyshape, union, regions, and holes (merge and rings).
+%   kmlwrite was considered: it writes a zone in several pieces as a Folder
+%   of "Part N" placemarks, and readgeotable then drops the file's other
+%   placemarks (checked in R2025b), so this function writes the KML text:
+%   one Placemark per serial with a MultiGeometry of Polygons. Outer rings
+%   run clockwise, as kmlwrite writes them, since readgeotable reads a
+%   counterclockwise outer ring as the world minus a hole.
+
+arguments
+    rev_folder (1, 1) string
+    sim_number (1, 1) double
+    zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial"])}
+    reliability (1, 1) double
+    mitigation_dB (1, 1) double
+    links table
+    kml_file (1, 1) string
+end
+cols = ["Study LINK ID", "A_SITE_Serial Number", "B_SITE_Serial Number"];
+have = string(links.Properties.VariableNames);
+if ~all(ismember(cols, have))
+    error("p2p:ZoneKml", "The links table needs %s.", strjoin("""" + cols(~ismember(cols, have)) + """", ", "));
+end
+zones = s5_read_rev_zones_rev1(rev_folder, sim_number, zone_type, reliability, mitigation_dB);
+
+% Serial of each receive site: data_label1 is <Study LINK ID>_<A or B>
+labels = zones.zone_id;
+link_id = extractBefore(labels, strlength(labels) - 1);
+side = extractAfter(labels, strlength(labels) - 1);
+[found, row] = ismember(link_id, string(links.("Study LINK ID")));
+if ~all(found) || ~all(ismember(side, ["A", "B"]))
+    error("p2p:ZoneKml", "%d site(s) have no row in the links table (data_label1 must be <Study LINK ID>_A or _B).", ...
+        nnz(~found | ~ismember(side, ["A", "B"])));
+end
+serial_a = string(links.("A_SITE_Serial Number"));
+serial_b = string(links.("B_SITE_Serial Number"));
+serial = serial_a(row);
+serial(side == "B") = serial_b(row(side == "B"));
+serial = regexprep(strip(serial), "\s+", " ");    % collapse inner runs of spaces
+if any(ismissing(serial) | serial == "")
+    error("p2p:ZoneKml", "%d site(s) have a blank GMF serial number.", nnz(ismissing(serial) | serial == ""));
+end
+
+% One polygon per serial
+[name, ~, g] = unique(serial);
+n = numel(name);
+sites = strings(n, 1);
+n_sites = accumarray(g, 1);
+written = false(n, 1);
+shapes = cell(n, 1);
+w = warning("off", "all");                         % polyshape repair messages
+restore = onCleanup(@() warning(w));
+for k = 1:n                                        % one serial, one to a few sites
+    members = find(g == k);
+    sites(k) = strjoin(labels(members), ";");
+    polys = zones.polygon(members);
+    polys = polys(~cellfun(@isempty, polys));
+    if isempty(polys)
+        continue
+    end
+    p = union(cellfun(@(z) polyshape(z(:, 2), z(:, 1)), polys));
+    if p.NumRegions == 0
+        continue
+    end
+    shapes{k} = polygons_kml(p);
+    written(k) = true;
+end
+out = table(name, sites, n_sites, written);
+if ~any(written)
+    error("p2p:ZoneKml", "No zone has a polygon at %g%% and %g dB; nothing to write.", reliability, mitigation_dB);
+end
+folder = fileparts(kml_file);
+if folder ~= "" && ~isfolder(folder)
+    mkdir(folder);
+end
+label = sprintf("%s zone, %g%% reliability, %g dB mitigation", zone_type, reliability, mitigation_dB);
+[~, doc] = fileparts(kml_file);
+parts = strings(nnz(written), 1);
+idx = find(written);
+for m = 1:numel(idx)                               % one Placemark per serial
+    k = idx(m);
+    parts(m) = "<Placemark><name>" + xml_text(name(k)) + "</name><description>" + ...
+        xml_text(label + ". Sites: " + strrep(sites(k), ";", ", ")) + "</description>" + ...
+        "<MultiGeometry>" + shapes{k} + "</MultiGeometry></Placemark>";
+end
+txt = "<?xml version=""1.0"" encoding=""UTF-8""?>" + newline + ...
+    "<kml xmlns=""http://www.opengis.net/kml/2.2""><Document><name>" + xml_text(doc) + "</name>" + newline + ...
+    strjoin(parts, newline) + newline + "</Document></kml>" + newline;
+writelines(txt, kml_file);
+end
+
+function k = polygons_kml(p)
+% <Polygon> elements for each region of p: outer ring clockwise, holes counterclockwise
+r = regions(p);
+k = "";
+for m = 1:numel(r)
+    k = k + "<Polygon><outerBoundaryIs>" + ring_kml(rmholes(r(m)), "cw") + "</outerBoundaryIs>";
+    h = holes(r(m));
+    for q = 1:numel(h)
+        k = k + "<innerBoundaryIs>" + ring_kml(h(q), "ccw") + "</innerBoundaryIs>";
+    end
+    k = k + "</Polygon>";
+end
+end
+
+function k = ring_kml(p, direction)
+% One closed LinearRing, lon,lat at 1e-9 degrees
+v = p.Vertices;
+v = v(~any(isnan(v), 2), :);
+if xor(direction == "cw", ispolycw(v(:, 1), v(:, 2)))   % flip to the asked direction
+    v = flipud(v);
+end
+if ~isequal(v(1, :), v(end, :))
+    v(end + 1, :) = v(1, :);
+end
+k = "<LinearRing><coordinates>" + strjoin(compose("%.9f,%.9f,0", v), " ") + "</coordinates></LinearRing>";
+end
+
+function t = xml_text(t)
+t = replace(string(t), ["&", "<", ">"], ["&amp;", "&lt;", "&gt;"]);
+end

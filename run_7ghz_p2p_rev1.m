@@ -22,6 +22,10 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        combination of them, which writes the population, urban area, and
 %        PEA tables to step5_folder (default <rev_folder>_step5, next to the
 %        Rev folder, since every subfolder of a Rev folder is read as a site).
+%     8. Optional, when kml_reliability and kml_mitigation_dB are set: two
+%        KML files for each combination, convex hull and concave (part 2's
+%        radial zone), with one polygon per GMF serial number
+%        (p2p_zone_kml_rev1), in kml_folder (default <rev_folder>_kml).
 %
 %   To recreate someone else's run, set handoff_folder to the folder they
 %   sent: their links workbook, run_settings.csv (the exact code commit and
@@ -67,6 +71,10 @@ s.step5_zone_type     = strings(1, 0);  % "convex", "radial", or both
 s.step5_reliability   = [];             % percent, for example 50
 s.step5_mitigation_dB = [];             % dB, for example [0 10]
 s.step5_folder        = "";             % "" puts the tables in <rev_folder>_step5
+% Zone KML files (optional): convex hull and concave, one polygon per GMF serial
+s.kml_reliability     = [];             % percent, for example 50
+s.kml_mitigation_dB   = [];             % dB, for example 0
+s.kml_folder          = "";             % "" puts the files in <rev_folder>_kml
 % ----------------------------------------------------------------------------
 
 s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
@@ -75,7 +83,7 @@ s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
 s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    step5=table(), step5_match=missing, pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, kml=table(), pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
@@ -161,6 +169,11 @@ if ~isempty(s.step5_zone_type)
         end
     end
 end
+% 8. Zone KML files (optional)
+if ~isempty(s.kml_reliability)
+    result.kml = write_zone_kml(s);
+    fprintf("Zone KML files: %s\n", s.kml_folder);
+end
 if s.make_handoff ~= ""
     write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5);
     fprintf("Handoff written to %s\n", s.make_handoff);
@@ -206,7 +219,8 @@ end
 s.code_folder = full_path(s.code_folder);
 % The parts treat every subfolder of the Rev folder as a site
 s = check_step5(s);
-for f = ["code_folder", "terrain_folder", "step5_folder"]
+s = check_kml(s);
+for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder"]
     if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
         error("p2pRun:Settings", "%s can't be inside rev_folder: every subfolder of a Rev folder is treated as a site.", f);
     end
@@ -463,6 +477,45 @@ if s.step5_folder == ""
     s.step5_folder = s.rev_folder + "_step5";
 end
 s.step5_folder = full_path(s.step5_folder);
+end
+
+function s = check_kml(s)
+% Both KML settings, or neither; kml_folder defaults to <rev_folder>_kml
+given = [~isempty(s.kml_reliability), ~isempty(s.kml_mitigation_dB)];
+if any(given) && ~all(given)
+    error("p2pRun:Settings", "Zone KML files need kml_reliability and kml_mitigation_dB (or neither).");
+end
+if ~any(given)
+    return
+end
+if ~isnumeric(s.kml_reliability) || ~isnumeric(s.kml_mitigation_dB) || ...
+        any(~isfinite([s.kml_reliability(:); s.kml_mitigation_dB(:)]))
+    error("p2pRun:Settings", "kml_reliability and kml_mitigation_dB must be finite numbers.");
+end
+if s.kml_folder == ""
+    s.kml_folder = s.rev_folder + "_kml";
+end
+s.kml_folder = full_path(s.kml_folder);
+end
+
+function T = write_zone_kml(s)
+% Convex hull and concave KML files for every reliability and mitigation
+[~, name] = fileparts(s.rev_folder);
+sim = str2double(extractAfter(name, "Rev"));
+links = read_p2p_links_rev1([], s.workbook);
+types = ["convex", "radial"; "convex_hull", "concave"];
+rows = cell(0, 1);
+for r = s.kml_reliability(:).'
+    for m = s.kml_mitigation_dB(:).'
+        for t = 1:2
+            file = fullfile(s.kml_folder, "zones_" + compose("%g", r) + "pct_" + compose("%g", m) + "dB_" + types(2, t) + ".kml");
+            out = p2p_zone_kml_rev1(s.rev_folder, sim, types(1, t), r, m, links, file);
+            rows{end + 1, 1} = table(types(2, t), r, m, file, nnz(out.written), nnz(~out.written), ...
+                VariableNames=["zone_type", "reliability", "mitigation_dB", "file", "placemarks", "serials_with_no_zone"]); %#ok<AGROW> a few files
+        end
+    end
+end
+T = vertcat(rows{:});
 end
 
 function T = run_step5(s)

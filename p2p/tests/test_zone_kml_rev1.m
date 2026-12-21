@@ -95,6 +95,20 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(contains(d, "convex") && contains(d, "50%") && contains(d, "0 dB"));
         end
 
+        function zone_with_a_hole(tc)
+            % A ring zone (square lat 0-4 minus square 1-3) keeps its hole:
+            % (2, 2) is outside, (0.5, 0.5) inside, after the file is read back
+            [rev, links] = tc.fake_rev();
+            z = load(fullfile(rev, "L3_A", "L3_A_ITM_7_zones.mat")).zones;
+            z.convex{1} = [0 0; 0 4; 4 4; 4 0; 0 0; NaN NaN; 1 1; 3 1; 3 3; 1 3; 1 1];
+            zones = z; save(fullfile(rev, "L3_A", "L3_A_ITM_7_zones.mat"), "zones");
+            f = fullfile(tempname, "zones_convex_hull.kml");
+            p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
+            T = readgeotable(f);
+            s = T.Shape(string(T.Name) == "AF 333333");
+            tc.verifyEqual(isinterior(s, geopointshape([0.5 2], [0.5 2])), [true false]);
+        end
+
         function errors(tc)
             [rev, links] = tc.fake_rev();
             f = fullfile(tempname, "z.kml");

@@ -1,4 +1,5 @@
 function disp_randfolder(app,label1)
+    label1=char(label1);   % a string in a cell isn't a valid TextArea value
 
     if isa(app,'double')
         label1

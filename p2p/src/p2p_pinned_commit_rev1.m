@@ -1,4 +1,4 @@
-function c = p2p_pinned_commit_rev1(name)
+function c = p2p_pinned_commit_rev1(name, opts)
 %P2P_PINNED_COMMIT_REV1 The commit of a repo the 7 GHz P2P pipeline uses.
 %   c = P2P_PINNED_COMMIT_REV1(name) returns a short commit hash:
 %     "matlab_single_entry"  the commit checked out in the matlab_single_entry
@@ -6,6 +6,12 @@ function c = p2p_pinned_commit_rev1(name)
 %                            files), since the pipeline code lives there
 %     any other name         its ref in p2p/config/dependencies_p2p_rev1.csv
 %   Part 1 puts these commits in its digest, so a code change recomputes.
+%
+%   c = P2P_PINNED_COMMIT_REV1(name, build_info=file) reads the commit from
+%   file instead: a CSV with columns name and commit that
+%   p2p_write_build_info_rev1 writes when the app is built. A compiled app
+%   has no .git folder, so there (isdeployed) the function reads
+%   p2p_build_info_rev1.csv, packed with the app, by default.
 %
 %   Errors: p2p:Dependency when the commit can't be found (for example, a
 %   copy downloaded as a zip, with no .git folder).
@@ -16,6 +22,24 @@ function c = p2p_pinned_commit_rev1(name)
 
 arguments
     name (1, 1) string
+    opts.build_info (1, 1) string = ""
+end
+build_info = opts.build_info;
+if build_info == "" && isdeployed
+    build_info = string(which("p2p_build_info_rev1.csv"));
+    if build_info == ""
+        error("p2p:Dependency", "This compiled app has no p2p_build_info_rev1.csv; rebuild it with build_p2p_app_rev1.");
+    end
+end
+if build_info ~= ""
+    t = readlines(build_info);
+    t = t(strlength(strtrim(t)) > 0);
+    parts = split(t(2:end), ",", 2);
+    c = parts(parts(:, 1) == name, 2);
+    if ~isscalar(c)
+        error("p2p:Dependency", "%s isn't listed once in %s.", name, build_info);
+    end
+    return
 end
 p2p_root = fileparts(fileparts(mfilename("fullpath")));          % .../matlab_single_entry/p2p
 if name == "matlab_single_entry"

@@ -2,14 +2,16 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
     %TEST_ZONE_KML_REV1 One KML of every site's zone, named by GMF serial number.
     %   p2p_zone_kml_rev1 writes one KML file for a zone type (convex hull or
     %   concave, which is part 2's radial zone), reliability, and mitigation,
-    %   with one polygon placemark per GMF serial number (Nick, 2026-12-21).
-    %   Receive sites that share a serial (one site, several links) are
-    %   merged into one polygon. Synthetic sites and serials only.
-    %   Laydown, [lat lon] in degrees:
-    %     L1_A  serial "DOI   111111"  convex square lat 0-2, lon 0-2;  radial lat 0-1, lon 0-1
-    %     L2_A  serial "DOI   111111"  convex square lat 1-3, lon 1-3;  radial lat 2-3, lon 2-3
-    %     L1_B  serial "FAA 222222"    no kept points (empty zone)
-    %     L3_A  serial "AF  333333"    convex square lat 5-6, lon 5-6;  radial the same
+    %   with one polygon placemark per site location (Nick, 2026-12-21: "one
+    %   polygon per lat/lon"), named by the GMF serial number there, or by
+    %   every serial there, sorted and joined with "; ". Receive sites at one
+    %   location (several links) are merged into one polygon. Synthetic only.
+    %   Zones, [lat lon] in degrees; site locations in brackets:
+    %     L1_A  "DOI   111111" [40 -100]  convex lat 0-2, lon 0-2;  radial lat 0-1, lon 0-1
+    %     L2_A  "DOI   111111" [40 -100]  convex lat 1-3, lon 1-3;  radial lat 2-3, lon 2-3
+    %     L1_B  "FAA 222222"   [41 -100]  no kept points (empty zone)
+    %     L3_A  "AF  333333"   [42 -100]  convex lat 5-6, lon 5-6;  radial the same
+    %     L4_A  "NAVY  444444" [42 -100]  convex lat 7-8, lon 7-8;  radial the same
     %   Run with: runtests('test_zone_kml_rev1')
 
     methods (TestClassSetup)
@@ -23,22 +25,23 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
         function [rev, links] = fake_rev(tc)
             rev = fullfile(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "Rev7");
             mkdir(rev);
-            cell_sim_data = {'data_label1'; 'L1_A'; 'L1_B'; 'L2_A'; 'L3_A'};
+            cell_sim_data = {'data_label1'; 'L1_A'; 'L1_B'; 'L2_A'; 'L3_A'; 'L4_A'};
             save(fullfile(rev, "cell_sim_data.mat"), "cell_sim_data");
             sq = @(a, b, c, d) [a c; a d; b d; b c; a c];
-            convex = {sq(0, 2, 0, 2); zeros(0, 2); sq(1, 3, 1, 3); sq(5, 6, 5, 6)};
-            radial = {sq(0, 1, 0, 1); zeros(0, 2); sq(2, 3, 2, 3); sq(5, 6, 5, 6)};
-            labels = ["L1_A", "L1_B", "L2_A", "L3_A"];
-            for k = 1:4
+            convex = {sq(0, 2, 0, 2); zeros(0, 2); sq(1, 3, 1, 3); sq(5, 6, 5, 6); sq(7, 8, 7, 8)};
+            radial = {sq(0, 1, 0, 1); zeros(0, 2); sq(2, 3, 2, 3); sq(5, 6, 5, 6); sq(7, 8, 7, 8)};
+            labels = ["L1_A", "L1_B", "L2_A", "L3_A", "L4_A"];
+            for k = 1:5
                 mkdir(fullfile(rev, labels(k)));
                 kept = 5*(k ~= 2);
                 zones = table(50, 0, kept, convex(k), radial(k), VariableNames=["reliability", "mitigation_dB", ...
                     "n_kept", "convex", "radial"]);
                 save(fullfile(rev, labels(k), labels(k) + "_ITM_7_zones.mat"), "zones");
             end
-            links = table(["L1"; "L2"; "L3"], ["DOI   111111"; "DOI   111111"; "AF  333333"], ...
-                ["FAA 222222"; "NAVY  444444"; "AF  555555"], ...
-                VariableNames=["Study LINK ID", "A_SITE_Serial Number", "B_SITE_Serial Number"]);
+            links = table(["L1"; "L2"; "L3"; "L4"], ["DOI   111111"; "DOI   111111"; "AF  333333"; "NAVY  444444"], ...
+                [40; 40; 42; 42], -100*ones(4, 1), ["FAA 222222"; "FAA 666666"; "AF  555555"; "AF  777777"], ...
+                [41; 45; 46; 47], -100*ones(4, 1), VariableNames=["Study LINK ID", "A_SITE_Serial Number", ...
+                "A_LAT_WGS84", "A_LON_WGS84", "B_SITE_Serial Number", "B_LAT_WGS84", "B_LON_WGS84"]);
         end
     end
 
@@ -48,18 +51,20 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             f = fullfile(tempname, "zones_convex_hull.kml");
             out = p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
             T = readgeotable(f);
-            % Two placemarks: DOI 111111 (L1_A and L2_A merged) and AF 333333;
-            % FAA 222222 has only an empty zone, so it has no polygon
-            tc.verifyEqual(sort(string(T.Name)), ["AF 333333"; "DOI 111111"]);
-            tc.verifyEqual(out.name, ["AF 333333"; "DOI 111111"; "FAA 222222"]);
-            tc.verifyEqual(out.n_sites, [1; 2; 1]);
-            tc.verifyEqual(out.written, [true; true; false]);
+            % Three locations: [40 -100] DOI 111111 (L1_A and L2_A merged),
+            % [41 -100] FAA 222222 (empty zone, so no polygon), and [42 -100]
+            % with two serials, one polygon (L3_A and L4_A merged)
+            tc.verifyEqual(sort(string(T.Name)), ["AF 333333; NAVY 444444"; "DOI 111111"]);
+            tc.verifyEqual(out.name, ["DOI 111111"; "FAA 222222"; "AF 333333; NAVY 444444"]);
+            tc.verifyEqual([out.latitude, out.longitude], [40 -100; 41 -100; 42 -100]);
+            tc.verifyEqual(out.n_sites, [2; 1; 2]);
+            tc.verifyEqual(out.written, [true; false; true]);
             % The merged DOI zone covers both squares, and not the gap at (2.5, 0.5)
             z = s5_read_kml_zones_rev1(fileparts(f));
-            tz = s5_tract_zone_rev1(z.polygon, [1; 2.5; 2.5; 5.5; 4], [1; 2.5; 0.5; 5.5; 4]);
+            tz = s5_tract_zone_rev1(z.polygon, [1; 2.5; 2.5; 5.5; 4; 7.5], [1; 2.5; 0.5; 5.5; 4; 7.5]);
             doi = z.zone_id == "DOI 111111";
-            tc.verifyEqual(full(tz(:, doi)).', [true true false false false]);
-            tc.verifyEqual(full(tz(:, ~doi)).', [false false false true false]);
+            tc.verifyEqual(full(tz(:, doi)).', [true true false false false false]);
+            tc.verifyEqual(full(tz(:, ~doi)).', [false false false true false true]);
         end
 
         function concave_file_uses_the_radial_zone(tc)
@@ -81,7 +86,7 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
             G = geotable2table(readgeotable(f), ["lat", "lon"]);
             for k = 1:height(G)
-                tc.verifyLessThanOrEqual(max(abs(G.lat{k})), 6, "a placemark reads as the world minus a hole");
+                tc.verifyLessThanOrEqual(max(abs(G.lat{k})), 8, "a placemark reads as the world minus a hole");
             end
         end
 
@@ -105,14 +110,15 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             f = fullfile(tempname, "zones_convex_hull.kml");
             p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
             T = readgeotable(f);
-            s = T.Shape(string(T.Name) == "AF 333333");
+            s = T.Shape(string(T.Name) == "AF 333333; NAVY 444444");
             tc.verifyEqual(isinterior(s, geopointshape([0.5 2], [0.5 2])), [true false]);
         end
 
         function errors(tc)
             [rev, links] = tc.fake_rev();
             f = fullfile(tempname, "z.kml");
-            tc.verifyError(@() p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links(1:2, :), f), "p2p:ZoneKml");   % L3 not in links
+            tc.verifyError(@() p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links(1:3, :), f), "p2p:ZoneKml");   % L4 not in links
+            tc.verifyError(@() p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, removevars(links, "A_LAT_WGS84"), f), "p2p:ZoneKml");
             tc.verifyError(@() p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, removevars(links, "A_SITE_Serial Number"), f), "p2p:ZoneKml");
             bad = links; bad.("A_SITE_Serial Number")(3) = "  ";
             tc.verifyError(@() p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, bad, f), "p2p:ZoneKml");                % blank serial

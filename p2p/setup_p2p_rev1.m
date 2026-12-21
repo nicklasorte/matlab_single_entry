@@ -43,7 +43,17 @@ if ~isempty(missing)
 end
 
 csv = fullfile(p2p_root, "config", "dependencies_p2p_rev1.csv");
+% The reader lives in p2p/src, which isn't on the path yet when
+% add_paths is false; add it only for this read
+src_folder = fullfile(p2p_root, "src");
+src_was_on = ismember(src_folder, split(string(path), pathsep));
+if ~src_was_on
+    addpath(src_folder);
+end
 deps = p2p_read_dependencies_rev1(csv);   % every row as text (red team RT-03)
+if ~src_was_on
+    rmpath(src_folder);
+end
 n = height(deps);
 info = table(deps.name, deps.ref, strings(n, 1), strings(n, 1), strings(n, 1), ...
     VariableNames=["name", "ref", "commit", "folder", "action"]);

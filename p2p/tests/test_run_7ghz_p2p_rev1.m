@@ -63,6 +63,20 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function clears_functions_after_moving_code(tc)
+            % A rerun in the same MATLAB session must run the new commit: after
+            % get_pipeline_code, rehash and clear functions (a Windows server on
+            % a Z: drive kept the old grid_points_hybrid_rev1, 2026-12-21)
+            root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
+            L = strtrim(readlines(fullfile(root, "run_7ghz_p2p_rev1.m")));
+            k = find(startsWith(L, "[repo, notes] = get_pipeline_code(s);"), 1);
+            tc.assertNotEmpty(k, "get_pipeline_code call not found");
+            stop = find(startsWith(L, "if s.stop_after == ""code"""), 1);
+            tc.assertGreaterThan(stop, k);
+            block = L(k+1:stop-1);
+            tc.verifyTrue(any(block == "rehash"), "no rehash between moving the code and stop_after code");
+            tc.verifyTrue(any(startsWith(block, "clear functions")), "no clear functions between moving the code and stop_after code");
+        end
         function settings_checked_first(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "NotARev")), "p2pRun:Settings");

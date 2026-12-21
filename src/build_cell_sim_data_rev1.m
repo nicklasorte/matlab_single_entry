@@ -27,7 +27,7 @@ function cell_sim_data = build_cell_sim_data_rev1(app, locations, run)
 %     freq_mhz               run FreqMHz
 %     columns 53 to 62       the run value of the same name
 %     agg_check_reliability, move_list_reliability   the row's reliability
-%     input_hash             hash of the row's inputs (keyHash), so a rerun
+%     input_hash             hash of the row's inputs (stable_hash_rev1), so a rerun
 %                            can skip locations whose inputs didn't change
 %
 %   Threshold (dBm in rx_if_bw_mhz), unless the row gives dpa_threshold:
@@ -50,7 +50,8 @@ function cell_sim_data = build_cell_sim_data_rev1(app, locations, run)
 %   repeated data_label1, a label that can't be a folder name, coordinates
 %   out of range, threshold inputs missing or not finite).
 %
-%   Built-ins: keyHash, isfield, matches.
+%   Built-ins: isfield, matches; stable_hash_rev1 for input_hash (keyHash
+%   changes between MATLAB sessions).
 %
 %   DRAFT//PRE-DECISIONAL.
 
@@ -189,7 +190,7 @@ for k = 1:n
     % Hash of the inputs: every column but the hash itself
     hashed = vals(k, :);
     hashed{col("input_hash")} = '';
-    vals{k, col("input_hash")} = sprintf('%016x', keyHash(hashed));
+    vals{k, col("input_hash")} = stable_hash_rev1(hashed);   % same in every session (keyHash isn't)
 end
 
 cell_sim_data = [cellstr(names).'; vals];

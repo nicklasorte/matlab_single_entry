@@ -255,6 +255,27 @@ classdef test_grid_points_hybrid_rev1 < matlab.unittest.TestCase
             tc.verifyLessThanOrEqual(max(d), 6 * 1.006 + 1e-6, "every point is inside the area");
         end
 
+        function sliver_area_uses_its_own_edge(tc)
+            % Reach 0.05 km everywhere except a 0.3 deg spike to 6 km at
+            % anchor + 40 deg (a real 10 km run stopped on this): the radials
+            % miss the sliver, so the area's own edge vertices (>= 1 km out,
+            % farthest per radial direction) are the grid points.
+            kaz = (0:0.1:359.9).';
+            spike = abs(mod(kaz - (tc.Anchor + 40) + 180, 360) - 180) <= 0.15;
+            reach = 0.05 + 5.95*spike;
+            kh = [kaz, zeros(size(kaz)), reach];
+            [bl, bo] = reckon(tc.Lat0, tc.Lon0, reach, kaz, tc.Ell);
+            buf = [bl, bo; bl(1), bo(1)];
+            [g, isr] = grid_points_hybrid_rev1(1, kh, [tc.Lat0 tc.Lon0 30], 10, buf, 25, ...
+                anchor_azimuth_deg=tc.Anchor, layout="radial");
+            tc.verifyNotEmpty(g);
+            tc.verifyTrue(all(isr));
+            [az, d] = tc.polar(g);
+            tc.verifyGreaterThanOrEqual(min(d), 1 - 1e-6);
+            tc.verifyLessThanOrEqual(max(d), 6 + 1e-6);
+            tc.verifyLessThanOrEqual(max(abs(mod(az - (tc.Anchor + 40) + 180, 360) - 180)), 0.2, "points on the spike");
+        end
+
         function area_inside_min_distance(tc)
             % Simulation area 0.6 km everywhere, inside min_dist_km (1 km, ITM's
             % lower limit): no grid point; part 2 gives the 1 km circle (Nick,

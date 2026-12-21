@@ -65,6 +65,7 @@ s.pipeline_ref   = "main";    % pipeline commit; "main" is the newest
 s.code_folder    = "";        % code repos; "" puts them in p2p_code next to rev_folder
 s.terrain_folder = "";        % matlab_itm terrain tiles; "" uses matlab_itm's own folder
 s.tf_plot        = false;     % true saves a zone map per site
+s.tf_plot_part0  = false;     % true saves part 0's figures per site (about 4 s a site)
 s.make_handoff   = "";        % an empty folder: write a handoff of this run there
 % Step 5 (optional; leave all three empty to skip it)
 s.step5_zone_type     = strings(1, 0);  % "convex", "radial", or both
@@ -143,7 +144,7 @@ if parallel_flag == 1 && s.terrain_folder ~= ""
     wait(parfevalOnAll(pool, @setenv, 0, "MATLAB_ITM_TERRAIN_DIR", s.terrain_folder));
 end
 wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev20(1, s.rev_folder, parallel_flag, max(s.workers, 1), 0, 0, 0, ...
-    double(s.tf_itm_dll), tf_plot=double(s.tf_plot));
+    double(s.tf_itm_dll), tf_plot=double(s.tf_plot), tf_plot_part0=double(s.tf_plot_part0));
 
 % 6. Summary, reference check, handoff
 result.summary = results_summary(s.rev_folder);

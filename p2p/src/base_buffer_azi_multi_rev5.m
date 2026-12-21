@@ -1,12 +1,13 @@
-function base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, data_label1, base_protection_pts)
+function base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, data_label1, base_protection_pts, tf_plot)
 %BASE_BUFFER_AZI_MULTI_REV5 Simulation buffer from the reach on each azimuth, vectorized.
 %   base_buffer = BASE_BUFFER_AZI_MULTI_REV5(app, azi_required_pathloss,
-%       data_label1, base_protection_pts)
+%       data_label1, base_protection_pts, tf_plot)
 %   returns the [lat lon] boundary of the simulation area: the point at
 %   azi_required_pathloss(:,3) km on each azimuth azi_required_pathloss(:,1)
 %   from each receive point (spherical, track1 in degrees), closed for one
 %   receive point and the convex hull for more. Same results and plot
-%   (Sim_Area_<data_label1>.png) as base_buffer_azi_multi_rev4
+%   (Sim_Area_<data_label1>.png, saved only when tf_plot is true; default
+%   false, Nick 2026-12-21) as base_buffer_azi_multi_rev4
 %   (matlab_single_entry lib/ at 0e2928f). Fixes from the 2026-12-21 red
 %   team review:
 %     - RT-02: the cache file in the current folder is
@@ -32,6 +33,7 @@ arguments
     azi_required_pathloss (:, :) double
     data_label1
     base_protection_pts (:, :) double
+    tf_plot (1, 1) logical = false
 end
 buffer_km = ceil(max(azi_required_pathloss(:, 3)));
 buffer_filename = strcat(data_label1, '_base_buffer_', num2str(buffer_km), 'km_', ...
@@ -64,14 +66,16 @@ else
     base_buffer = [base_buffer; base_buffer(1, :)];   % close it, as rev4
 end
 
-f1 = figure;
-geoplot(base_buffer(:, 1), base_buffer(:, 2), '-r', 'Linewidth', 3)
-hold on;
-geoplot(base_protection_pts(:, 1), base_protection_pts(:, 2), 'xb', 'LineWidth', 3)
-grid on;
-geobasemap streets-light
-saveas(f1, char(strcat('Sim_Area_', data_label1, '.png')))
-close(f1)
+if tf_plot
+    f1 = figure;
+    geoplot(base_buffer(:, 1), base_buffer(:, 2), '-r', 'Linewidth', 3)
+    hold on;
+    geoplot(base_protection_pts(:, 1), base_protection_pts(:, 2), 'xb', 'LineWidth', 3)
+    grid on;
+    geobasemap streets-light
+    saveas(f1, char(strcat('Sim_Area_', data_label1, '.png')))
+    close(f1)
+end
 retry_io(@() save_buffer(buffer_filename, base_buffer), "save " + buffer_filename);
 end
 

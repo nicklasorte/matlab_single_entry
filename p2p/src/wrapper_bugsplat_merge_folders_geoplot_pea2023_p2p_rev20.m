@@ -28,6 +28,8 @@ function wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev20(app,rev_folder
 %     tf_itm_dll           0 matlab_itm, 1 SEADLib (Windows)
 %   Name-value options
 %     tf_plot              1 saves a zone map per location in part 2 (default 0)
+%     tf_plot_part0        1 saves part 0's figures (antenna patterns, buffer
+%                          and grid maps) per location (default 0)
 %     census_file          passed to part 2 ("" finds it on the path)
 %
 %   DRAFT//PRE-DECISIONAL.
@@ -42,6 +44,7 @@ arguments
     tf_rescrap_rev_data (1, 1) double %#ok<INUSA> rev19's signature
     tf_itm_dll (1, 1) double
     opts.tf_plot (1, 1) double = 0
+    opts.tf_plot_part0 (1, 1) double = 0
     opts.census_file (1, 1) string = ""
 end
 
@@ -100,7 +103,7 @@ end
 % stream and dropped it; this sets it as the global stream.
 RandStream.setGlobalStream(RandStream('mt19937ar','Seed','shuffle'));
 disp_TextArea_PastText(app,'Entering into Part0: Creating Grid Points')
-part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_height_m,bs_eirp_reductions,grid_spacing,rev_folder,tf_server_status,cell_sim_data,array_dist_pl,sim_scale_factor,tf_clutter,FreqMHz,tf_recalculate)
+part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_height_m,bs_eirp_reductions,grid_spacing,rev_folder,tf_server_status,cell_sim_data,array_dist_pl,sim_scale_factor,tf_clutter,FreqMHz,tf_recalculate,opts.tf_plot_part0)
 
 disp_TextArea_PastText(app,'Entering into Part1')
 part1_calc_pathloss_clutter2108_dist_max64_rev17(app,rev_folder,parallel_flag,workers,cell_sim_data,tf_itm_dll,tf_recalculate,tf_server_status)

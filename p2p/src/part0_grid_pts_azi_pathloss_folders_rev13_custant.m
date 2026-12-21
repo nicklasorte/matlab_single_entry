@@ -1,4 +1,4 @@
-function part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_height_m,bs_eirp_reductions,grid_spacing,rev_folder,tf_server_status,cell_sim_data,array_dist_pl,sim_scale_factor,tf_clutter,FreqMHz,tf_recalc)
+function part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_height_m,bs_eirp_reductions,grid_spacing,rev_folder,tf_server_status,cell_sim_data,array_dist_pl,sim_scale_factor,tf_clutter,FreqMHz,tf_recalc,tf_plot_part0)
 %PART0_GRID_PTS_AZI_PATHLOSS_FOLDERS_REV13_CUSTANT Part 0 with a simulation limit option.
 %   Rev13 (PLAN_sim_size.md, Nick 2026-12-19) adds one choice on top of rev12,
 %   read per location from cell_sim_data by location_sim_inputs_rev2:
@@ -64,6 +64,9 @@ function part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_hei
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Function:
 if nargin<13
     tf_recalc=0;   %%%%%%%Rev12: 1 recomputes every location from scratch
+end
+if nargin<14
+    tf_plot_part0=0;   %%%%%%%1 saves part 0's figures (antenna patterns, buffer and grid maps); 0 skips them (Nick, 2026-12-21)
 end
 server_status_rev3(app, tf_server_status)
 cell_status_filename=strcat('cell_',num2str(sim_number),'_grid_points_status.mat')
@@ -404,48 +407,52 @@ if ~isempty(zero_idx)==1
                         % plot(custom_antenna_pattern(:,1),custom_antenna_pattern(:,2),'-g')
 
                         %%%%%%%%%%%%%%Plot and Save
-                        fig1=figure;
-                        hold on;
-                        plot(phi_deg,G_dBi,'-b')
-                        xlabel('Elevation [Degree]')
-                        ylabel('Antenna Gain')
-                        grid on;
-                        title({strcat(data_label1,': itu antennaf1245')})
-                        filename1=strcat(data_label1,'_itu_antenna_f1245.png');
-                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
-                            try
-                                saveas(gcf,char(filename1))
-                                break
-                            catch retry_err
-                                if retry_try==10
-                                    rethrow(retry_err)
+                        if tf_plot_part0==1   %%%%%%%figures only when asked (Nick, 2026-12-21)
+                            fig1=figure;
+                            hold on;
+                            plot(phi_deg,G_dBi,'-b')
+                            xlabel('Elevation [Degree]')
+                            ylabel('Antenna Gain')
+                            grid on;
+                            title({strcat(data_label1,': itu antennaf1245')})
+                            filename1=strcat(data_label1,'_itu_antenna_f1245.png');
+                            for retry_try=1:1:10   % bounded: an unattended server must not hang here
+                                try
+                                    saveas(gcf,char(filename1))
+                                    break
+                                catch retry_err
+                                    if retry_try==10
+                                        rethrow(retry_err)
+                                    end
+                                    pause(0.1)
                                 end
-                                pause(0.1)
                             end
+                            close(fig1)
                         end
-                        close(fig1)
 
 
                         %%%%%%%%%%%%%%Plot and Save
-                        fig1=figure;
-                        hold on;
-                        plot(custom_antenna_pattern(:,1),custom_antenna_pattern(:,2),'-b')
-                        xlabel('Azimuth [Degree]')
-                        ylabel('Antenna Gain')
-                        grid on;
-                        filename1=strcat(data_label1,'_custom_ant_gain.png');
-                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
-                            try
-                                saveas(gcf,char(filename1))
-                                break
-                            catch retry_err
-                                if retry_try==10
-                                    rethrow(retry_err)
+                        if tf_plot_part0==1   %%%%%%%figures only when asked (Nick, 2026-12-21)
+                            fig1=figure;
+                            hold on;
+                            plot(custom_antenna_pattern(:,1),custom_antenna_pattern(:,2),'-b')
+                            xlabel('Azimuth [Degree]')
+                            ylabel('Antenna Gain')
+                            grid on;
+                            filename1=strcat(data_label1,'_custom_ant_gain.png');
+                            for retry_try=1:1:10   % bounded: an unattended server must not hang here
+                                try
+                                    saveas(gcf,char(filename1))
+                                    break
+                                catch retry_err
+                                    if retry_try==10
+                                        rethrow(retry_err)
+                                    end
+                                    pause(0.1)
                                 end
-                                pause(0.1)
                             end
+                            close(fig1)
                         end
-                        close(fig1)
 
                         %
                         % figure;
@@ -470,26 +477,28 @@ if ~isempty(zero_idx)==1
 
 
                         %%%%%%%%%%%%%%Plot and Save
-                        fig1=figure;
-                        hold on;
-                        plot(array_ant_gain(:,1),array_ant_gain(:,2),'-b')
-                        xlabel('Elevation [Degree]')
-                        ylabel('Antenna Gain')
-                        grid on;
-                        title({strcat(data_label1,': itu antenna appendix8 annex3')})
-                        filename1=strcat(data_label1,'_itu_antenna_appendix8_annex3.png');
-                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
-                            try
-                                saveas(gcf,char(filename1))
-                                break
-                            catch retry_err
-                                if retry_try==10
-                                    rethrow(retry_err)
+                        if tf_plot_part0==1   %%%%%%%figures only when asked (Nick, 2026-12-21)
+                            fig1=figure;
+                            hold on;
+                            plot(array_ant_gain(:,1),array_ant_gain(:,2),'-b')
+                            xlabel('Elevation [Degree]')
+                            ylabel('Antenna Gain')
+                            grid on;
+                            title({strcat(data_label1,': itu antenna appendix8 annex3')})
+                            filename1=strcat(data_label1,'_itu_antenna_appendix8_annex3.png');
+                            for retry_try=1:1:10   % bounded: an unattended server must not hang here
+                                try
+                                    saveas(gcf,char(filename1))
+                                    break
+                                catch retry_err
+                                    if retry_try==10
+                                        rethrow(retry_err)
+                                    end
+                                    pause(0.1)
                                 end
-                                pause(0.1)
                             end
+                            close(fig1)
                         end
-                        close(fig1)
 
 
                         % % % % % % % % % %%%%%%%%%%%This should probably be done on the server, since the
@@ -507,26 +516,28 @@ if ~isempty(zero_idx)==1
                         custom_antenna_pattern=horzcat(array_azi',array_azi_gain);
 
                         %%%%%%%%%%%%%%Plot and Save
-                        fig1=figure;
-                        hold on;
-                        plot(array_azi,array_azi_gain,'-b')
-                        xlabel('Azimuth [Degree]')
-                        ylabel('Antenna Gain')
-                        grid on;
-                        title({strcat(data_label1,':  gs azimuth:',num2str(round(gs_azimuth)),':  gs elevation:',num2str(round(gs_elevation)))})
-                        filename1=strcat(data_label1,'_custom_ant_gain.png');
-                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
-                            try
-                                saveas(gcf,char(filename1))
-                                break
-                            catch retry_err
-                                if retry_try==10
-                                    rethrow(retry_err)
+                        if tf_plot_part0==1   %%%%%%%figures only when asked (Nick, 2026-12-21)
+                            fig1=figure;
+                            hold on;
+                            plot(array_azi,array_azi_gain,'-b')
+                            xlabel('Azimuth [Degree]')
+                            ylabel('Antenna Gain')
+                            grid on;
+                            title({strcat(data_label1,':  gs azimuth:',num2str(round(gs_azimuth)),':  gs elevation:',num2str(round(gs_elevation)))})
+                            filename1=strcat(data_label1,'_custom_ant_gain.png');
+                            for retry_try=1:1:10   % bounded: an unattended server must not hang here
+                                try
+                                    saveas(gcf,char(filename1))
+                                    break
+                                catch retry_err
+                                    if retry_try==10
+                                        rethrow(retry_err)
+                                    end
+                                    pause(0.1)
                                 end
-                                pause(0.1)
                             end
+                            close(fig1)
                         end
-                        close(fig1)
                     else
                         error('p2p:Part0Pattern','Part 0: %s needs a custom antenna pattern type that part 0 does not handle.',data_label1)
                     end
@@ -580,25 +591,27 @@ if ~isempty(zero_idx)==1
                         custom_antenna_pattern=vertcat(radar_ant_array,middle_piece,mod_neg_ant_array);
                     end
                     %%%%%%%%%%%%%%Plot and Save
-                    fig1=figure;
-                    hold on;
-                    plot(custom_antenna_pattern(:,1),custom_antenna_pattern(:,2),'-b')
-                    xlabel('Azimuth [Degree]')
-                    ylabel('Antenna Gain')
-                    grid on;
-                    filename1=strcat(data_label1,'_custom_ant_gain.png');
-                    for retry_try=1:1:10   % bounded: an unattended server must not hang here
-                        try
-                            saveas(gcf,char(filename1))
-                            break
-                        catch retry_err
-                            if retry_try==10
-                                rethrow(retry_err)
+                    if tf_plot_part0==1   %%%%%%%figures only when asked (Nick, 2026-12-21)
+                        fig1=figure;
+                        hold on;
+                        plot(custom_antenna_pattern(:,1),custom_antenna_pattern(:,2),'-b')
+                        xlabel('Azimuth [Degree]')
+                        ylabel('Antenna Gain')
+                        grid on;
+                        filename1=strcat(data_label1,'_custom_ant_gain.png');
+                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
+                            try
+                                saveas(gcf,char(filename1))
+                                break
+                            catch retry_err
+                                if retry_try==10
+                                    rethrow(retry_err)
+                                end
+                                pause(0.1)
                             end
-                            pause(0.1)
                         end
+                        close(fig1)
                     end
-                    close(fig1)
                     for retry_try=1:1:10   % bounded: an unattended server must not hang here
                         try
                             save(strcat(data_label1,'_custom_antenna_pattern.mat'),'custom_antenna_pattern')
@@ -733,7 +746,7 @@ if ~isempty(zero_idx)==1
 
                 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STEP 1: Create a buffer around the base
                 disp_TextArea_PastText(app,strcat('Part0: base_buffer_azi_multi_rev4: Line 410'))
-                [base_buffer]=base_buffer_azi_multi_rev5(app,wider_keyhole,data_label1,base_protection_pts);   %%%%%%%Rev13: vectorized
+                [base_buffer]=base_buffer_azi_multi_rev5(app,wider_keyhole,data_label1,base_protection_pts,tf_plot_part0==1);   %%%%%%%Rev13: vectorized
                 disp_TextArea_PastText(app,strcat('Part0: base_buffer_azi_multi_rev4: Line 412'))
 
                 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Step 2: Generate Grid Points
@@ -756,7 +769,7 @@ if ~isempty(zero_idx)==1
                 % % %      %%%%array_list_bs  %%%%%%%1) Lat, 2)Lon, 3)BS height, 4)BS EIRP Adjusted 5) Nick Unique ID for each sector, 6)NLCD: R==1/S==2/U==3, 7) Azimuth 8)BS EIRP Mitigation
 
                 
-                if grid_spacing>=10
+                if grid_spacing>=10 && tf_plot_part0==1
 
                     f10=figure;
                     geoscatter(grid_points(:,1),grid_points(:,2),5,'r','filled','DisplayName','Grid Points')

@@ -1,16 +1,19 @@
-function p2p_run_part0_rev1(app, rev_folder, tf_server_status, tf_recalc)
+function p2p_run_part0_rev1(app, rev_folder, tf_server_status, tf_recalc, tf_plot_part0)
 %P2P_RUN_PART0_REV1 Run only part 0 (grid points) of the rev19 wrapper on a Rev folder.
 %   P2P_RUN_PART0_REV1(app, rev_folder) loads the Rev folder's run values
 %   the way wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev19 does,
 %   then calls part0_grid_pts_azi_pathloss_folders_rev13_custant. Use it
 %   where part 1 can't run: part 1 needs SEADLib.dll and USGS terrain on
 %   C:\USGS (Windows). Each location folder then holds its threshold,
-%   antenna pattern, keyhole, buffer, grid points (sim_array_list_bs), and
-%   plots.
+%   antenna pattern, keyhole, buffer, and grid points (sim_array_list_bs).
 %
 %   P2P_RUN_PART0_REV1(app, rev_folder, tf_server_status, tf_recalc)
 %   passes tf_server_status (default 0) and tf_recalc (default 0; 1
 %   recomputes every location from scratch) to part 0.
+%
+%   P2P_RUN_PART0_REV1(app, rev_folder, tf_server_status, tf_recalc,
+%   tf_plot_part0) also saves part 0's figures when tf_plot_part0 is 1
+%   (default 0).
 %
 %   The wrapper's loaders read from the current folder, so this function
 %   changes to rev_folder and changes back when it returns or fails.
@@ -22,6 +25,7 @@ arguments
     rev_folder (1, 1) string
     tf_server_status (1, 1) double = 0
     tf_recalc (1, 1) double {mustBeMember(tf_recalc, [0 1])} = 0
+    tf_plot_part0 (1, 1) double {mustBeMember(tf_plot_part0, [0 1])} = 0
 end
 if ~isfolder(rev_folder)
     error("p2p:RunPart0", "Rev folder not found: %s", rev_folder);
@@ -48,5 +52,5 @@ array_dist_pl = load(strcat('Rev', num2str(sim_number), '_array_dist_pl.mat'), '
 RandStream.setGlobalStream(RandStream("mt19937ar", Seed="shuffle"));
 part0_grid_pts_azi_pathloss_folders_rev13_custant(app, sim_number, tx_height_m, bs_eirp_reductions, ...
     grid_spacing, char(rev_folder), tf_server_status, cell_sim_data, array_dist_pl, sim_scale_factor, ...
-    tf_clutter, FreqMHz, tf_recalc)
+    tf_clutter, FreqMHz, tf_recalc, tf_plot_part0)
 end

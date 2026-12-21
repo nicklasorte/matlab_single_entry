@@ -86,6 +86,20 @@ into exclusive (one zone) and overlap (two or more zones). Census data comes
 from [census_2020_dataset](https://github.com/nicklasorte/census_2020_dataset),
 TIGER/Line 2023 release.
 
+From the one-file runner, set `step5_zone_type`, `step5_reliability`, and
+`step5_mitigation_dB` to run step 5 for every combination of them after the
+pipeline; the tables go in `<rev_folder>_step5`, next to the Rev folder.
+
+## Zone KML files
+
+`p2p_zone_kml_rev1` writes one KML file of every site's zone, with one
+polygon placemark per GMF serial number (for example `DOI 123456`). Sites
+that share a serial are merged into one polygon. From the runner, set
+`kml_reliability` and `kml_mitigation_dB`: it writes two files for each
+combination to `<rev_folder>_kml`, `..._convex_hull.kml` (convex zones) and
+`..._concave.kml` (part 2's radial zones). The serials come from the
+workbook's `A_SITE_Serial Number` and `B_SITE_Serial Number` columns.
+
 ## Time and disk
 
 With `tf_itm_dll = false`, path loss uses
@@ -104,7 +118,7 @@ commit them to this or any public repo.
 
 | Path | What it holds |
 | --- | --- |
-| `src/` | The pipeline functions (parts 0 to 2, step 5 (`s5_*`), the workbook reader, the wrapper) |
+| `src/` | The pipeline functions (parts 0 to 2, step 5 (`s5_*`), zone KML files, the workbook reader, the wrapper) |
 | `config/dependencies_p2p_rev1.csv` | The other repos the pipeline uses, each at a listed commit |
 | `setup_p2p_rev1.m` | Downloads those repos and sets the path |
 | `tests/` | Unit and end-to-end tests, synthetic data only (`runtests("tests")` from this folder) |

@@ -66,7 +66,8 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             tz = s5_tract_zone_rev1(z.polygon, [1; 2.5; 2.5; 5.5; 4; 7.5], [1; 2.5; 0.5; 5.5; 4; 7.5]);
             doi = z.zone_id == "DOI 111111";
             tc.verifyEqual(full(tz(:, doi)).', [true true false false false false]);
-            tc.verifyEqual(full(tz(:, ~doi)).', [false false false true false true]);
+            af = z.zone_id == "AF 333333; NAVY 444444";
+            tc.verifyEqual(full(tz(:, af)).', [false false false true false true]);
         end
 
         function empty_location_gets_a_1km_circle(tc)
@@ -108,7 +109,7 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
             G = geotable2table(readgeotable(f), ["lat", "lon"]);
             for k = 1:height(G)
-                tc.verifyLessThanOrEqual(max(abs(G.lat{k})), 8, "a placemark reads as the world minus a hole");
+                tc.verifyLessThan(max(abs(G.lat{k})), 89, "a placemark reads as the world minus a hole");   % a world frame reaches 90
             end
         end
 

@@ -510,8 +510,8 @@ for r = s.kml_reliability(:).'
         for t = 1:2
             file = fullfile(s.kml_folder, "zones_" + compose("%g", r) + "pct_" + compose("%g", m) + "dB_" + types(2, t) + ".kml");
             out = p2p_zone_kml_rev1(s.rev_folder, sim, types(1, t), r, m, links, file);
-            rows{end + 1, 1} = table(types(2, t), r, m, file, nnz(out.written), nnz(~out.written), ...
-                VariableNames=["zone_type", "reliability", "mitigation_dB", "file", "placemarks", "serials_with_no_zone"]); %#ok<AGROW> a few files
+            rows{end + 1, 1} = table(types(2, t), r, m, file, height(out), nnz(out.circle_1km), ...
+                VariableNames=["zone_type", "reliability", "mitigation_dB", "file", "placemarks", "circles_1km"]); %#ok<AGROW> a few files
         end
     end
 end

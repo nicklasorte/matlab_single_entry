@@ -17,18 +17,20 @@ function out = p2p_zone_kml_rev1(rev_folder, sim_number, zone_type, reliability,
 %   polygon (polyshape union). The placemark is named by the GMF serial
 %   there, spaces collapsed ("DOI   123456" becomes "DOI 123456"), or by
 %   every serial there, sorted and joined with "; ". A location whose zones
-%   are all empty (no kept points) gets no placemark. Each placemark's
+%   are all empty (no kept points) gets a 1 km radius circle around it
+%   (Nick, 2026-12-21; geodesic on WGS84, 360 points). Each placemark's
 %   description lists the zone type, reliability, mitigation, location, and
 %   receive sites (data_label1).
 %
 %   Returns a table, one row per location, sorted by latitude then
 %   longitude: name, latitude, longitude, sites (";"-joined data_label1),
-%   n_sites, written.
+%   n_sites, circle_1km (true where the 1 km circle stands in for the zone).
 %
 %   Errors: p2p:ZoneKml (missing serial or location columns, a site with no
 %   links row, a blank serial or location), plus s5_read_rev_zones_rev1's.
 %
-%   Built-ins: polyshape, union, regions, and holes (merge and rings).
+%   Built-ins: polyshape, union, regions, and holes (merge and rings);
+%   scircle1 with wgs84Ellipsoid (the 1 km circle).
 %   kmlwrite was considered: it writes a zone in several pieces as a Folder
 %   of "Part N" placemarks, and readgeotable then drops the file's other
 %   placemarks (checked in R2025b), so this function writes the KML text:
@@ -83,7 +85,7 @@ n = size(loc, 1);
 name = strings(n, 1);
 sites = strings(n, 1);
 n_sites = accumarray(g, 1);
-written = false(n, 1);
+circle_1km = false(n, 1);
 shapes = cell(n, 1);
 w = warning("off", "all");                         % polyshape repair messages
 restore = onCleanup(@() warning(w));
@@ -93,33 +95,32 @@ for k = 1:n                                        % one location, one to a few 
     name(k) = strjoin(unique(serial(members)), "; ");
     polys = zones.polygon(members);
     polys = polys(~cellfun(@isempty, polys));
-    if isempty(polys)
-        continue
+    if ~isempty(polys)
+        p = union(cellfun(@(z) polyshape(z(:, 2), z(:, 1)), polys));
     end
-    p = union(cellfun(@(z) polyshape(z(:, 2), z(:, 1)), polys));
-    if p.NumRegions == 0
-        continue
+    if isempty(polys) || p.NumRegions == 0          % no kept points: a 1 km circle
+        [clat, clon] = scircle1(loc(k, 1), loc(k, 2), 1000, [], wgs84Ellipsoid("m"), "degrees", 360);
+        p = polyshape(clon, clat);
+        circle_1km(k) = true;
     end
     shapes{k} = polygons_kml(p);
-    written(k) = true;
 end
-out = table(name, loc(:, 1), loc(:, 2), sites, n_sites, written, ...
-    VariableNames=["name", "latitude", "longitude", "sites", "n_sites", "written"]);
-if ~any(written)
-    error("p2p:ZoneKml", "No zone has a polygon at %g%% and %g dB; nothing to write.", reliability, mitigation_dB);
-end
+out = table(name, loc(:, 1), loc(:, 2), sites, n_sites, circle_1km, ...
+    VariableNames=["name", "latitude", "longitude", "sites", "n_sites", "circle_1km"]);
 folder = fileparts(kml_file);
 if folder ~= "" && ~isfolder(folder)
     mkdir(folder);
 end
 label = sprintf("%s zone, %g%% reliability, %g dB mitigation", zone_type, reliability, mitigation_dB);
 [~, doc] = fileparts(kml_file);
-parts = strings(nnz(written), 1);
-idx = find(written);
-for m = 1:numel(idx)                               % one Placemark per serial
-    k = idx(m);
-    parts(m) = "<Placemark><name>" + xml_text(name(k)) + "</name><description>" + ...
-        xml_text(label + sprintf(". Location %.6f, %.6f. Sites: ", loc(k, 1), loc(k, 2)) + strrep(sites(k), ";", ", ")) + "</description>" + ...
+parts = strings(n, 1);
+for k = 1:n                                        % one Placemark per location
+    note = "";
+    if circle_1km(k)
+        note = " No kept points: 1 km radius circle.";
+    end
+    parts(k) = "<Placemark><name>" + xml_text(name(k)) + "</name><description>" + ...
+        xml_text(label + sprintf(". Location %.6f, %.6f.", loc(k, 1), loc(k, 2)) + note + " Sites: " + strrep(sites(k), ";", ", ")) + "</description>" + ...
         "<MultiGeometry>" + shapes{k} + "</MultiGeometry></Placemark>";
 end
 txt = "<?xml version=""1.0"" encoding=""UTF-8""?>" + newline + ...

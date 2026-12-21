@@ -193,5 +193,55 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() run_7ghz_p2p_rev1("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev7"), ...
                 "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0), "p2pRun:Handoff");
         end
+
+        function step5_settings_checked(tc)
+            % Step 5 needs all three of zone type, reliability, and mitigation;
+            % a bad value stops the run before anything is downloaded or built
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            rev = fullfile(tc.Tmp, "Rev1");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "step5_zone_type", "convex"), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "step5_zone_type", "square", ...
+                "step5_reliability", 50, "step5_mitigation_dB", 0), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "step5_zone_type", "convex", ...
+                "step5_reliability", 50, "step5_mitigation_dB", 0, "step5_folder", fullfile(rev, "s5")), "p2pRun:Settings");
+            tc.verifyFalse(isfolder(rev));
+            % Valid step 5 settings pass the check (an unknown setting would also raise p2pRun:Settings)
+            r = tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "code", "step5_zone_type", "convex", ...
+                "step5_reliability", 50, "step5_mitigation_dB", [0 10]);
+            tc.verifyEqual(r.status, "stopped after code");
+        end
+
+        function step5_after_the_run(tc)
+            % Two zone types by two mitigations at 50%: four step 5 folders next
+            % to the Rev folder (a subfolder of it would be read as a site)
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            rev = fullfile(tc.Tmp, "Rev8");
+            hand = fullfile(tc.Tmp, "handoff");
+            r = tc.run_runner("workbook", wb, "rev_folder", rev, "make_handoff", hand, ...
+                "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10]);
+            tc.verifyEqual(height(r.step5), 4);
+            names = ["zone_population", "tract_encumbrance", "urban_area_encumbrance", "pea_encumbrance", "encumbrance_summary"];
+            for k = 1:height(r.step5)
+                f = r.step5.folder(k);
+                tc.verifyTrue(startsWith(f, fullfile(tc.Tmp, "Rev8_step5")), f);
+                for n = names
+                    tc.verifyTrue(isfile(fullfile(f, n + ".csv")), f + " " + n);
+                end
+            end
+            % Step 5's zone population is part 2's population for that zone
+            row = r.step5.zone_type == "convex" & r.step5.mitigation_dB == 10;
+            z = readtable(fullfile(r.step5.folder(row), "zone_population.csv"), TextType="string");
+            tc.verifyEqual(z.zone_id, "R1_A");
+            tc.verifyEqual(z.population, r.summary.pop_convex(r.summary.mitigation_dB == 10));
+            d = dir(rev);
+            tc.verifyEmpty(setdiff(string({d([d.isdir]).name}), [".", "..", "R1_A"]), "step 5 wrote inside the Rev folder");
+            % The handoff carries the step 5 settings and results; a recreated
+            % run repeats step 5 and matches
+            tc.verifyTrue(isfile(fullfile(hand, "reference_step5.csv")));
+            r2 = run_7ghz_p2p_rev1("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev9"), ...
+                "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0);
+            tc.verifyEqual(height(r2.step5), 4);
+            tc.verifyTrue(r2.step5_match, "a recreated step 5 didn't match the reference");
+        end
     end
 end

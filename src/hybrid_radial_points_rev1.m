@@ -82,6 +82,8 @@ if opts.thin
     az_rows = az_rows(keep);
     dist_km = dist_km(keep);
 end
+az_rows = reshape(az_rows, [], 1);         % columns even when empty (reckon needs equal sizes)
+dist_km = reshape(dist_km, [], 1);
 
 % One reckon call for every protection point and radial point
 n_pp = size(base_protection_pts, 1);

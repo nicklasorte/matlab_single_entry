@@ -167,6 +167,20 @@ for edge_only = [false, true]
         break
     end
 end
+if layout == "radial" && ~any(inside)
+    % Last pass: the radials miss the area (a thin sliver between them).
+    % The area's own edge: the simulation area's vertices at least
+    % min_dist_km out, the farthest one per radial direction, not thinned
+    % (Nick, 2026-12-21: edge point).
+    [radial, radial_az] = area_edge_points(base_buffer, base_protection_pts, opts);
+    inside = true(size(radial, 1), 1);
+    if any(inside)
+        in_clip = isinterior(hybrid_crop_poly_rev1(clip, radial(:, 1), radial(:, 2)), radial(:, 2), radial(:, 1));
+        if any(in_clip)
+            inside = in_clip;
+        end
+    end
+end
 radial = radial(inside, :);
 off = abs(mod(radial_az(inside) - opts.anchor_azimuth_deg + 180, 360) - 180);
 in_sector = off <= keep_deg + 1e-9;
@@ -190,3 +204,30 @@ else
         overlap_km, in_sector);
 end
 end
+
+% ------------------------------------------------------------------------
+function [pts, az_pts] = area_edge_points(base_buffer, base_protection_pts, opts)
+% Simulation-area vertices at least min_dist_km from the first protection
+% point, the farthest per radial direction (radial_step_deg bins from the
+% anchor). Built-ins considered: polybuffer/intersect (no single edge point
+% per direction), track1 (the vertices are already on the edge).
+ell = wgs84Ellipsoid("km");
+v = base_buffer(all(isfinite(base_buffer(:, 1:2)), 2), 1:2);
+d = distance(base_protection_pts(1, 1), base_protection_pts(1, 2), v(:, 1), v(:, 2), ell);
+a = azimuth(base_protection_pts(1, 1), base_protection_pts(1, 2), v(:, 1), v(:, 2), ell);
+far = d >= opts.min_dist_km;
+v = v(far, :); d = d(far); a = a(far);
+if isempty(v)
+    pts = zeros(0, 2);
+    az_pts = zeros(0, 1);
+    return
+end
+n_bin = round(360 / opts.radial_step_deg);
+bin = mod(round(mod(a - opts.anchor_azimuth_deg, 360) / opts.radial_step_deg), n_bin) + 1;
+[~, order] = sortrows([bin, -d]);                 % farthest first within each bin
+[~, first] = unique(bin(order), "stable");
+pick = order(first);
+pts = v(pick, :);
+az_pts = mod(opts.anchor_azimuth_deg + (bin(pick) - 1) * opts.radial_step_deg, 360);
+end
+

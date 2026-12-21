@@ -17,7 +17,7 @@ classdef test_p2p_trace_rev1 < matlab.unittest.TestCase
     methods (Test)
         function label_names_the_caller_and_its_line(tc)
             here = dbstack;
-            line = here(1).line + 1;                        % the next line calls the helper
+            line = here(1).line + 2;                        % the helper is called two lines below dbstack
             label = p2p_trace_rev1([], "loading");
             % dbstack names a test method test_p2p_trace_rev1.<method>
             tc.verifyEqual(label, string(here(1).name) + ": Line " + line + ": loading");
@@ -25,7 +25,7 @@ classdef test_p2p_trace_rev1 < matlab.unittest.TestCase
 
         function no_message(tc)
             here = dbstack;
-            line = here(1).line + 1;
+            line = here(1).line + 2;                        % two lines below dbstack
             label = p2p_trace_rev1([]);
             tc.verifyEqual(label, string(here(1).name) + ": Line " + line);
         end

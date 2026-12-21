@@ -104,6 +104,7 @@ if any(rx ~= rx(1, :), "all")
 end
 rx = rx(1, :);
 sig_json = string(jsonencode(sig));
+p2p_trace_rev1(app, "chunk cache: " + n_rows + " rows");
 folder = fullfile(cache_dir, "pathloss_" + extractBefore(sha256_hex(sig_json, rx), 13));
 if opts.cache_name ~= ""
     folder = folder + "_" + opts.cache_name;
@@ -117,6 +118,7 @@ end
 [ukeys, first, row_to_u] = unique(tx, "rows", "stable");
 nu = numel(first);
 chunk_idx = chunk_ranges(nu);
+p2p_trace_rev1(app, numel(chunk_idx) + " chunks for " + nu + " unique paths");
 files = cellfun(@(r) fullfile(folder, "chunk_" + extractBefore(sha256_hex("chunk", ukeys(r, :)), 13) + ".mat"), ...
     chunk_idx, UniformOutput=false);
 u_loss = NaN(nu, n_rel);
@@ -156,6 +158,7 @@ end
 from_cache = have;
 n_cached = nnz(have);
 todo = find(~have);
+p2p_trace_rev1(app, n_cached + " paths in the cache, " + numel(todo) + " to compute");
 lb_log(app, sprintf("Chunk cache: %d rows, %d unique paths, %d in cache, %d to compute (%s)", ...
     n_rows, nu, n_cached, numel(todo), folder));
 
@@ -180,6 +183,7 @@ if ~isempty(todo)
     order = reshape(work(randperm(process_rand_stream_rev1(), numel(work))), 1, []);
     wrote = false(numel(order), 1);
     skip = false(numel(order), 1);
+    p2p_trace_rev1(app, numel(order) + " chunks to compute, parallel " + opts.parallel);
     if opts.parallel
         parfor c = 1:numel(order)
             k = order(c);
@@ -192,6 +196,7 @@ if ~isempty(todo)
         end
     end
     n_written = nnz(wrote);
+    p2p_trace_rev1(app, n_written + " chunks written");
     stopped = any(skip);
     if ~stopped
         % Assemble from the chunk files, this server's or another's, by key

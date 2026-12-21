@@ -108,6 +108,7 @@ sim_number = str2double(extractAfter(rev_name, "Rev"));
 if ~isfolder(rev_folder) || ~startsWith(rev_name, "Rev") || ~(isfinite(sim_number) && sim_number == round(sim_number))
     error("p2p:Part2Inputs", "rev_folder must be an existing folder named Rev<number>: %s", rev_folder);
 end
+p2p_trace_rev1(app, "Part 2 start: " + rev_name);
 server_status_rev3(app, tf_server_status)
 if size(cell_sim_data, 1) < 2
     error("p2p:Part2Inputs", "cell_sim_data needs a header row and at least one location row.");
@@ -133,10 +134,12 @@ if census_file == "" || ~isfile(census_file)
     error("p2p:Part2Inputs", "Can't find the census file (Cascade_new_full_census_2023_UA.mat from census_2020_dataset tiger2023).");
 end
 census = load_bounded(census_file, "new_full_census_2020");
+p2p_trace_rev1(app, "census read: " + size(census, 1) + " tracts");
 census_sha = file_sha256(census_file);
 code_sha = code_sha256();
 
 order = randperm(process_rand_stream_rev1(), numel(labels));
+p2p_trace_rev1(app, numel(labels) + " locations");
 status = repmat("failed", numel(labels), 1);
 n_zones = zeros(numel(labels), 1);
 buffer_any = false(numel(labels), 1);
@@ -146,11 +149,13 @@ failed = strings(0, 1);
 for k = order
     label = labels(k);
     folder = fullfile(rev_folder, label);
+    p2p_trace_rev1(app, "location " + label);
     try
         [status(k), n_zones(k), buffer_any(k), checks_any(k)] = run_location(app, folder, label, sim_number, ...
             cell_sim_data([1, k + 1], :), census, census_sha, code_sha, tf_recalculate, opts);
     catch err
         failed(end + 1, 1) = label + " (" + err.identifier + ")"; %#ok<AGROW>
+        p2p_trace_rev1(app, label + " failed: " + err.identifier);
         message(k) = string(err.message);
         tag = label + "_ITM_" + sim_number;
         % A location that fails keeps no result: its old outputs can't be
@@ -168,6 +173,7 @@ for k = order
 end
 
 % Run summary (this server's view) and the status file from the markers
+p2p_trace_rev1(app, numel(labels) + " locations tried, " + numel(failed) + " failed");
 summary = table(labels, status, n_zones, buffer_any, checks_any, message, VariableNames= ...
     ["data_label1", "status", "n_zones", "buffer_exceeded", "check_failed", "message"]);
 write_summary(fullfile(rev_folder, "part2_summary_ITM_" + sim_number + ".csv"), summary);
@@ -186,6 +192,7 @@ if ~isfolder(folder)
 end
 tag = label + "_ITM_" + sim_number;
 marker = fullfile(folder, tag + "_contour_pop_status.mat");
+p2p_trace_rev1(app, label + ": checking part 1 files");
 cb_file = fullfile(folder, "cell_bound_ITM_" + sim_number + "_" + label + ".mat");
 zones_file = fullfile(folder, tag + "_zones.mat");
 error_file = fullfile(folder, tag + "_part2_error.mat");
@@ -228,6 +235,7 @@ P = size(rx_pts, 1);
 N = size(bs, 1);
 K = numel(rels);
 p1_files = part1_files(folder, label, sim_number, P, tf_clutter);
+p2p_trace_rev1(app, label + ": reading path loss for " + P + " receive points");
 pathloss = NaN(N, P, K);
 prop_mode = NaN(N, P);
 for k = 1:P                      % P receive points, each its own files
@@ -251,9 +259,11 @@ end
 settings = struct(part1_digest=string(p1_record.digest), mitigation_dB=mitis, reliability=rels, ...
     tf_clutter=tf_clutter, method="part2_rev16", code_sha=code_sha, census_sha=census_sha);
 digest = sha256_hex(jsonencode(settings), azi, rx_pts, bs);
+p2p_trace_rev1(app, label + ": path loss read");
 if tf_recalc == 0 && carries(marker, digest) && carries(cb_file, digest) && carries(zones_file, digest)
     delete_if(error_file);
     z = load_bounded(zones_file, "zones");
+    p2p_trace_rev1(app, label + ": already done, skipped");
     status = "skipped";
     n_zones = height(z);
     buffer_any = any(z.buffer_exceeded_convex | z.buffer_exceeded_radial);
@@ -268,6 +278,7 @@ delete_if(error_file);
 % 4. Zones for every mitigation and reliability
 t0 = tic;
 r = p2_margin_rev1(azi, rx_pts, bs, pathloss, prop_mode);
+p2p_trace_rev1(app, label + ": margins done, " + numel(rels)*numel(mitis) + " zone sets");
 M = numel(mitis);
 cell_bound_miti = cell(M, 10, K);
 rows = cell(M*K, 1);
@@ -301,6 +312,7 @@ if checks_any
 end
 
 % 5. Save, check part 1 again, then the marker
+p2p_trace_rev1(app, label + ": zones and population done, saving");
 save_atomic(cb_file, struct(cell_bound_miti={cell_bound_miti}, part2_digest=digest));
 save_atomic(zones_file, struct(zones=zones, part2_digest=digest));
 if opts.tf_plot == 1
@@ -320,6 +332,7 @@ if ~ok
     delete_if(zones_file);
     error("p2p:Part2Inputs", "%s: part 1 changed this location while part 2 ran it; run part 2 again after part 1.", label);
 end
+p2p_trace_rev1(app, label + ": part 1 files checked again, marking done");
 comp_list = NaN(1);
 save_atomic(marker, struct(comp_list=comp_list, part2_digest=digest));
 delete_if(error_file);

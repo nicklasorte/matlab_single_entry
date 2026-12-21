@@ -67,6 +67,7 @@ for attempt = 1:50                       % the load_data_* readers work in rev_f
 end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Run values in the Rev folder
+p2p_trace_rev1(app, "in the Rev folder, reading run values");
 [reliability]=load_data_reliability(app); %#ok<NASGU> each location's row has its own
 [FreqMHz]=load_data_FreqMHz(app);
 [grid_spacing]=load_data_grid_spacing(app);
@@ -82,6 +83,7 @@ if isfile('tf_itm_dll.mat')
         disp_TextArea_PastText(app,strcat('Wrapper: tf_itm_dll=',num2str(tf_itm_dll),' but the Rev folder (area-mode table) was built with tf_itm_dll=',num2str(rev_tf_itm_dll)))
     end
 end
+p2p_trace_rev1(app, "run values read, Rev " + sim_number + ", tf_itm_dll " + tf_itm_dll);
 dist_file=fullfile(rev_folder,strcat('Rev',num2str(sim_number),'_array_dist_pl.mat'));
 array_dist_pl=[];
 for attempt = 1:10
@@ -103,15 +105,19 @@ end
 % stream and dropped it; this sets it as the global stream.
 RandStream.setGlobalStream(RandStream('mt19937ar','Seed','shuffle'));
 disp_TextArea_PastText(app,'Entering into Part0: Creating Grid Points')
+p2p_trace_rev1(app, "part 0, tf_plot_part0 " + opts.tf_plot_part0);
 part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_height_m,bs_eirp_reductions,grid_spacing,rev_folder,tf_server_status,cell_sim_data,array_dist_pl,sim_scale_factor,tf_clutter,FreqMHz,tf_recalculate,opts.tf_plot_part0)
 
 disp_TextArea_PastText(app,'Entering into Part1')
+p2p_trace_rev1(app, "part 1, workers " + workers);
 part1_calc_pathloss_clutter2108_dist_max64_rev17(app,rev_folder,parallel_flag,workers,cell_sim_data,tf_itm_dll,tf_recalculate,tf_server_status)
 
 disp_TextArea_PastText(app,'Entering into Part2: Zones and Population')
+p2p_trace_rev1(app, "part 2, tf_plot " + opts.tf_plot);
 part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app,rev_folder,cell_sim_data,tf_recalculate,tf_server_status, ...
     tf_plot=opts.tf_plot,census_file=opts.census_file)
 
+p2p_trace_rev1(app, "parts 0 to 2 done");
 if parallel_flag==1
     delete(gcp('nocreate'));
 end

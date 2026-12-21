@@ -131,6 +131,7 @@ sim_number = str2double(extractAfter(rev_name, "Rev"));
 if ~isfolder(rev_folder) || ~startsWith(rev_name, "Rev") || ~(isfinite(sim_number) && sim_number == round(sim_number))
     error("p2p:Part1Inputs", "rev_folder must be an existing folder named Rev<number>: %s", rev_folder);
 end
+p2p_trace_rev1(app, "Part 1 start: " + rev_name + ", tf_itm_dll " + tf_itm_dll);
 server_status_rev3(app, tf_server_status)
 
 if size(cell_sim_data, 1) < 2
@@ -148,8 +149,10 @@ if ~isempty(dup)
     error("p2p:Part1Inputs", "cell_sim_data lists these locations more than once: %s", strjoin(dup, ", "));   % RT-12
 end
 rev_inputs = rev_folder_inputs(rev_folder);
+p2p_trace_rev1(app, "Rev folder inputs read");
 mse_commit = pinned_commit("matlab_single_entry");
 p2108_commit = pinned_commit("itu_p2108");
+p2p_trace_rev1(app, "pipeline " + mse_commit + ", itu_p2108 " + p2108_commit);
 if ~isfield(rev_inputs, "reliability")
     error("p2p:Part1Inputs", "%s has no reliability.mat; part 2 needs it.", rev_folder);
 end
@@ -169,16 +172,19 @@ if parallel_flag == 1
     end
 end
 
+p2p_trace_rev1(app, numel(labels) + " locations, parallel_flag " + parallel_flag);
 order = randperm(process_rand_stream_rev1(), numel(labels));   % folder_idx order, unique per process (RT-03)
 failed = strings(0, 1);
 for k = order
     label = labels(k);
     folder = fullfile(rev_folder, label);
+    p2p_trace_rev1(app, "location " + label);
     try
         run_location(app, folder, label, sim_number, cell_sim_data([1, k + 1], :), rev_inputs, ...
             tf_itm_dll, tf_recalc_pathloss, parallel_flag, mse_commit, p2108_commit);
     catch err
         failed(end + 1, 1) = label + " (" + err.identifier + ")"; %#ok<AGROW>
+        p2p_trace_rev1(app, label + " failed: " + err.identifier);
         % No error file beside a location another server (or an earlier
         % run) finished: its marker is on disk (RT-09)
         if isfolder(folder) && ~isfile(fullfile(folder, label + "_ITM_" + sim_number + "_dll_status.mat"))
@@ -194,6 +200,7 @@ end
 % Built from the markers, not this server's own list, so a server that
 % finishes last can't mark a location another server finished as 0
 % (RT-08). No active code reads it (part 1 rev14 to rev16 did).
+p2p_trace_rev1(app, numel(labels) + " locations tried, " + numel(failed) + " failed");
 done = isfile(fullfile(rev_folder, labels, labels + "_ITM_" + sim_number + "_dll_status.mat"));
 cell_status = [cellstr(labels), num2cell(double(done(:)))];
 save_atomic(fullfile(rev_folder, "cell_ITM_" + sim_number + "_dll_status.mat"), "cell_status", cell_status);
@@ -209,6 +216,7 @@ if ~isfolder(folder)
     error("p2p:Part1Inputs", "%s has a cell_sim_data row but no folder.", label);
 end
 tag = label + "_ITM_" + sim_number;
+p2p_trace_rev1(app, label + ": checking part 0 files");
 marker = fullfile(folder, tag + "_dll_status.mat");
 inputs_file = fullfile(folder, tag + "_part1_inputs.mat");
 error_file = fullfile(folder, tag + "_error.mat");
@@ -279,6 +287,7 @@ if isempty(bs) || size(bs, 2) < 3
     error("p2p:Part1Inputs", "%s: sim_array_list_bs needs rows of [lat lon height].", label);
 end
 bs = double(bs(:, 1:3));
+p2p_trace_rev1(app, label + ": " + size(bs, 1) + " sim points read");
 if any(abs(bs(:, 3) - used.tx_height_m) > 1e-9)
     error("p2p:Part1Inputs", "%s: sim point heights differ from the row's tx_height_m (%g m); run part 0 again.", label, used.tx_height_m);
 end
@@ -297,10 +306,12 @@ final = @(k) fullfile(folder, ["ITM_pathloss", "ITM_prop_mode", "P2108_clutter_l
 num_rx = size(rx_pts, 1);
 if tf_recalc == 0 && isfile(marker) && isequal(load_record(inputs_file), record) ...
         && all(arrayfun(@(k) final_point_ready_rev1(final(k), digest), 1:num_rx))   % RT-10: every point's files too
+    p2p_trace_rev1(app, label + ": already done, skipped");
     delete_if(error_file);                                                        % RT-09
     return
 end
 delete_if(marker);
+p2p_trace_rev1(app, label + ": computing path loss");
 delete_if(error_file);
 delete_pattern(folder, label + "_array_full_pl_data_ITM_*km.mat");   % part 2's cache
 delete_pattern(folder, label + "_full_prop_mode_data_ITM_*km.mat");
@@ -330,6 +341,7 @@ for point_idx = randperm(process_rand_stream_rev1(), num_rx)
         stop_fn = @() final_point_ready_rev1(files, digest);
     end
     rx = rx_pts(point_idx, :);
+    p2p_trace_rev1(app, label + ": receive point " + point_idx + " of " + num_rx);
     [res, info] = pathloss_chunk_cache_rev1(app, bs, repmat(rx, num_bs, 1), sig, folder, compute_fn=fn, ...
         parallel=(parallel_flag == 1 && tf_itm_dll == 0), cache_name="rx_" + point_idx, stop_fn=stop_fn);
     if info.stopped
@@ -340,6 +352,7 @@ for point_idx = randperm(process_rand_stream_rev1(), num_rx)
     pathloss = res.loss_db;
     prop_mode = res.mode_code;
     check_loss(label, pathloss, prop_mode, bs, rx, used, num_bs);
+    p2p_trace_rev1(app, label + ": path loss checked, saving");
     clutter_loss = clutter(bs, rx, used, num_bs);
     save_atomic(files(1), "pathloss", pathloss, digest);
     save_atomic(files(2), "prop_mode", prop_mode, digest);
@@ -350,6 +363,7 @@ if ~isempty(not_ready)
     error("p2p:Part1Load", "%s: receive point(s) %s have no finished files for these inputs.", label, mat2str(not_ready));
 end
 delete_extra_points(folder, label, sim_number, num_rx);
+p2p_trace_rev1(app, label + ": every receive point saved");
 save_atomic(inputs_file, "part1_inputs", record);
 comp_list = NaN(1);
 save_atomic(marker, "comp_list", comp_list);

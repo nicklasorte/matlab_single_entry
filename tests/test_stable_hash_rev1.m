@@ -28,6 +28,7 @@ classdef test_stable_hash_rev1 < matlab.unittest.TestCase
         function same_in_another_session(tc)
             % A batch job is a separate MATLAB session
             tc.assumeNotEmpty(ver("parallel"), "needs Parallel Computing Toolbox");
+            tc.assumeEmpty(getCurrentTask(), "already on a worker: can't start a batch job from here");
             v = {'abc', 1.5, [1 2 3], true, ''; "x", int8(4), {2, 'y'}, struct(b=1, a="z"), NaN};
             here = stable_hash_rev1(v);
             j = batch(parcluster, @stable_hash_rev1, 1, {v}, AdditionalPaths={fileparts(which("stable_hash_rev1"))}, AutoAddClientPath=false);

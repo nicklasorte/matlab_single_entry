@@ -64,6 +64,28 @@ folder before you run.
 A second run with the same inputs picks up where the last one stopped and
 recomputes nothing that is already finished.
 
+## Population, urban areas, and PEAs (step 5)
+
+After the runner finishes, step 5 counts the people under a set of zones
+and sums them by census urban area and FCC Partial Economic Area (PEA). Pick
+one zone type, reliability, and mitigation from the Rev folder, or read a
+folder of zone KML files:
+
+```matlab
+zones = s5_read_rev_zones_rev1(rev_folder, 101, "convex", 50, 0);
+% or: zones = s5_read_kml_zones_rev1("my_zone_kml_folder");
+out = s5_population_rev1([], zones, fullfile(rev_folder, "outputs", "step5_convex_50pct_0dB"));
+```
+
+It writes `zone_population.csv`, `tract_encumbrance.csv`,
+`urban_area_encumbrance.csv`, `pea_encumbrance.csv`, and
+`encumbrance_summary.csv`. A census tract counts as covered when its center
+(the TIGER/Line internal point) is inside a zone, on the edge included.
+Urban areas and PEAs count whole member tracts. Covered population splits
+into exclusive (one zone) and overlap (two or more zones). Census data comes
+from [census_2020_dataset](https://github.com/nicklasorte/census_2020_dataset),
+TIGER/Line 2023 release.
+
 ## Time and disk
 
 With `tf_itm_dll = false`, path loss uses
@@ -82,7 +104,7 @@ commit them to this or any public repo.
 
 | Path | What it holds |
 | --- | --- |
-| `src/` | The pipeline functions (parts 0 to 2, the workbook reader, the wrapper) |
+| `src/` | The pipeline functions (parts 0 to 2, step 5 (`s5_*`), the workbook reader, the wrapper) |
 | `config/dependencies_p2p_rev1.csv` | The other repos the pipeline uses, each at a listed commit |
 | `setup_p2p_rev1.m` | Downloads those repos and sets the path |
 | `tests/` | Unit and end-to-end tests, synthetic data only (`runtests("tests")` from this folder) |

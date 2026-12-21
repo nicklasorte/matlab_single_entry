@@ -48,7 +48,7 @@ classdef test_step5_rev1 < matlab.unittest.TestCase
             pea(:, 4) = {600; 1500};
             pea(:, 6) = {[11; 12; 13]; [14; 15; 16]};
             pea(:, 7) = {[100; 200; 300]; [400; 500; 600]};
-            c = struct(tracts=tracts, ua=ua, pea=pea);
+            c = struct(tracts=tracts, ua={ua}, pea={pea});
         end
     end
 
@@ -147,9 +147,10 @@ classdef test_step5_rev1 < matlab.unittest.TestCase
             % Two files: one zone with a ring in each direction; one file with
             % two named placemarks. Ring direction doesn't change the zone.
             f = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
-            kmlwritepolygon(fullfile(f, "ZA.kml"), [0 2 2 0 0], [0 0 2 2 0]);           % clockwise
-            kmlwritepolygon(fullfile(f, "ZB.kml"), {[1 1 3 3 1], [9.5 9.5 10.5 10.5 9.5]}, ...
-                {[1 3 3 1 1], [9.5 10.5 10.5 9.5 9.5]}, Name=["ZB1", "ZB2"]);        % counterclockwise
+            kmlwritepolygon(fullfile(f, "ZA.kml"), [0 0 2 2 0], [0 2 2 0 0]);           % counterclockwise
+            shapes = [geopolyshape([1 3 3 1 1], [1 1 3 3 1]); ...                       % clockwise
+                geopolyshape([9.5 10.5 10.5 9.5 9.5], [9.5 9.5 10.5 10.5 9.5])];
+            kmlwrite(fullfile(f, "ZB.kml"), table(shapes, VariableNames="Shape"), Name={'ZB1', 'ZB2'});
             z = s5_read_kml_zones_rev1(f);
             tc.verifyEqual(z.zone_id, ["ZA"; "ZB1"; "ZB2"]);
             tz = s5_tract_zone_rev1(z.polygon, tc.Lat, tc.Lon);
@@ -160,7 +161,8 @@ classdef test_step5_rev1 < matlab.unittest.TestCase
             f = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             tc.verifyError(@() s5_read_kml_zones_rev1(f), "p2p:Step5Inputs");           % no KML files
             kmlwritepolygon(fullfile(f, "ZA.kml"), [0 2 2 0 0], [0 0 2 2 0]);
-            kmlwritepolygon(fullfile(f, "ZB.kml"), {[0 2 2 0 0], [5 6 6 5 5]}, {[0 0 2 2 0], [5 5 6 6 5]}, Name=["ZA", "ZA"]);
+            shapes = [geopolyshape([0 2 2 0 0], [0 0 2 2 0]); geopolyshape([5 6 6 5 5], [5 5 6 6 5])];
+            kmlwrite(fullfile(f, "ZB.kml"), table(shapes, VariableNames="Shape"), Name={'ZA', 'ZA'});
             tc.verifyError(@() s5_read_kml_zones_rev1(f), "p2p:Step5Inputs");           % duplicate zone IDs
         end
 
@@ -173,7 +175,7 @@ classdef test_step5_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(z.polygon{2}, zeros(0, 2));                % n_kept 0: empty zone, kept
             z = s5_read_rev_zones_rev1(rev, 101, "radial", 50, 10);
             tc.verifyEqual(z.polygon{1}, [0 0; 0 1; 1 1; 1 0; 0 0]);
-            tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "convex", 90, 10), "p2p:Step5Inputs");
+            tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "convex", 90, 0), "p2p:Step5Inputs");     % no 90% row at 0 dB
             tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "square", 50, 10), "MATLAB:validators:mustBeMember");
             delete(fullfile(rev, "SITE_B", "SITE_B_ITM_101_zones.mat"));
             tc.verifyError(@() s5_read_rev_zones_rev1(rev, 101, "convex", 50, 10), "p2p:Step5Inputs");
@@ -192,6 +194,20 @@ classdef test_step5_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(p.zone_ids, ["Z1;Z2;Z3"; "Z2;Z3"]);
             tc.verifyEqual(out.summary.uncovered_population, 500);
             tc.verifyTrue(all(~iskeyword([p.Properties.VariableNames, s.Properties.VariableNames])));
+        end
+
+        function finds_the_census_files_on_the_path(tc)
+            % With no census option, the three census_2020_dataset files are
+            % loaded from the path (here: synthetic copies in a temp folder)
+            d = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            c = tc.census();
+            new_full_census_2020 = c.tracts; cell_ua_census_data_2020 = c.ua; cell_pea_census_data_2020 = c.pea;
+            save(fullfile(d, "Cascade_new_full_census_2023_UA.mat"), "new_full_census_2020");
+            save(fullfile(d, "cell_urbanarea_census_data_2020_2023.mat"), "cell_ua_census_data_2020");
+            save(fullfile(d, "cell_pea_census_data_2020_2023.mat"), "cell_pea_census_data_2020");
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(d));
+            out = s5_population_rev1([], tc.zones(), fullfile(d, "out"));
+            tc.verifyEqual(out.summary.encumbered_population, 1600);
         end
     end
 

@@ -220,6 +220,23 @@ classdef test_grid_points_hybrid_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(g, g_h(~isr_h, :));
         end
 
+        function area_smaller_than_one_step(tc)
+            % Simulation area 1.2 km everywhere, 10 km step (a real 10 km run
+            % stopped on this with MATLAB:polyshape:queryPoint2). Edge points:
+            % the anchor sector (+-3 deg at 1 deg) plus anchor-aligned radials.
+            kaz = (0:0.1:359.9).';
+            kh = [kaz, zeros(size(kaz)), repmat(1.2, size(kaz))];
+            [bl, bo] = reckon(tc.Lat0, tc.Lon0, 1.2, kaz, tc.Ell);
+            buf = [bl, bo; bl(1), bo(1)];
+            [g, isr] = grid_points_hybrid_rev1(1, kh, [tc.Lat0 tc.Lon0 30], 10, buf, 25, ...
+                anchor_azimuth_deg=tc.Anchor, layout="radial");
+            tc.verifyNotEmpty(g);
+            tc.verifyTrue(all(isr));
+            [az, d] = tc.polar(g);
+            tc.verifyEqual(d, repmat(1.2, size(d)), AbsTol=1e-3);
+            tc.verifyTrue(any(abs(mod(az - tc.Anchor + 180, 360) - 180) < 1e-6), "anchor radial present");
+        end
+
         function errors(tc)
             tc.verifyError(@() tc.run_grid(layout="spiral"), "MATLAB:validators:mustBeMember");
             tc.verifyError(@() grid_points_hybrid_rev1(1, tc.Keyhole(:, 1:2), [tc.Lat0 tc.Lon0], 10, tc.Buffer, 25), ...

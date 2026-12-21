@@ -5,8 +5,9 @@ function array_azi_gain = part0_appendix8_azi_gain_rev2(app, array_ant_gain, gs_
 %   returns the gain (dBi) at each azimuth 0:1:360 (361-by-1), with the
 %   same results as part 0 rev12's two loops over azimuth (rev13 lines
 %   494-525) and none of their loop:
-%     tf_square 1: angle = gs_elevation inside the elevation, else the
-%       smaller of |gs_azimuth - gs_elevation| and |gs_azimuth - azimuth|
+%     tf_square 1: angle = max(|gs_azimuth - azimuth|, gs_elevation), a
+%       square beam (Nick, 2026-12-21; red team RT-04: rev1 and rev12
+%       compared gs_azimuth with gs_elevation)
 %     tf_square 0: angle = sqrt(|gs_azimuth - azimuth|^2 + gs_elevation^2)
 %   and the gain is the row of array_ant_gain nearest that angle. The
 %   Rev2 wraps the azimuth difference at 360 degrees (Nick, 2026-12-19;
@@ -25,9 +26,7 @@ end
 array_azi = (0:1:360).';
 delta_azi = abs(mod(array_azi - gs_azimuth + 180, 360) - 180);   % 0 to 180 degrees
 if tf_square == 1
-    delta_ele = abs(gs_azimuth - gs_elevation);
-    min_azi = min(delta_ele, delta_azi);
-    min_azi(delta_azi < gs_elevation) = gs_elevation;
+    min_azi = max(delta_azi, gs_elevation);
 else
     min_azi = sqrt(delta_azi.^2 + gs_elevation^2);
 end

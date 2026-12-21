@@ -19,7 +19,7 @@ function [info, folders] = setup_p2p_rev1(opts)
 %   p2p:Dependency. No addpath when deployed.
 %
 %   Built-ins: gitclone, gitrepo, fetch, createBranch, switchBranch,
-%   readtable (no git through system()).
+%   p2p_read_dependencies_rev1 (no git through system()).
 %
 %   DRAFT//PRE-DECISIONAL.
 
@@ -43,9 +43,7 @@ if ~isempty(missing)
 end
 
 csv = fullfile(p2p_root, "config", "dependencies_p2p_rev1.csv");
-o = detectImportOptions(csv, Delimiter=",", TextType="string", VariableNamingRule="preserve");
-o = setvartype(o, o.VariableNames, "string");
-deps = readtable(csv, o);
+deps = p2p_read_dependencies_rev1(csv);   % every row as text (red team RT-03)
 n = height(deps);
 info = table(deps.name, deps.ref, strings(n, 1), strings(n, 1), strings(n, 1), ...
     VariableNames=["name", "ref", "commit", "folder", "action"]);

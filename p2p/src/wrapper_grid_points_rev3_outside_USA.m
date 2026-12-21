@@ -4,8 +4,11 @@ function grid_points = wrapper_grid_points_rev3_outside_USA(app, data_label1, si
 %       sim_radius_km, grid_spacing, base_buffer, base_polygon, bs_height)
 %   returns [lat lon height] rows, the same points as
 %   wrapper_grid_points_rev2_outside_USA (matlab_single_entry lib/ at
-%   0e2928f), and uses the same cache file in the current folder,
-%   <data_label1>_grid_points_<sim_radius_km>km<grid_spacing>km.mat.
+%   0e2928f). Its cache file in the current folder is
+%   <data_label1>_grid_points_<sim_radius_km>km<grid_spacing>km_<key>.mat,
+%   where key is a hash of base_buffer and bs_height (red team RT-02,
+%   2026-12-21: named by label, radius, and spacing only, the cache came
+%   back for a moved buffer).
 %   Changes from rev2:
 %     - grid_points_app_rev2 (vectorized) builds the grid;
 %     - one isinterior call tests every point against the lower-48 clip
@@ -28,7 +31,8 @@ arguments
     base_polygon %#ok<INUSA> kept for rev2's call signature
     bs_height (1, 1) double
 end
-gridpoints_filename = strcat(data_label1, '_grid_points_', num2str(sim_radius_km), 'km', num2str(grid_spacing), 'km.mat');
+gridpoints_filename = strcat(data_label1, '_grid_points_', num2str(sim_radius_km), 'km', num2str(grid_spacing), ...
+    'km_', input_key(base_buffer, bs_height), '.mat');
 if persistent_var_exist_with_corruption(app, gridpoints_filename) == 2   % as rev2: a corrupt cache is redone
     grid_points = load_retry(gridpoints_filename, "grid_points");
     return
@@ -87,4 +91,16 @@ for k = 1:10
         pause(1)
     end
 end
+end
+
+function key = input_key(varargin)
+% First 12 hex digits of the SHA-256 of the inputs' bytes (red team RT-02):
+% a cache file is reused only for the same inputs
+md = java.security.MessageDigest.getInstance("SHA-256");
+for k = 1:numel(varargin)
+    v = double(varargin{k});
+    md.update(typecast([size(v), v(:).'], "uint8"));
+end
+h = lower(string(reshape(dec2hex(typecast(md.digest(), "uint8")).', 1, [])));
+key = extractBefore(h, 13);
 end

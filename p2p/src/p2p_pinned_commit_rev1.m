@@ -24,16 +24,14 @@ if name == "matlab_single_entry"
     if c == ""
         error("p2p:Dependency", "Can't read the checked-out commit of %s (no .git folder?). Download it with git.", repo);
     end
+    if strlength(c) < 7 || ~all(isstrprop(char(c), "xdigit"))
+        error("p2p:Dependency", "The checked-out commit of %s reads as ""%s"", not a commit.", repo, c);
+    end
     c = extractBefore(c, 8);
     return
 end
 csv = fullfile(p2p_root, "config", "dependencies_p2p_rev1.csv");
-if ~isfile(csv)
-    error("p2p:Dependency", "Can't find %s.", csv);
-end
-o = detectImportOptions(csv, Delimiter=",", TextType="string", VariableNamingRule="preserve");
-o = setvartype(o, o.VariableNames, "string");    % a ref like 08081e4 would read as a number
-t = readtable(csv, o);
+t = p2p_read_dependencies_rev1(csv);             % every row as text (red team RT-03)
 c = t.ref(t.name == name);
 if ~isscalar(c)
     error("p2p:Dependency", "%s isn't listed once in %s.", name, csv);
@@ -42,7 +40,9 @@ end
 
 function c = head_commit(folder)
 % The checked-out commit, read from .git files ("" if unknown). A .git file
-% (a worktree or submodule) points to the real git folder.
+% (a worktree or submodule) points to the real git folder. A worktree keeps
+% its branch refs in the shared git folder that its commondir file names
+% (red team RT-08), so refs are looked up there too.
 c = "";
 g = fullfile(folder, ".git");
 if isfile(g)
@@ -63,12 +63,25 @@ if ~startsWith(head, "ref:")
     return
 end
 ref = strtrim(extractAfter(head, "ref:"));
-if isfile(fullfile(g, ref))
-    c = strtrim(string(fileread(fullfile(g, ref))));
-elseif isfile(fullfile(g, "packed-refs"))
-    tok = regexp(fileread(fullfile(g, "packed-refs")), "(?m)^([0-9a-f]{40}) " + regexptranslate("escape", ref) + "\s*$", "tokens", "once");
-    if ~isempty(tok)
-        c = string(tok{1});
+dirs = g;
+if isfile(fullfile(g, "commondir"))
+    common = strtrim(string(fileread(fullfile(g, "commondir"))));
+    if ~(startsWith(common, ["/", "\"]) || contains(common, ":"))
+        common = fullfile(g, common);             % relative to the worktree's git folder
+    end
+    dirs = [g, common];
+end
+for d = dirs                                      % loose ref, then packed, in each folder
+    if isfile(fullfile(d, ref))
+        c = strtrim(string(fileread(fullfile(d, ref))));
+        return
+    end
+    if isfile(fullfile(d, "packed-refs"))
+        tok = regexp(fileread(fullfile(d, "packed-refs")), "(?m)^([0-9a-f]{40}) " + regexptranslate("escape", ref) + "\s*$", "tokens", "once");
+        if ~isempty(tok)
+            c = string(tok{1});
+            return
+        end
     end
 end
 end

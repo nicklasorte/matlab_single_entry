@@ -126,7 +126,7 @@ if ~isempty(zero_idx)==1
     num_folders=length(temp_folder_names);
 
     %%%%%%%%Pick a random folder and go to the folder to do the sim
-    reset(RandStream.getGlobalStream,sum(100*clock))  %%%%%%Set the Random Seed to the clock because all compiled apps start with the same random seed.
+    RandStream.setGlobalStream(process_rand_stream_rev1());  %%%%%%%Red team RT-06 (2026-12-21): a seed per process, not sum(100*clock), which repeats across start times
     [tf_ml_toolbox]=check_ml_toolbox(app);
     if tf_ml_toolbox==1
         array_rand_folder_idx=randsample(num_folders,num_folders,false);
@@ -214,7 +214,8 @@ if ~isempty(zero_idx)==1
             disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 111'))
             if tf_recalc==1   %%%%%%%Rev12: recompute from scratch, whatever files are there
                 var_exist=0;
-                delete(strcat(data_label1,'_grid_points_*km*km.mat'))   %%%%%%square-grid cache
+                delete(strcat(data_label1,'_grid_points_*.mat'))   %%%%%%square-grid cache
+                delete(strcat(data_label1,'_base_buffer_*.mat'))   %%%%%%Red team RT-02: the buffer cache too
             end
             %%%%%%%Rev12: a marker counts only if part 0 rev12 wrote it for this row as it is now (red team RT-03)
             if var_exist==2
@@ -372,6 +373,7 @@ if ~isempty(zero_idx)==1
                 tf_ant_square_pattern=temp_single_cell_sim_data{tf_ant_square_idx}
 
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 207'))
+                temp_str_ant_pattern='';   %%%%%%%Red team RT-01 (2026-12-21): every location starts with no pattern name, so a non-custom row neither errors nor inherits the last row's name
                 if tf_custom_ant_pat==1
                     disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 209'))
                     col_ant_pat_str_idx=find(matches(data_header,'Antenna_Pattern_Str'));

@@ -5,16 +5,27 @@ function base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, da
 %   returns the [lat lon] boundary of the simulation area: the point at
 %   azi_required_pathloss(:,3) km on each azimuth azi_required_pathloss(:,1)
 %   from each receive point (spherical, track1 in degrees), closed for one
-%   receive point and the convex hull for more. Same results, cache file
-%   (<data_label1>_base_buffer_<km>km.mat in the current folder), and plot
+%   receive point and the convex hull for more. Same results and plot
 %   (Sim_Area_<data_label1>.png) as base_buffer_azi_multi_rev4
-%   (matlab_single_entry lib/ at 0e2928f). Changes from rev4:
+%   (matlab_single_entry lib/ at 0e2928f). Fixes from the 2026-12-21 red
+%   team review:
+%     - RT-02: the cache file in the current folder is
+%       <data_label1>_base_buffer_<km>km_<key>.mat, where key is a hash of
+%       azi_required_pathloss and base_protection_pts, so a moved receive
+%       point or a new reach builds a new buffer (rev4 and the first rev5
+%       reused the old one, named by label and reach only);
+%     - RT-05: longitudes are taken relative to the first receive point
+%       (lon0 + wrapTo180(lon - lon0)) before the convex hull, so a buffer
+%       across the antimeridian stays a small polygon; its longitudes can
+%       run past 180 or below -180 there (part0_grid_points_rev2 handles it).
+%   Changes from rev4:
 %     - one track1 call covers every receive point (rev4 looped over them),
 %       in the same point order, so convhull returns the same vertices;
 %     - loads and saves retry 10 times, then stop with p2p:BaseBuffer,
 %       instead of retrying forever.
 %
-%   Built-ins: track1, km2deg, convhull, geoplot, saveas.
+%   Built-ins: track1, km2deg, convhull, wrapTo180, geoplot, saveas;
+%   java.security.MessageDigest for the cache key.
 
 arguments
     app
@@ -23,7 +34,8 @@ arguments
     base_protection_pts (:, :) double
 end
 buffer_km = ceil(max(azi_required_pathloss(:, 3)));
-buffer_filename = strcat(data_label1, '_base_buffer_', num2str(buffer_km), 'km.mat');
+buffer_filename = strcat(data_label1, '_base_buffer_', num2str(buffer_km), 'km_', ...
+    input_key(azi_required_pathloss, base_protection_pts(:, 1:2)), '.mat');
 var_exist_buffer = persistent_var_exist_with_corruption(app, buffer_filename);
 if var_exist_buffer == 2
     base_buffer = retry_io(@() load(buffer_filename, 'base_buffer').base_buffer, "load " + buffer_filename);
@@ -42,10 +54,12 @@ if num_pp_pts > 1
     arc_all = kron(arc_deg, ones(num_pp_pts, 1));
     [lat, lon] = track1(lat0, lon0, az_all, arc_all, [], 'degrees', 1);
     lat = lat(:); lon = lon(:);
+    lon = unwrap_lon(lon, base_protection_pts(1, 2));   % RT-05: continuous across 180
     hull = convhull(lon, lat);
     base_buffer = [lat(hull), lon(hull)];
 else
     [lat, lon] = track1(base_protection_pts(1), base_protection_pts(2), az, arc_deg, [], 'degrees', 1);
+    lon = unwrap_lon(lon, base_protection_pts(1, 2));   % RT-05: continuous across 180
     base_buffer = [lat(:), lon(:)];
     base_buffer = [base_buffer; base_buffer(1, :)];   % close it, as rev4
 end
@@ -82,4 +96,25 @@ end
 
 function save_buffer(file, base_buffer)   % saved by name
 save(file, 'base_buffer')
+end
+
+function key = input_key(varargin)
+% First 12 hex digits of the SHA-256 of the inputs' bytes (red team RT-02):
+% a cache file is reused only for the same inputs
+md = java.security.MessageDigest.getInstance("SHA-256");
+for k = 1:numel(varargin)
+    v = double(varargin{k});
+    md.update(typecast([size(v), v(:).'], "uint8"));
+end
+h = lower(string(reshape(dec2hex(typecast(md.digest(), "uint8")).', 1, [])));
+key = extractBefore(h, 13);
+end
+
+function lon = unwrap_lon(lon, lon0)
+% Longitudes relative to lon0 when they straddle the antimeridian; else
+% untouched, so every other site's buffer is bit for bit the same as before
+d = lon - lon0;
+if any(abs(d) > 180)
+    lon = lon0 + wrapTo180(d);
+end
 end

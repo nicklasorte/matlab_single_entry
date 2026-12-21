@@ -37,6 +37,13 @@ function [grid_points, layout] = part0_grid_points_rev2(app, data_label1, wider_
 %     grid_points  N-by-3 [lat, lon, tx_height_m]
 %     layout       "radial" or "square"
 %
+%   Antimeridian (red team RT-05, 2026-12-21): when the buffer runs past
+%   180 or below -180 degrees longitude (base_buffer_azi_multi_rev5 keeps
+%   it continuous there), both layouts work in longitudes relative to the
+%   first receive point, and the grid points come back in -180..180. Only
+%   sites near 180 degrees (the western Aleutians) take that path; the
+%   lower-48 clip is outside them in either frame.
+%
 %   Errors: p2p:Part0Grid (no receive points, missing or non-finite
 %   gs_azimuth for one point, or no grid points).
 %
@@ -60,6 +67,16 @@ if num_rx == 0 || size(base_protection_pts, 2) < 2
     error("p2p:Part0Grid", "base_protection_pts needs at least one row of latitude and longitude.");
 end
 
+lon0 = 0;
+if any(abs(base_buffer(:, 2)) > 180)             % RT-05: a buffer across the antimeridian
+    lon0 = base_protection_pts(1, 2);
+    base_buffer(:, 2) = base_buffer(:, 2) - lon0;
+    base_protection_pts(:, 2) = wrapTo180(base_protection_pts(:, 2) - lon0);
+    if isnumeric(base_polygon) && size(base_polygon, 2) >= 2
+        base_polygon(:, 2) = wrapTo180(base_polygon(:, 2) - lon0);
+    end
+end
+
 if num_rx == 1
     if ~(isscalar(gs_azimuth) && isfinite(gs_azimuth))
         error("p2p:Part0Grid", "One receive point needs a finite scalar gs_azimuth to anchor the radials.");
@@ -76,5 +93,8 @@ end
 
 if isempty(grid_points)
     error("p2p:Part0Grid", "No grid points for %s (layout %s).", string(data_label1), layout);
+end
+if lon0 ~= 0
+    grid_points(:, 2) = wrapTo180(grid_points(:, 2) + lon0);   % back to -180..180
 end
 end

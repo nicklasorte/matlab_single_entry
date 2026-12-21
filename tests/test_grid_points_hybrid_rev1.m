@@ -237,6 +237,24 @@ classdef test_grid_points_hybrid_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(any(abs(mod(az - tc.Anchor + 180, 360) - 180) < 1e-6), "anchor radial present");
         end
 
+        function step_points_all_outside_area(tc)
+            % Reach 6 km everywhere and 11 km on the anchor radial, but the
+            % simulation area is the 6 km circle: the only step point (10 km
+            % on the anchor) lies outside it (a real 10 km run stopped on this).
+            % Edge points at each radial's reach are used instead.
+            kaz = (0:0.1:359.9).';
+            reach = 6 + 5*(abs(mod(kaz - tc.Anchor + 180, 360) - 180) < 0.05);
+            kh = [kaz, zeros(size(kaz)), reach];
+            [bl, bo] = reckon(tc.Lat0, tc.Lon0, 6, kaz, tc.Ell);
+            buf = [bl, bo; bl(1), bo(1)];
+            [g, isr] = grid_points_hybrid_rev1(1, kh, [tc.Lat0 tc.Lon0 30], 10, buf, 25, ...
+                anchor_azimuth_deg=tc.Anchor, layout="radial");
+            tc.verifyNotEmpty(g);
+            tc.verifyTrue(all(isr));
+            [~, d] = tc.polar(g);
+            tc.verifyLessThanOrEqual(max(d), 6 * 1.006 + 1e-6, "every point is inside the area");
+        end
+
         function area_inside_min_distance(tc)
             % Simulation area 0.6 km everywhere, inside min_dist_km (1 km, ITM's
             % lower limit): no grid point; part 2 gives the 1 km circle (Nick,

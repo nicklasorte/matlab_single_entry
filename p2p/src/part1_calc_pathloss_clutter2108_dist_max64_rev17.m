@@ -283,7 +283,7 @@ if ~isequaln(rx_saved(:, 1:min(3, end)), rx_pts)
     error("p2p:Part1Inputs", "%s: _base_protection_pts.mat (part 2 reads it) differs from the row; run part 0 again.", label);
 end
 bs = load_bounded(bs_file, "sim_array_list_bs");
-if isempty(bs) || size(bs, 2) < 3
+if size(bs, 2) < 3                     % no rows is allowed: area inside 1 km (Nick, 2026-12-21)
     error("p2p:Part1Inputs", "%s: sim_array_list_bs needs rows of [lat lon height].", label);
 end
 bs = double(bs(:, 1:3));
@@ -342,6 +342,13 @@ for point_idx = randperm(process_rand_stream_rev1(), num_rx)
     end
     rx = rx_pts(point_idx, :);
     p2p_trace_rev1(app, label + ": receive point " + point_idx + " of " + num_rx);
+    if num_bs == 0                       % no sim points: empty files, no path loss to compute
+        K = numel(used.reliability);
+        save_atomic(files(1), "pathloss", zeros(0, K), digest);
+        save_atomic(files(2), "prop_mode", zeros(0, 1), digest);
+        save_atomic(files(3), "clutter_loss", zeros(0, K), digest);
+        continue
+    end
     [res, info] = pathloss_chunk_cache_rev1(app, bs, repmat(rx, num_bs, 1), sig, folder, compute_fn=fn, ...
         parallel=(parallel_flag == 1 && tf_itm_dll == 0), cache_name="rx_" + point_idx, stop_fn=stop_fn);
     if info.stopped

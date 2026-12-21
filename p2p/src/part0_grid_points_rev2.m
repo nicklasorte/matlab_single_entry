@@ -91,7 +91,12 @@ else
         base_buffer, base_polygon, tx_height_m);
 end
 
-if isempty(grid_points)
+if isempty(grid_points) && layout == "radial"
+    % grid_points_hybrid_rev1 returns no point only when the whole area lies
+    % inside 1 km; part 1 skips it and step 5 draws the 1 km circle (Nick, 2026-12-21)
+    p2p_trace_rev1(app, string(data_label1) + ": simulation area inside 1 km, no grid points");
+    grid_points = zeros(0, 3);
+elseif isempty(grid_points)
     error("p2p:Part0Grid", "No grid points for %s (layout %s).", string(data_label1), layout);
 end
 if lon0 ~= 0

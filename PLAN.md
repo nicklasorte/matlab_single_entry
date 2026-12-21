@@ -413,7 +413,17 @@ Per location, the same steps Generic_Bugsplat runs. The ITM engine is set by
    `itm_area_dist_array_sea_rev2` when `tf_itm_dll` is 1), multiply the
    distance by `sim_scale_factor`, and cap it at `max_itm_dist_km`. Buffer
    every protection point by it and lay a grid at `grid_spacing` inside,
-   dropping water points.
+   dropping water points. With one protection point, the grid is radials
+   with points at `grid_spacing`, `2*grid_spacing`, and so on, starting at
+   `min_dist_km` (1 km, ITM's lower limit). Two small-area rules (Nick,
+   2026-12-21):
+   - When no step fits on any radial (the area is smaller than one grid
+     step), each radial that reaches 1 km gets one point at the area's
+     edge. Locations where any step fits are unchanged.
+   - When the whole area lies inside 1 km, the location gets no grid
+     point. Part 1 saves empty path loss files without calling ITM, part 2
+     keeps nothing, and step 5 draws the 1 km circle, as for any empty
+     zone. Any other empty grid stops the run.
 1. **Path loss.** ITM point to point from each grid point to each
    protection point, with `itm_p2p_mechanism_rev1`, or SEADLib's
    `ITMP2P_mechanism_rev4_embed_height` when `tf_itm_dll` is 1, at `reliability`,
@@ -438,7 +448,7 @@ What changes from Generic_Bugsplat on purpose:
 | `cd(rev_folder)` and hard-coded `C:\` paths | Every path built with `fullfile` from `rev_folder` | Several apps share one process tree; Linux paths |
 | `check_rev_folders` splits the path on `\` | `fileparts` | Breaks on Linux and macOS |
 | Status changes only when a folder finishes | Claim first (status 3, server, time), then work; a stale claim can be taken back | Two servers otherwise run the same folder |
-| `checkout_cell_status_rev1` checks for a file, then saves one | Lock with `java.nio.file.Files.createDirectory`, which fails if the folder exists; 10-minute stale timeout; a wait limit that ends in an error | Two servers can both see "no file" |
+| `checkout_cell_status_rev1` checks for a file, then saves one (not done yet: part 0 rev13 still calls it, and a process stopped while holding the flag or writing the status file leaves every server waiting; seen on the Mac 2026-12-21) | Lock with `java.nio.file.Files.createDirectory`, which fails if the folder exists; 10-minute stale timeout; a wait limit that ends in an error | Two servers can both see "no file" |
 | `RandStream('mt19937ar','Seed','shuffle')` result unused, then the global stream reseeded | A dedicated clock-seeded `RandStream` for folder order | Folder order differs per server without touching the global stream |
 | `save` in a retry loop | Save to a temporary name, then `movefile` | A crash mid-save can't leave a corrupt file |
 | `ParForWaitbarCreateMH_time` opens a `waitbar` figure | Kept on the desktop; skipped when the app runs headless (no display on a Linux server) | A figure call can fail without a display |

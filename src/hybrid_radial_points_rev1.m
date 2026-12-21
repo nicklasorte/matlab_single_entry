@@ -27,6 +27,9 @@ function [pts, az_rows, dist_km] = hybrid_radial_points_rev1(app, base_protectio
 %     step_deg              1, degrees between radials
 %     sector_halfwidth_deg  3, every point within this angle of anchor_deg
 %                           is kept
+%     edge_only             false; true gives the edge points even when
+%                           steps fit (grid_points_hybrid_rev1 uses it when
+%                           no step point lies in the area)
 %
 %   Errors: single_entry:HybridGrid (az and reach_km sizes differ, or
 %   protection points without latitude and longitude).
@@ -46,6 +49,7 @@ arguments
     opts.anchor_deg (1, 1) double {mustBeFinite} = 0
     opts.step_deg (1, 1) double {mustBePositive, mustBeFinite} = 1
     opts.sector_halfwidth_deg (1, 1) double {mustBeNonnegative, mustBeFinite} = 3
+    opts.edge_only (1, 1) logical = false
 end
 
 if numel(az) ~= numel(reach_km)
@@ -58,14 +62,14 @@ az = az(:);
 first = max(1, ceil(min_dist_km / grid_spacing - 1e-9));   % first step at or past min_dist_km
 last = floor(reach_km(:) / grid_spacing + 1e-9);           % last step within reach
 n_per = max(0, last - first + 1);
-if any(n_per > 0)
+if any(n_per > 0) && ~opts.edge_only
     az_rows = repelem(az, n_per(:), 1);                    % one row per (radial, step)
     start = cumsum(n_per) - n_per;                         % rows before each radial
     step = (1:sum(n_per)).' - repelem(start, n_per, 1) + first - 1;
     dist_km = step * grid_spacing;
 else
-    % The area is smaller than one step on every radial (Nick, 2026-12-21:
-    % edge point): one point at the area's edge on each radial that reaches
+    % The area is smaller than one step on every radial, or edge_only (Nick,
+    % 2026-12-21: edge point): one point at the area's edge on each radial that reaches
     % min_dist_km. Locations where any step fits are unchanged.
     edge = reach_km(:) >= min_dist_km & reach_km(:) > 0;
     az_rows = az(edge);

@@ -46,6 +46,11 @@ classdef test_hybrid_radial_points_rev1 < matlab.unittest.TestCase
             [~, az, d] = hybrid_radial_points_rev1(1, tc.Pt, [0 90], [30 4], 10, 1, thin=false);
             tc.verifyEqual(d, [10; 20; 30]); tc.verifyEqual(az, [0; 0; 0]);
         end
+        function edge_only_option(tc)
+            % edge_only=true: one point at each radial's reach even when steps fit
+            [~, az, d] = hybrid_radial_points_rev1(1, tc.Pt, [0 90], [30 4], 10, 1, thin=false, edge_only=true);
+            tc.verifyEqual(d, [30; 4]); tc.verifyEqual(az, [0; 90]);
+        end
         function all_inside_min_distance_gives_none(tc)
             [p, az, d] = hybrid_radial_points_rev1(1, tc.Pt, [0 90], [0.5 0.5], 5, 1);
             tc.verifyEmpty(p); tc.verifyEmpty(az); tc.verifyEmpty(d);

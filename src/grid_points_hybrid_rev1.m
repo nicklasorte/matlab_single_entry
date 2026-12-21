@@ -123,6 +123,7 @@ end
 
 [sim_poly, border_bound] = hybrid_sim_area_rev1(app, base_buffer, clip);
 square = zeros(0, 2);
+use_clip = false;
 if layout ~= "radial"
     [square, use_clip] = hybrid_square_points_rev1(app, border_bound, grid_spacing, clip, opts.dedup_deg);
 end
@@ -136,33 +137,49 @@ az = hybrid_radial_azimuths_rev1(opts.anchor_azimuth_deg, opts.radial_step_deg, 
 reach = hybrid_radial_reach_rev1(wider_keyhole, az);
 % Every fine-sector radial is kept whole, even past sector_halfwidth_deg
 keep_deg = max(opts.sector_halfwidth_deg, opts.fine_halfwidth_deg);
-[radial, radial_az] = hybrid_radial_points_rev1(app, base_protection_pts, az, reach, grid_spacing, opts.min_dist_km, ...
-    thin=opts.thin, anchor_deg=opts.anchor_azimuth_deg, step_deg=opts.radial_step_deg, ...
-    sector_halfwidth_deg=keep_deg);
 % A radial's last point sits on the buffer's edge, but part 0 builds the
 % buffer on a sphere (track1, km2deg) and the radials are WGS84: up to about
 % 0.6% apart in distance. Keep points within edge_tol_frac of the largest
 % reach of the area (the clip below stays exact).
 tol_deg = max(opts.dedup_deg, km2deg(opts.edge_tol_frac * max([reach(:); 0])));
-inside = hybrid_inside_area_rev1(sim_poly, tol_deg, radial(:, 1), radial(:, 2));
-if any(inside)
-    in_clip = isinterior(hybrid_crop_poly_rev1(clip, radial(inside, 1), radial(inside, 2)), ...
-        radial(inside, 2), radial(inside, 1));
-else
-    in_clip = false(0, 1);                  % isinterior errors on no query points
-end
-if layout == "radial"
-    use_clip = any(in_clip);                % the wrapper's rule, applied to the radials
-end
-if use_clip
-    inside(inside) = in_clip;
+square_clip = use_clip;
+for edge_only = [false, true]
+    % Second pass, radial layout only: when no step point lies in the area,
+    % one point at each radial's reach instead (Nick, 2026-12-21: edge point)
+    [radial, radial_az] = hybrid_radial_points_rev1(app, base_protection_pts, az, reach, grid_spacing, opts.min_dist_km, ...
+        thin=opts.thin, anchor_deg=opts.anchor_azimuth_deg, step_deg=opts.radial_step_deg, ...
+        sector_halfwidth_deg=keep_deg, edge_only=edge_only);
+    inside = hybrid_inside_area_rev1(sim_poly, tol_deg, radial(:, 1), radial(:, 2));
+    if any(inside)
+        in_clip = isinterior(hybrid_crop_poly_rev1(clip, radial(inside, 1), radial(inside, 2)), ...
+            radial(inside, 2), radial(inside, 1));
+    else
+        in_clip = false(0, 1);              % isinterior errors on no query points
+    end
+    use_clip = square_clip;
+    if layout == "radial"
+        use_clip = any(in_clip);            % the wrapper's rule, applied to the radials
+    end
+    if use_clip
+        inside(inside) = in_clip;
+    end
+    if any(inside) || layout ~= "radial"
+        break
+    end
 end
 radial = radial(inside, :);
 off = abs(mod(radial_az(inside) - opts.anchor_azimuth_deg + 180, 360) - 180);
 in_sector = off <= keep_deg + 1e-9;
 
 if layout == "radial"
-    if isempty(radial)
+    if isempty(radial) && max([reach(:); 0]) < opts.min_dist_km
+        % The whole area lies inside min_dist_km (ITM's 1 km lower limit): no
+        % grid point; part 2 then keeps nothing and step 5 draws the 1 km
+        % circle (Nick, 2026-12-21)
+        grid_points = zeros(0, 3);
+        is_radial = false(0, 1);
+        return
+    elseif isempty(radial)
         error("single_entry:HybridGrid", ...
             "No radial grid point lies in the simulation area (largest reach %.2f km, min_dist_km %.2f).", ...
             max([reach(:); 0]), opts.min_dist_km);

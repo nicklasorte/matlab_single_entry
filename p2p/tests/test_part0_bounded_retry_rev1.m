@@ -47,6 +47,8 @@ classdef test_part0_bounded_retry_rev1 < matlab.unittest.TestCase
                     stack(end) = regexprep(stack(end), "\W.*", "");
                 elseif ~isempty(regexp(L, "^end;?$", "once"))
                     stack(end) = [];
+                elseif startsWith(L, "pause(") && k > 1 && startsWith(tc.Lines(k - 1), "geobasemap")
+                    % waits for the basemap tiles before a figure is saved; allowed
                 elseif startsWith(L, "pause(")
                     tc_stack = stack(ismember(stack, ["try", "catch"]));
                     if isempty(tc_stack) || tc_stack(end) ~= "catch"
@@ -55,6 +57,12 @@ classdef test_part0_bounded_retry_rev1 < matlab.unittest.TestCase
                 end
             end
             tc.verifyEmpty(bad, "pause outside a catch block at lines " + strjoin(string(bad), ", "));
+        end
+
+        function no_wait_for_a_key(tc)
+            % A bare pause waits for a key press, which never comes on a server
+            hits = find(matches(tc.Lines, ["pause", "pause;"]));
+            tc.verifyEmpty(hits, "bare pause at lines " + strjoin(string(hits), ", "));
         end
     end
 end

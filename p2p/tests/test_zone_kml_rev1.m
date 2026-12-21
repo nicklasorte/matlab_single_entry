@@ -5,7 +5,9 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
     %   with one polygon placemark per site location (Nick, 2026-12-21: "one
     %   polygon per lat/lon"), named by the GMF serial number there, or by
     %   every serial there, sorted and joined with "; ". Receive sites at one
-    %   location (several links) are merged into one polygon. Synthetic only.
+    %   location (several links) are merged into one polygon. A location whose
+    %   zones are all empty gets a 1 km radius circle (Nick, 2026-12-21).
+    %   Synthetic only.
     %   Zones, [lat lon] in degrees; site locations in brackets:
     %     L1_A  "DOI   111111" [40 -100]  convex lat 0-2, lon 0-2;  radial lat 0-1, lon 0-1
     %     L2_A  "DOI   111111" [40 -100]  convex lat 1-3, lon 1-3;  radial lat 2-3, lon 2-3
@@ -52,19 +54,39 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             out = p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
             T = readgeotable(f);
             % Three locations: [40 -100] DOI 111111 (L1_A and L2_A merged),
-            % [41 -100] FAA 222222 (empty zone, so no polygon), and [42 -100]
-            % with two serials, one polygon (L3_A and L4_A merged)
-            tc.verifyEqual(sort(string(T.Name)), ["AF 333333; NAVY 444444"; "DOI 111111"]);
+            % [41 -100] FAA 222222 (empty zone, so a 1 km circle), and
+            % [42 -100] with two serials, one polygon (L3_A and L4_A merged)
+            tc.verifyEqual(sort(string(T.Name)), ["AF 333333; NAVY 444444"; "DOI 111111"; "FAA 222222"]);
             tc.verifyEqual(out.name, ["DOI 111111"; "FAA 222222"; "AF 333333; NAVY 444444"]);
             tc.verifyEqual([out.latitude, out.longitude], [40 -100; 41 -100; 42 -100]);
             tc.verifyEqual(out.n_sites, [2; 1; 2]);
-            tc.verifyEqual(out.written, [true; false; true]);
+            tc.verifyEqual(out.circle_1km, [false; true; false]);
             % The merged DOI zone covers both squares, and not the gap at (2.5, 0.5)
             z = s5_read_kml_zones_rev1(fileparts(f));
             tz = s5_tract_zone_rev1(z.polygon, [1; 2.5; 2.5; 5.5; 4; 7.5], [1; 2.5; 0.5; 5.5; 4; 7.5]);
             doi = z.zone_id == "DOI 111111";
             tc.verifyEqual(full(tz(:, doi)).', [true true false false false false]);
             tc.verifyEqual(full(tz(:, ~doi)).', [false false false true false true]);
+        end
+
+        function empty_location_gets_a_1km_circle(tc)
+            % FAA 222222 at [41 -100] has no kept points. One degree of
+            % latitude is about 111 km there, so 0.0045 deg north is about
+            % 0.5 km (inside) and 0.0135 deg is about 1.5 km (outside); east,
+            % 0.0059 deg of longitude is about 0.5 km at 41 deg (inside).
+            [rev, links] = tc.fake_rev();
+            f = fullfile(tempname, "zones_convex_hull.kml");
+            p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
+            T = readgeotable(f);
+            s = T.Shape(string(T.Name) == "FAA 222222");
+            tc.verifyEqual(isinterior(s, geopointshape([41 41.0045 41.0135 41], [-100 -100 -100 -99.9941])), ...
+                [true true false true]);
+            % The circle's edge is 1 km from the site (to 1 m)
+            G = geotable2table(T(string(T.Name) == "FAA 222222", :), ["lat", "lon"]);
+            lat = G.lat{1}; lon = G.lon{1};
+            d = distance(41, -100, lat(isfinite(lat)), lon(isfinite(lon)), wgs84Ellipsoid("m"));
+            tc.verifyEqual(d, 1000*ones(size(d)), AbsTol=1);
+            tc.verifyTrue(contains(string(T.Description(string(T.Name) == "FAA 222222")), "1 km"));
         end
 
         function concave_file_uses_the_radial_zone(tc)

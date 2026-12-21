@@ -437,9 +437,20 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             [rev, csd] = tc.make_rev(tc.loc("L1", "bs", tc.Bs(1, :)));
             tc.run_part1(rev, csd, 0, 0);
             tc.verifySize(tc.loadvar(rev, "L1", "ITM_pathloss", "pathloss"), [1 1]);
+            % No sim points (simulation area inside 1 km, Nick 2026-12-21):
+            % empty files and the marker, no path loss computed
             [rev, csd] = tc.make_rev(tc.loc("L1", "bs", zeros(0, 3)), name="Rev42");
+            tc.reset_count();
+            part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 0, 0, 0);
+            tc.verifyEqual(tc.stub_count(), 0, "ITM called for an empty grid");
+            S = load(fullfile(rev, "L1", "ITM_pathloss_1_42_L1.mat"));
+            tc.verifySize(S.pathloss, [0 1]);
+            tc.verifySize(load(fullfile(rev, "L1", "ITM_prop_mode_1_42_L1.mat")).prop_mode, [0 1]);
+            tc.verifySize(load(fullfile(rev, "L1", "P2108_clutter_loss_1_42_L1.mat")).clutter_loss, [0 1]);
+            tc.verifyTrue(isfile(fullfile(rev, "L1", "L1_ITM_42_dll_status.mat")));
+            % A bs file with too few columns still fails
+            [rev, csd] = tc.make_rev(tc.loc("L1", "bs", zeros(0, 2)), name="Rev43");
             tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 0, 0, 0), "p2p:Part1Failed");
-            tc.verifyEqual(load(fullfile(rev, "L1", "L1_ITM_42_error.mat")).part1_error.identifier, 'p2p:Part1Inputs');
         end
 
         function failure_is_recorded_not_hidden(tc)

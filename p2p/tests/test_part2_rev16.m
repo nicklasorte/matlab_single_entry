@@ -65,7 +65,7 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             % reliability), clutter_db, reach_km, part1 (false: no part 1
             % marker), clutter_digest (a different digest in the clutter file)
             L = struct(label=string(label), row=tc.defaults(), offsets=[], clutter_db=0, reach_km=100, ...
-                part1=true, clutter_digest="");
+                part1=true, clutter_digest="", empty_grid=false);
             for k = 1:2:numel(varargin)
                 if isfield(L, varargin{k})
                     L.(varargin{k}) = varargin{k + 1};
@@ -107,6 +107,9 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             part0_row = row; part0_rev = 'rev13'; %#ok<NASGU>
             save(fullfile(f, L.label + "_sim_inputs.mat"), "sim_inputs", "part0_row", "part0_rev");
             [bs, r] = tc.sim_points();
+            if L.empty_grid                  % no sim points (area inside 1 km)
+                bs = zeros(0, 3); r = zeros(0, 1);
+            end
             sim_array_list_bs = [bs, repmat(62.5, size(bs, 1), 1), (1:size(bs, 1)).']; %#ok<NASGU>
             save(fullfile(f, L.label + "_sim_array_list_bs.mat"), "sim_array_list_bs");
             base_protection_pts = tc.Rx; %#ok<NASGU>
@@ -296,6 +299,18 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             s = readtable(tc.out(rev, "L1", "summary"), TextType="string");
             tc.verifyEqual(sort(s.data_label1).', ["L1" "L2"]);
             tc.verifyEqual(s.status(s.data_label1 == "L2"), "failed");
+        end
+
+        function no_sim_points_gives_empty_zones(tc)
+            % Part 0 found no grid point (area inside 1 km): every zones row
+            % keeps nothing, so step 5 draws the 1 km circle (Nick, 2026-12-21)
+            [rev, csd] = tc.make_rev([tc.loc("E1", empty_grid=true), tc.loc("L2")]);
+            tc.run_part2(rev, csd);
+            z = load(tc.out(rev, "E1", "zones")).zones;
+            tc.verifyEqual(height(z), 2);
+            tc.verifyEqual(z.n_kept, [0; 0]);
+            tc.verifyTrue(isfile(tc.out(rev, "E1", "marker")));
+            tc.verifyGreaterThan(sum(load(tc.out(rev, "L2", "zones")).zones.n_kept), 0, "the other location is unaffected");
         end
 
         function empty_row_when_nothing_kept(tc)

@@ -10,6 +10,10 @@ function [pts, az_rows, dist_km] = hybrid_radial_points_rev1(app, base_protectio
 %   protection point. Rows are ordered by protection point, then azimuth,
 %   then distance.
 %
+%   When no step fits on any radial (the area is smaller than one grid
+%   step), each radial that reaches min_dist_km gets one point at its
+%   reach, the area's edge, before thinning.
+%
 %   Inputs
 %     base_protection_pts  [lat, lon, ...] (degrees)
 %     az, reach_km         same size: azimuths (degrees clockwise from
@@ -54,10 +58,20 @@ az = az(:);
 first = max(1, ceil(min_dist_km / grid_spacing - 1e-9));   % first step at or past min_dist_km
 last = floor(reach_km(:) / grid_spacing + 1e-9);           % last step within reach
 n_per = max(0, last - first + 1);
-az_rows = repelem(az, n_per(:), 1);                        % one row per (radial, step)
-start = cumsum(n_per) - n_per;                             % rows before each radial
-step = (1:sum(n_per)).' - repelem(start, n_per, 1) + first - 1;
-dist_km = step * grid_spacing;
+if any(n_per > 0)
+    az_rows = repelem(az, n_per(:), 1);                    % one row per (radial, step)
+    start = cumsum(n_per) - n_per;                         % rows before each radial
+    step = (1:sum(n_per)).' - repelem(start, n_per, 1) + first - 1;
+    dist_km = step * grid_spacing;
+else
+    % The area is smaller than one step on every radial (Nick, 2026-12-21:
+    % edge point): one point at the area's edge on each radial that reaches
+    % min_dist_km. Locations where any step fits are unchanged.
+    edge = reach_km(:) >= min_dist_km & reach_km(:) > 0;
+    az_rows = az(edge);
+    dist_km = reach_km(edge);
+    dist_km = dist_km(:);
+end
 if opts.thin
     keep = hybrid_thin_radials_rev1(az_rows, dist_km, opts.anchor_deg, opts.step_deg, grid_spacing, ...
         opts.sector_halfwidth_deg);

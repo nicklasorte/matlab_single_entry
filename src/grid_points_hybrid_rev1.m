@@ -145,8 +145,12 @@ keep_deg = max(opts.sector_halfwidth_deg, opts.fine_halfwidth_deg);
 % reach of the area (the clip below stays exact).
 tol_deg = max(opts.dedup_deg, km2deg(opts.edge_tol_frac * max([reach(:); 0])));
 inside = hybrid_inside_area_rev1(sim_poly, tol_deg, radial(:, 1), radial(:, 2));
-in_clip = isinterior(hybrid_crop_poly_rev1(clip, radial(inside, 1), radial(inside, 2)), ...
-    radial(inside, 2), radial(inside, 1));
+if any(inside)
+    in_clip = isinterior(hybrid_crop_poly_rev1(clip, radial(inside, 1), radial(inside, 2)), ...
+        radial(inside, 2), radial(inside, 1));
+else
+    in_clip = false(0, 1);                  % isinterior errors on no query points
+end
 if layout == "radial"
     use_clip = any(in_clip);                % the wrapper's rule, applied to the radials
 end
@@ -158,6 +162,11 @@ off = abs(mod(radial_az(inside) - opts.anchor_azimuth_deg + 180, 360) - 180);
 in_sector = off <= keep_deg + 1e-9;
 
 if layout == "radial"
+    if isempty(radial)
+        error("single_entry:HybridGrid", ...
+            "No radial grid point lies in the simulation area (largest reach %.2f km, min_dist_km %.2f).", ...
+            max([reach(:); 0]), opts.min_dist_km);
+    end
     [grid_points, is_radial] = hybrid_merge_points_rev1(zeros(0, 2), radial, tx_height_m, opts.dedup_deg);
 else
     [grid_points, is_radial] = hybrid_merge_points_rev1(square, radial, tx_height_m, opts.dedup_deg, ...

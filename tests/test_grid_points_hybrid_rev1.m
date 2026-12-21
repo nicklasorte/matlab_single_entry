@@ -237,6 +237,20 @@ classdef test_grid_points_hybrid_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(any(abs(mod(az - tc.Anchor + 180, 360) - 180) < 1e-6), "anchor radial present");
         end
 
+        function area_inside_min_distance(tc)
+            % Simulation area 0.6 km everywhere, inside min_dist_km (1 km, ITM's
+            % lower limit): no grid point; part 2 gives the 1 km circle (Nick,
+            % 2026-12-21). An empty grid for any other reason still errors.
+            kaz = (0:0.1:359.9).';
+            kh = [kaz, zeros(size(kaz)), repmat(0.6, size(kaz))];
+            [bl, bo] = reckon(tc.Lat0, tc.Lon0, 0.6, kaz, tc.Ell);
+            buf = [bl, bo; bl(1), bo(1)];
+            [g, isr] = grid_points_hybrid_rev1(1, kh, [tc.Lat0 tc.Lon0 30], 10, buf, 25, ...
+                anchor_azimuth_deg=tc.Anchor, layout="radial");
+            tc.verifySize(g, [0 3]);
+            tc.verifySize(isr, [0 1]);
+        end
+
         function errors(tc)
             tc.verifyError(@() tc.run_grid(layout="spiral"), "MATLAB:validators:mustBeMember");
             tc.verifyError(@() grid_points_hybrid_rev1(1, tc.Keyhole(:, 1:2), [tc.Lat0 tc.Lon0], 10, tc.Buffer, 25), ...

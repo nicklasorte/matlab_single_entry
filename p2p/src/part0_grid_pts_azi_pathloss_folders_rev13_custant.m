@@ -166,14 +166,14 @@ if ~isempty(zero_idx)==1
         if cell_status{temp_cell_idx,2}==0
             disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 64'))
             %%%%%%%%%%Calculate
-            retry_cd=1;
-            while(retry_cd==1)
+            for retry_try=1:1:10   % bounded: an unattended server must not hang here
                 try
                     cd(rev_folder)
-                    pause(0.1);
-                    retry_cd=0;
-                catch
-                    retry_cd=1;
+                    break
+                catch retry_err
+                    if retry_try==10
+                        rethrow(retry_err)
+                    end
                     pause(0.1)
                 end
             end
@@ -184,22 +184,30 @@ if ~isempty(zero_idx)==1
             folder_row_idx=find(matches(folder_names,sim_folder));
             if isempty(folder_row_idx)
                 %%%%%'Create the folder'
-                status=0;
-                while status==0
-                    [status,msg,msgID]=mkdir(sim_folder);
+                for retry_try=1:1:10   % bounded: an unattended server must not hang here
+                    try
+                        [status,msg]=mkdir(sim_folder);
+                        assert(status,'p2p:Part0Folder','Part 0 could not make the folder %s: %s',sim_folder,msg)
+                        break
+                    catch retry_err
+                        if retry_try==10
+                            rethrow(retry_err)
+                        end
+                        pause(0.1)
+                    end
                 end
             end
             disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 89'))
 
             %%%%%%%%%%%%%%Go to the folder
-            retry_cd=1;
-            while(retry_cd==1)
+            for retry_try=1:1:10   % bounded: an unattended server must not hang here
                 try
                     cd(sim_folder)
-                    pause(0.1);
-                    retry_cd=0;
-                catch
-                    retry_cd=1;
+                    break
+                catch retry_err
+                    if retry_try==10
+                        rethrow(retry_err)
+                    end
                     pause(0.1)
                 end
             end
@@ -233,14 +241,14 @@ if ~isempty(zero_idx)==1
             end
             if var_exist==2
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 113'))
-                retry_cd=1;
-                while(retry_cd==1)
+                for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     try
                         cd(rev_folder)
-                        pause(0.1);
-                        retry_cd=0;
-                    catch
-                        retry_cd=1;
+                        break
+                    catch retry_err
+                        if retry_try==10
+                            rethrow(retry_err)
+                        end
                         pause(0.1)
                     end
                 end
@@ -256,8 +264,7 @@ if ~isempty(zero_idx)==1
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 134'))
                 data_row_idx=find(matches(cell_sim_data(:,1),sim_folder));
                 if isempty(data_row_idx)
-                    disp_progress(app,strcat('Pause Error: Data is not there in the cell_sim_data. . . '))
-                    pause;
+                    error('p2p:Part0Data','Part 0: %s is not in cell_sim_data.',sim_folder)
                 end
                 temp_single_cell_sim_data=cell_sim_data(data_row_idx,:);
                 data_header=cell_sim_data(1,:)';
@@ -290,14 +297,14 @@ if ~isempty(zero_idx)==1
                 [var_exist_base_poly]=persistent_var_exist_with_corruption(app,filename_base_polygon);
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 171'))
                 if var_exist_base_poly~=2
-                    retry_save=1;
-                    while(retry_save==1)
+                    for retry_try=1:1:10   % bounded: an unattended server must not hang here
                         try
                             save(filename_base_polygon,'base_polygon')
-                            pause(0.1);
-                            retry_save=0;
-                        catch
-                            retry_save=1;
+                            break
+                        catch retry_err
+                            if retry_try==10
+                                rethrow(retry_err)
+                            end
                             pause(0.1)
                         end
                     end
@@ -405,18 +412,17 @@ if ~isempty(zero_idx)==1
                         grid on;
                         title({strcat(data_label1,': itu antennaf1245')})
                         filename1=strcat(data_label1,'_itu_antenna_f1245.png');
-                        retry_save=1;
-                        while(retry_save==1)
+                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
                             try
                                 saveas(gcf,char(filename1))
-                                pause(0.1);
-                                retry_save=0;
-                            catch
-                                retry_save=1;
+                                break
+                            catch retry_err
+                                if retry_try==10
+                                    rethrow(retry_err)
+                                end
                                 pause(0.1)
                             end
                         end
-                        pause(0.1)
                         close(fig1)
 
 
@@ -428,18 +434,17 @@ if ~isempty(zero_idx)==1
                         ylabel('Antenna Gain')
                         grid on;
                         filename1=strcat(data_label1,'_custom_ant_gain.png');
-                        retry_save=1;
-                        while(retry_save==1)
+                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
                             try
                                 saveas(gcf,char(filename1))
-                                pause(0.1);
-                                retry_save=0;
-                            catch
-                                retry_save=1;
+                                break
+                            catch retry_err
+                                if retry_try==10
+                                    rethrow(retry_err)
+                                end
                                 pause(0.1)
                             end
                         end
-                        pause(0.1)
                         close(fig1)
 
                         %
@@ -473,18 +478,17 @@ if ~isempty(zero_idx)==1
                         grid on;
                         title({strcat(data_label1,': itu antenna appendix8 annex3')})
                         filename1=strcat(data_label1,'_itu_antenna_appendix8_annex3.png');
-                        retry_save=1;
-                        while(retry_save==1)
+                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
                             try
                                 saveas(gcf,char(filename1))
-                                pause(0.1);
-                                retry_save=0;
-                            catch
-                                retry_save=1;
+                                break
+                            catch retry_err
+                                if retry_try==10
+                                    rethrow(retry_err)
+                                end
                                 pause(0.1)
                             end
                         end
-                        pause(0.1)
                         close(fig1)
 
 
@@ -511,32 +515,31 @@ if ~isempty(zero_idx)==1
                         grid on;
                         title({strcat(data_label1,':  gs azimuth:',num2str(round(gs_azimuth)),':  gs elevation:',num2str(round(gs_elevation)))})
                         filename1=strcat(data_label1,'_custom_ant_gain.png');
-                        retry_save=1;
-                        while(retry_save==1)
+                        for retry_try=1:1:10   % bounded: an unattended server must not hang here
                             try
                                 saveas(gcf,char(filename1))
-                                pause(0.1);
-                                retry_save=0;
-                            catch
-                                retry_save=1;
+                                break
+                            catch retry_err
+                                if retry_try==10
+                                    rethrow(retry_err)
+                                end
                                 pause(0.1)
                             end
                         end
-                        pause(0.1)
                         close(fig1)
                     else
-                        disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 301, PAUSE: Need to do another custom pattern'))
-                        pause;
+                        error('p2p:Part0Pattern','Part 0: %s needs a custom antenna pattern type that part 0 does not handle.',data_label1)
                     end
                     disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 304'))
 
-                    retry_save=1;
-                    while(retry_save==1)
+                    for retry_try=1:1:10   % bounded: an unattended server must not hang here
                         try
                             save(strcat(data_label1,'_custom_antenna_pattern.mat'),'custom_antenna_pattern')
-                            retry_save=0;
-                        catch
-                            retry_save=1;
+                            break
+                        catch retry_err
+                            if retry_try==10
+                                rethrow(retry_err)
+                            end
                             pause(1)
                         end
                     end
@@ -570,8 +573,7 @@ if ~isempty(zero_idx)==1
                         %%%%%%horzcat(max_pos_azi,array_azi(pos_nn1_idx))
 
                         if neg_nn1_idx<pos_nn1_idx
-                            'Error on the non-custom ant pattern'
-                            pause;
+                            error('p2p:Part0Pattern','Part 0: the antenna pattern for %s has its negative null after its positive null.',data_label1)
                         end
                         middle_piece=array_azi([pos_nn1_idx:1:neg_nn1_idx])';
                         middle_piece(:,2)=-1*min_ant_loss;
@@ -585,26 +587,26 @@ if ~isempty(zero_idx)==1
                     ylabel('Antenna Gain')
                     grid on;
                     filename1=strcat(data_label1,'_custom_ant_gain.png');
-                    retry_save=1;
-                    while(retry_save==1)
+                    for retry_try=1:1:10   % bounded: an unattended server must not hang here
                         try
                             saveas(gcf,char(filename1))
-                            pause(0.1);
-                            retry_save=0;
-                        catch
-                            retry_save=1;
+                            break
+                        catch retry_err
+                            if retry_try==10
+                                rethrow(retry_err)
+                            end
                             pause(0.1)
                         end
                     end
-                    pause(0.1)
                     close(fig1)
-                    retry_save=1;
-                    while(retry_save==1)
+                    for retry_try=1:1:10   % bounded: an unattended server must not hang here
                         try
                             save(strcat(data_label1,'_custom_antenna_pattern.mat'),'custom_antenna_pattern')
-                            retry_save=0;
-                        catch
-                            retry_save=1;
+                            break
+                        catch retry_err
+                            if retry_try==10
+                                rethrow(retry_err)
+                            end
                             pause(1)
                         end
                     end
@@ -691,23 +693,23 @@ if ~isempty(zero_idx)==1
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 361'))
 
                 filename_azi_pathloss=strcat(data_label1,'_azi_required_pathloss.mat');
-                retry_save=1;
-                while(retry_save==1)
+                for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 362'))
                     try
                         %     %%%%%%%%%%%azi_required_pathloss
                         %%%%%%%%%1)Azimuth Degrees, 2) Pathloss, 3) Distance km for base_buffer
                         save(filename_azi_pathloss,'azi_required_pathloss')
-                        pause(0.1);
-                        retry_save=0;
                         disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 363'))
-                    catch
-                        retry_save=1;
-                        pause(0.1)
+                        break
+                    catch retry_err
                         disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 364'))
+                        if retry_try==10
+                            rethrow(retry_err)
+                        end
+                        pause(0.1)
                     end
-                    disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 365'))
                 end
+                    disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 365'))
                  disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 386'))
 
 
@@ -716,14 +718,14 @@ if ~isempty(zero_idx)==1
                 wider_keyhole=azi_required_pathloss;
 
                 filename_wider_keyhole=strcat(data_label1,'_wider_keyhole.mat');
-                retry_save=1;
-                while(retry_save==1)
+                for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     try
                         save(filename_wider_keyhole,'wider_keyhole')
-                        pause(0.1);
-                        retry_save=0;
-                    catch
-                        retry_save=1;
+                        break
+                    catch retry_err
+                        if retry_try==10
+                            rethrow(retry_err)
+                        end
                         pause(0.1)
                     end
                 end
@@ -768,18 +770,18 @@ if ~isempty(zero_idx)==1
                     pause(2)
                     filename1=strcat('Sim_Area_Grid','_',data_label1,'_',num2str(grid_spacing),'km.png');
                     saveas(gcf,char(filename1))
-                    pause(0.1);
                     close(f10)
                 end
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 461'))
 
-                retry_save=1;
-                while(retry_save==1)
+                for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     try
                         save(strcat(data_label1,'_sim_array_list_bs.mat'),'sim_array_list_bs')
-                        retry_save=0;
-                    catch
-                        retry_save=1;
+                        break
+                    catch retry_err
+                        if retry_try==10
+                            rethrow(retry_err)
+                        end
                         pause(1)
                     end
                 end
@@ -787,28 +789,28 @@ if ~isempty(zero_idx)==1
 
                 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
                 %%%%%%%%%%Save
-                retry_save=1;
-                while(retry_save==1)
+                for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     try
                         comp_list=NaN(1);
                         save(complete_filename,'comp_list')
-                        pause(0.1);
-                        retry_save=0;
-                    catch
-                        retry_save=1;
+                        break
+                    catch retry_err
+                        if retry_try==10
+                            rethrow(retry_err)
+                        end
                         pause(0.1)
                     end
                 end
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 489'))
 
-                retry_cd=1;
-                while(retry_cd==1)
+                for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     try
                         cd(rev_folder)
-                        pause(0.1);
-                        retry_cd=0;
-                    catch
-                        retry_cd=1;
+                        break
+                    catch retry_err
+                        if retry_try==10
+                            rethrow(retry_err)
+                        end
                         pause(0.1)
                     end
                 end

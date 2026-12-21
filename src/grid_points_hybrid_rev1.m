@@ -144,7 +144,7 @@ keep_deg = max(opts.sector_halfwidth_deg, opts.fine_halfwidth_deg);
 % 0.6% apart in distance. Keep points within edge_tol_frac of the largest
 % reach of the area (the clip below stays exact).
 tol_deg = max(opts.dedup_deg, km2deg(opts.edge_tol_frac * max([reach(:); 0])));
-inside = isinterior(polybuffer(sim_poly, tol_deg), radial(:, 2), radial(:, 1));
+inside = hybrid_inside_area_rev1(sim_poly, tol_deg, radial(:, 1), radial(:, 2));
 in_clip = isinterior(hybrid_crop_poly_rev1(clip, radial(inside, 1), radial(inside, 2)), ...
     radial(inside, 2), radial(inside, 1));
 if layout == "radial"

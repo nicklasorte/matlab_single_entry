@@ -93,12 +93,14 @@ pipeline; the tables go in `<rev_folder>_step5`, next to the Rev folder.
 ## Zone KML files
 
 `p2p_zone_kml_rev1` writes one KML file of every site's zone, with one
-polygon placemark per GMF serial number (for example `DOI 123456`). Sites
-that share a serial are merged into one polygon. From the runner, set
+polygon placemark per site location (latitude and longitude). Sites at one
+location are merged into one polygon, named by the GMF serial number there
+(for example `DOI 123456`), or by every serial there joined with `; `. From the runner, set
 `kml_reliability` and `kml_mitigation_dB`: it writes two files for each
 combination to `<rev_folder>_kml`, `..._convex_hull.kml` (convex zones) and
-`..._concave.kml` (part 2's radial zones). The serials come from the
-workbook's `A_SITE_Serial Number` and `B_SITE_Serial Number` columns.
+`..._concave.kml` (part 2's radial zones). The serials and locations come
+from the workbook's `_SITE_Serial Number`, `_LAT_WGS84`, and `_LON_WGS84`
+columns for sites A and B.
 
 ## Time and disk
 

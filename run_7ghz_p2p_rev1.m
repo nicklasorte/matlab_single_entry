@@ -24,7 +24,7 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        Rev folder, since every subfolder of a Rev folder is read as a site).
 %     8. Optional, when kml_reliability and kml_mitigation_dB are set: two
 %        KML files for each combination, convex hull and concave (part 2's
-%        radial zone), with one polygon per GMF serial number
+%        radial zone), with one polygon per site location named by its GMF serial
 %        (p2p_zone_kml_rev1), in kml_folder (default <rev_folder>_kml).
 %
 %   To recreate someone else's run, set handoff_folder to the folder they
@@ -71,7 +71,7 @@ s.step5_zone_type     = strings(1, 0);  % "convex", "radial", or both
 s.step5_reliability   = [];             % percent, for example 50
 s.step5_mitigation_dB = [];             % dB, for example [0 10]
 s.step5_folder        = "";             % "" puts the tables in <rev_folder>_step5
-% Zone KML files (optional): convex hull and concave, one polygon per GMF serial
+% Zone KML files (optional): convex hull and concave, one polygon per site location
 s.kml_reliability     = [];             % percent, for example 50
 s.kml_mitigation_dB   = [];             % dB, for example 0
 s.kml_folder          = "";             % "" puts the files in <rev_folder>_kml

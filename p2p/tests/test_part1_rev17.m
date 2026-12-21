@@ -449,7 +449,9 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             tc.verifySize(load(fullfile(rev, "L1", "P2108_clutter_loss_1_42_L1.mat")).clutter_loss, [0 1]);
             tc.verifyTrue(isfile(fullfile(rev, "L1", "L1_ITM_42_dll_status.mat")));
             % A bs file with too few columns still fails
-            [rev, csd] = tc.make_rev(tc.loc("L1", "bs", zeros(0, 2)), name="Rev43");
+            [rev, csd] = tc.make_rev(tc.loc("L1"), name="Rev43");
+            sim_array_list_bs = zeros(0, 2); %#ok<NASGU>
+            save(fullfile(rev, "L1", "L1_sim_array_list_bs.mat"), "sim_array_list_bs");
             tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 0, 0, 0), "p2p:Part1Failed");
         end
 

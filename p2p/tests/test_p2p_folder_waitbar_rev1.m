@@ -11,7 +11,7 @@ classdef test_p2p_folder_waitbar_rev1 < matlab.unittest.TestCase
 
     methods (Test)
         function ticks_after_each_folder(tc)
-            h = p2p_folder_waitbar_rev1("start", "Multi-Folder Pathloss", 4);
+            h = p2p_folder_waitbar_rev1("start", "Multi-Folder Pathloss", 4, 0);
             tc.addTeardown(@() p2p_folder_waitbar_rev1("close", h));
             tc.assumeTrue(isgraphics(h), "no display");
             tc.verifySubstring(tc.text(h), "0 of 4 folders");
@@ -30,8 +30,22 @@ classdef test_p2p_folder_waitbar_rev1 < matlab.unittest.TestCase
             tc.verifyFalse(isgraphics(h));
         end
 
+        function restart_counts_finished_folders(tc)
+            h = p2p_folder_waitbar_rev1("start", "Multi-Folder Pathloss", 10, 6);
+            tc.addTeardown(@() p2p_folder_waitbar_rev1("close", h));
+            tc.assumeTrue(isgraphics(h), "no display");
+            tc.verifySubstring(tc.text(h), "6 of 10 folders");
+            tc.verifyEqual(string(h.Name), "60%");
+            % One folder in 100 s this run, 3 left: 300 s = 5 min
+            s = getappdata(h, "p2p_folder_waitbar"); s.start = s.start - seconds(100);
+            setappdata(h, "p2p_folder_waitbar", s);
+            p2p_folder_waitbar_rev1("tick", h, 0);
+            tc.verifySubstring(tc.text(h), "7 of 10 folders");
+            tc.verifySubstring(tc.text(h), "Remaining about 5 min");
+        end
+
         function closing_the_bar_never_stops_a_run(tc)
-            h = p2p_folder_waitbar_rev1("start", "Multi-Folder Pathloss", 2);
+            h = p2p_folder_waitbar_rev1("start", "Multi-Folder Pathloss", 2, 0);
             delete(h);                                         % the user closes it
             tc.verifyWarningFree(@() p2p_folder_waitbar_rev1("tick", h, 0));
             tc.verifyWarningFree(@() p2p_folder_waitbar_rev1("close", h));

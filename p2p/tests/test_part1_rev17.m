@@ -200,7 +200,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             writelines([
                 "function h = p2p_folder_waitbar_rev1(action, varargin)"
                 "h = [];"
-                "last = """"; if action ~= ""close"", last = string(varargin{end}); end"
+                "last = """"; if action == ""start"", last = varargin{2} + "" "" + varargin{3}; elseif action == ""tick"", last = string(varargin{2}); end"
                 "writelines(action + "" "" + last, getenv(""P2P_BAR_LOG""), WriteMode=""append"");"
                 "end"], fullfile(folder, "p2p_folder_waitbar_rev1.m"));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(folder));
@@ -208,11 +208,21 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             rehash path
             tc.verifyError(@() tc.run_part1(rev, csd, 0, 0), "p2p:Part1Failed");
             L = strtrim(readlines(log, EmptyLineRule="skip"));
-            tc.verifyEqual(L(1), "start 3");
+            tc.verifyEqual(L(1), "start 3 0");
             tc.verifyEqual(L(end), "close");                   % closed on an error too
             tc.verifyEqual(nnz(startsWith(L, "tick")), 3);
             tc.verifyEqual(L(end - 1), "tick 1");              % one failed folder
             tc.verifyEqual(numel(L), 5);
+            % A restart: 2 of 3 folders are finished, so only LocC ticks and
+            % the time estimate covers it alone (as rev14 counted folders)
+            delete(log);
+            tc.verifyError(@() tc.run_part1(rev, csd, 0, 0), "p2p:Part1Failed");
+            tc.verifyEqual(strtrim(readlines(log, EmptyLineRule="skip")), ["start 3 2"; "tick 1"; "close"]);
+            % tf_recalc_pathloss = 1 computes every folder again
+            delete(log);
+            tc.verifyError(@() tc.run_part1(rev, csd, 1, 0), "p2p:Part1Failed");
+            L = strtrim(readlines(log, EmptyLineRule="skip"));
+            tc.verifyEqual([L(1); string(nnz(startsWith(L, "tick")))], ["start 3 0"; "3"]);
         end
 
         % ---- inputs from the row ------------------------------------------

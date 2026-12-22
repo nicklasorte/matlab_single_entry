@@ -1,6 +1,7 @@
 function h = p2p_folder_waitbar_rev1(action, varargin)
 %P2P_FOLDER_WAITBAR_REV1 One waitbar for a whole part, ticked after each folder.
-%   h = P2P_FOLDER_WAITBAR_REV1("start", title, num_folders) opens the bar.
+%   h = P2P_FOLDER_WAITBAR_REV1("start", title, num_folders,
+%   num_done) opens the bar; num_done folders were finished before this run.
 %   P2P_FOLDER_WAITBAR_REV1("tick", h, num_failed) counts one more folder
 %   and shows the count, the failures, the elapsed time, and an estimate of
 %   the time left.
@@ -8,9 +9,9 @@ function h = p2p_folder_waitbar_rev1(action, varargin)
 %
 %   The bar can't stop a run: with no display, h is [] and the other calls
 %   do nothing; the same holds after someone closes the bar.
-%   The estimate is elapsed time per folder times the folders left. On a
-%   restart it counts folders that were already finished, which take almost
-%   no time; the folder order is random, so they're spread over the run.
+%   The estimate is this run's time per folder times the folders left.
+%   Folders finished before the run aren't in the rate, as in part 1 rev14
+%   (general_terrestrial_pathloss), which counted only unfinished folders.
 %
 %   Built-ins: waitbar. Considered ParForWaitbarCreateMH_time (lib), which
 %   rev14 used: it needs a DataQueue, and its callback errors once the bar
@@ -26,8 +27,8 @@ end
 h = [];
 try
     if action == "start"
-        s = struct(title=string(varargin{1}), n=varargin{2}, done=0, t0=tic);
-        h = waitbar(0, message(s, 0), Name="0%");
+        s = struct(title=string(varargin{1}), n=varargin{2}, done=varargin{3}, before=varargin{3}, start=datetime("now"));
+        h = waitbar(s.done/s.n, message(s, 0), Name=sprintf("%.0f%%", 100*s.done/s.n));
         setappdata(h, "p2p_folder_waitbar", s);
         return
     end
@@ -55,11 +56,12 @@ m = sprintf("%s: %d of %d folders", s.title, s.done, s.n);
 if num_failed > 0
     m = m + sprintf(" (%d failed)", num_failed);
 end
-if s.done > 0
-    t = toc(s.t0);
-    m = {char(m), char("Elapsed " + span(t) + ", Remaining about " + span(t*(s.n - s.done)/s.done))};
+ticks = s.done - s.before;
+if ticks > 0
+    t = seconds(datetime("now") - s.start);
+    m = {char(m), char("Elapsed " + span(t) + ", Remaining about " + span(t*(s.n - s.done)/ticks))};
 else
-    m = {char(m), 'Estimate after the first folder'};
+    m = {char(m), 'Time estimate after the first folder'};
 end
 end
 

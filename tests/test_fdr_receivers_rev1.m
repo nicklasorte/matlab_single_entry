@@ -30,6 +30,13 @@ classdef test_fdr_receivers_rev1 < matlab.unittest.TestCase
         function v = fdr(tc, bw, df)
             v = fdr_receivers_rev1(1, tc.TxOff, tc.TxAtt, tc.RxNorm, tc.RxLoss, bw, df, tc.Slopes{:});
         end
+
+        function v = fdr_carrier(tc, tx_bw, center, seg, bw, df)
+            % FDR for a carrier of any width, same receiver curve as fdr()
+            [off, eirp] = oobe_eirp_mask_rev1(1, tx_bw, center, 37.5 + 10*log10(tx_bw/100), seg);
+            [to, ta] = fdr_mask_from_psd_rev1(off, eirp);
+            v = fdr_receivers_rev1(1, to, ta, tc.RxNorm, tc.RxLoss, bw, df, tc.Slopes{:});
+        end
     end
 
     methods (Test)
@@ -56,6 +63,36 @@ classdef test_fdr_receivers_rev1 < matlab.unittest.TestCase
                 "single_entry:OOBEOverlap");
             [off2, eirp2] = oobe_eirp_mask_rev1(1, 100, 7350, 37.5, [7400 7420 -13; 7420 7430 -30; 7430 Inf -40]);
             tc.verifyEqual(eirp(ismember(off, off2)), eirp2(ismember(off2, off)), AbsTol=1e-12);
+        end
+
+        function boundaries_on_the_grid(tc)
+            % A 275 MHz carrier at 7262.5 MHz (7125-7400 MHz) has its edge at
+            % offset 137.5 MHz, off the 1 MHz grid. The mask needs a point on
+            % the edge (in band) and one 0.1 MHz past it (out of band), and the
+            % same at a segment boundary (7420 MHz, offset 157.5 MHz).
+            [off, eirp] = oobe_eirp_mask_rev1(1, 275, 7262.5, 37.5 + 10*log10(2.75), [7400 7420 -13; 7420 Inf -30]);
+            at = @(x) abs(off - x) < 1e-9;
+            tc.verifyEqual(nnz(at(137.5)), 1, "channel edge on the grid");
+            tc.verifyEqual(eirp(at(137.5)), eirp(off == 0), "the edge point is in band", AbsTol=1e-12);
+            tc.verifyLessThan(eirp(at(137.6)), eirp(off == 0) - 40, "0.1 MHz past the edge is out of band");
+            tc.verifyEqual(nnz(at(157.5)), 1, "segment boundary on the grid");
+            % 7420 MHz is in the -13 segment (f_start < f <= f_end), 7420.1 MHz
+            % in the -30 one: 17 dB apart, less the array gain change over
+            % 0.1 MHz (rho is 1 below offset/B = 0.5 and falls slowly after).
+            tc.verifyEqual(eirp(at(157.5)) - eirp(at(157.6)), 17, AbsTol=0.1);
+        end
+
+        function edge_receiver_scales_with_carrier_width(tc)
+            % A 50 MHz receiver whose passband starts at the carrier's upper
+            % edge (center 25 MHz past it) sees the same PSD edge for any
+            % carrier width. With the out-of-band emission at -100 dBm/MHz
+            % (negligible), the power it receives is the same, so FDR differs
+            % only by the total carrier power:
+            %   FDR(275 MHz) - FDR(100 MHz) = 10log10(275/100) = 4.3933 dB.
+            seg = [7400 Inf -100];
+            f100 = tc.fdr_carrier(100, 7350, seg, 50, 50 + 25);
+            f275 = tc.fdr_carrier(275, 7262.5, seg, 50, 137.5 + 25);
+            tc.verifyEqual(f275 - f100, 10*log10(2.75), AbsTol=0.01);
         end
 
         function uncovered_offset_errors(tc)

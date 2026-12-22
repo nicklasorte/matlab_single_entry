@@ -15,10 +15,11 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %     p2_zones_rev1         kept points (margin - mitigation >= 0, exact),
 %                           max knn distance, convex and radial zones, the
 %                           small-zone fallback, the 90% buffer check
-%     p2_boundary_check_rev1  whether the kept points reach past 90% of
-%                           how far part 0 searched, or within one grid
-%                           step of it, on any azimuth (insufficient
-%                           boundary; point-based, 2026-12-21)
+%     p2_boundary_check_rev1  whether any kept point lies past 90% of
+%                           part 0's reach on its azimuth, or within one
+%                           grid step of it (insufficient boundary;
+%                           point-based, 2026-12-21; a zone cut by the
+%                           grid's US + 50 km clip passes)
 %     p2_zone_checks_rev1   self-intersection, contains every receive point
 %     p2_zone_population_rev1  tracts whose center is in the zone (edges in)
 %

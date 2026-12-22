@@ -585,6 +585,7 @@ if size(c, 2) ~= 2 || ~isequal(string(c(1, :)), ["name", "value"])  % detectImpo
 end
 t = table(string(c(2:end, 1)), string(c(2:end, 2)), VariableNames=["name", "value"]);
 wb_sha = "";
+fb_sha = "";
 for k = 1:height(t)                  % a few dozen rows
     name = t.name(k);
     v = decode_value(t.value(k));
@@ -592,6 +593,8 @@ for k = 1:height(t)                  % a few dozen rows
         s.cell_sim_data.(extractAfter(name, "csd.")) = v;
     elseif name == "workbook_sha256"
         wb_sha = string(v);
+    elseif name == "fb_table_sha256"
+        fb_sha = string(v);
     elseif name == "step5_zone_type"
         s.step5_zone_type = string(v);
     elseif ismember(name, ["step5_reliability", "step5_mitigation_dB"])
@@ -607,6 +610,13 @@ for k = 1:height(t)                  % a few dozen rows
 end
 if s.locations == "all"
     s.locations = "all";
+end
+if fb_sha ~= ""                      % the handoff's own copy of the F/B table (red team RT-09)
+    fb_file = string(fullfile(h, "antenna_fb_table.csv"));
+    if ~isfile(fb_file) || file_sha256(fb_file) ~= fb_sha
+        error("p2pRun:Handoff", "The F/B table in %s is missing or isn't the one run_settings.csv was made from (SHA-256 differs).", h);
+    end
+    s.cell_sim_data.fb_table = fb_file;
 end
 ref_file = fullfile(h, "reference_summary.csv");
 if ~isfile(ref_file)
@@ -628,8 +638,15 @@ values = [encode_value(pipeline_commit); encode_value(wb_sha); encode_value(s.lo
     encode_value(logical(s.tf_plot))];
 f = string(fieldnames(s.cell_sim_data));
 for k = 1:numel(f)                   % the cell_sim_data options this run used
+    v = s.cell_sim_data.(f(k));
+    if f(k) == "fb_table" && v ~= ""     % the other computer needs the table itself (red team RT-09)
+        copyfile(v, fullfile(h, "antenna_fb_table.csv"));
+        v = "antenna_fb_table.csv";
+        names(end + 1, 1) = "fb_table_sha256"; %#ok<AGROW>
+        values(end + 1, 1) = encode_value(file_sha256(fullfile(h, v))); %#ok<AGROW>
+    end
     names(end + 1, 1) = "csd." + f(k); %#ok<AGROW>
-    values(end + 1, 1) = encode_value(s.cell_sim_data.(f(k))); %#ok<AGROW>
+    values(end + 1, 1) = encode_value(v); %#ok<AGROW>
 end
 if ~isempty(step5)                   % step 5 settings and results
     names = [names; "step5_zone_type"; "step5_reliability"; "step5_mitigation_dB"];

@@ -75,10 +75,10 @@ arguments
     opts.tf_clutter (1, 1) double = 0
     opts.max_itm_dist_km (1, 1) double = 500
     opts.tf_itm_dll (1, 1) double {mustBeMember(opts.tf_itm_dll, [0 1])} = 0
-    opts.antenna_pattern (1, 1) string = "itu_antenna_f1245"   % Antenna_Pattern_Str for every site (PLAN_antenna_backlobe.md)
-    opts.pattern_base (1, 1) string = "itu_antenna_f1245"      % the pattern the FCC, NTIA, and F/B caps lower (Nick, 2026-12-22)
+    opts.antenna_pattern (1, 1) string {mustBeMember(opts.antenna_pattern, ["itu_antenna_f1245", "itu_antenna_f699", "fcc_101_115_cat_a", "ntia_5_3_5", "manufacturer_fb", "itu_antenna_appendix8_annex3"])} = "itu_antenna_f1245"   % Antenna_Pattern_Str for every site (PLAN_antenna_backlobe.md)
+    opts.pattern_base (1, 1) string {mustBeMember(opts.pattern_base, ["itu_antenna_f1245", "itu_antenna_f699"])} = "itu_antenna_f1245"      % the pattern the FCC, NTIA, and F/B caps lower (Nick, 2026-12-22)
     opts.fb_table (1, 1) string = ""                           % sourced F/B CSV; "" adds no ant_fb_db
-    opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 0, 180)} = 140   % F/B is defined at 180 +/- 40 degrees (Nick, 2026-12-22)
+    opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140   % F/B is defined at 180 +/- 40 degrees (Nick, 2026-12-22)
 end
 
 % 1. Links to receive sites

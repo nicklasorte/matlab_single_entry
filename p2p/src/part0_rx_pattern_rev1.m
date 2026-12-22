@@ -103,6 +103,8 @@ switch requested
     case "fcc_101_115_cat_a"
         if gmax >= 38 || (isfinite(bw) && bw <= 2.2)      % 47 CFR 101.115(b)(1): beamwidth or gain
             [edges, supp, rx_pattern.category] = antenna_suppression_table_rev1("fcc_101_115_cat_a", effective_d(d_m, gmax, f));
+        else
+            rx_pattern.used = base;                       % not Category A: no cap, so the base applies (red team RT-07)
         end
     case "ntia_5_3_5"
         [edges, supp, rx_pattern.category] = antenna_suppression_table_rev1("ntia_5_3_5", effective_d(d_m, gmax, f));
@@ -111,6 +113,9 @@ switch requested
         from = number_value(temp_single_cell_sim_data, data_header, "fb_from_deg", false);
         if isnan(from)
             from = 140;
+        end
+        if from < 5 || from >= 180                        % the caps never touch angles under 5 degrees (red team RT-01)
+            error("p2p:Part0Pattern", "fb_from_deg is %g degrees; it must be at least 5 and under 180.", from);
         end
         if isnan(fb)
             rx_pattern.used = base;

@@ -134,6 +134,12 @@ wb_sha = file_sha256(s.workbook);
 % built with the old 100 MHz carrier was reused under the 7125-7400 MHz code).
 inputs = struct(workbook_sha256=wb_sha, locations=s.locations, cell_sim_data=s.cell_sim_data, ...
     tf_itm_dll=double(s.tf_itm_dll), pipeline_commit=result.pipeline_commit);
+if isfield(s.cell_sim_data, "fb_table") && s.cell_sim_data.fb_table ~= ""
+    if ~isfile(s.cell_sim_data.fb_table)
+        error("p2pRun:Settings", "F/B table %s not found.", s.cell_sim_data.fb_table);
+    end
+    inputs.fb_table_sha256 = file_sha256(s.cell_sim_data.fb_table);   % the contents, not only the path (red team RT-06)
+end
 build_or_reuse_rev_folder(s, inputs);
 result.rev_folder = s.rev_folder;
 if s.stop_after == "rev_folder"

@@ -59,7 +59,7 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %     tx_height_m         25
 %     mitigation_dB       0
 %     grid_spacing        1 (km)
-%     sim_scale_factor    5
+%     sim_scale_factor    7 (5 before 2026-12-22)
 %     tf_clutter          0
 %     max_itm_dist_km     500
 %     tf_itm_dll          0: matlab_itm for part 1 ITM and the area table
@@ -108,7 +108,7 @@ arguments
     opts.tx_height_m (1, 1) double = 25
     opts.mitigation_dB double = 0
     opts.grid_spacing (1, 1) double = 1
-    opts.sim_scale_factor (1, 1) double = 5
+    opts.sim_scale_factor (1, 1) double = 7   % Nick, 2026-12-22 (PLAN_sim_size.md)
     opts.tf_clutter (1, 1) double = 0
     opts.max_itm_dist_km (1, 1) double = 500
     opts.tf_itm_dll (1, 1) double {mustBeMember(opts.tf_itm_dll, [0 1])} = 0

@@ -63,7 +63,7 @@ arguments
     opts.tx_height_m (1, 1) double = 25
     opts.mitigation_dB double = 0
     opts.grid_spacing (1, 1) double = 1
-    opts.sim_scale_factor (1, 1) double = 5
+    opts.sim_scale_factor (1, 1) double = 7   % Nick, 2026-12-22 (PLAN_sim_size.md)
     opts.tf_clutter (1, 1) double = 0
     opts.max_itm_dist_km (1, 1) double = 500
     opts.tf_itm_dll (1, 1) double {mustBeMember(opts.tf_itm_dll, [0 1])} = 0

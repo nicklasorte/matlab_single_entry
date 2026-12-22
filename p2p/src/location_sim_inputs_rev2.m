@@ -13,9 +13,13 @@ function sim_inputs = location_sim_inputs_rev2(app, temp_single_cell_sim_data, d
 %                          (reach_bound_rev1); default 0
 %     bound_margin_db      dB added to the requirement for the bound; default 20
 %     bound_height_factor  multiplier on both antenna heights; default 2
+%   and the site grid spacing inputs (2026-12-22; p2p_site_grid_spacing_rev1):
+%     steps_per_distance   grid steps across the largest area-mode
+%                          distance; default 15
+%     min_spacing_km       floor on a site's spacing (km); default 0.25
 %   A missing column, or a blank or NaN cell, takes the value from
 %   rev_inputs (the Rev folder's file), so older Rev folders still run. The
-%   three sizing inputs then fall back to the defaults above.
+%   sizing and spacing inputs then fall back to the defaults above.
 %   FreqMHz is the location's one frequency: ITM, P.2108, the area-mode
 %   table, and the antenna pattern all use it.
 %
@@ -29,7 +33,8 @@ function sim_inputs = location_sim_inputs_rev2(app, temp_single_cell_sim_data, d
 %
 %   Errors: p2p:SimInputs (a value missing from both the row and
 %   rev_inputs, a repeated column, a non-numeric or non-finite value, or
-%   grid_spacing, sim_scale_factor, or FreqMHz not positive; sizing_mode not
+%   grid_spacing, sim_scale_factor, FreqMHz, steps_per_distance, or
+%   min_spacing_km not positive; sizing_mode not
 %   0 or 1; bound_margin_db negative; bound_height_factor below 1).
 %
 %   Built-ins: matches, isfield, ismember.
@@ -43,9 +48,10 @@ end
 
 names = ["reliability", "confidence", "FreqMHz", "Tpol", "grid_spacing", "mitigation_dB", ...
     "tx_height_m", "bs_eirp_reductions", "sim_scale_factor", "tf_clutter", "max_itm_dist_km", ...
-    "sizing_mode", "bound_margin_db", "bound_height_factor"];
-defaults = struct(sizing_mode=0, bound_margin_db=20, bound_height_factor=2);   % Nick, 2026-12-19
-positive = ["FreqMHz", "grid_spacing", "sim_scale_factor", "max_itm_dist_km"];
+    "sizing_mode", "bound_margin_db", "bound_height_factor", "steps_per_distance", "min_spacing_km"];
+defaults = struct(sizing_mode=0, bound_margin_db=20, bound_height_factor=2, ...   % Nick, 2026-12-19
+    steps_per_distance=15, min_spacing_km=0.25);                                  % Nick, 2026-12-22
+positive = ["FreqMHz", "grid_spacing", "sim_scale_factor", "max_itm_dist_km", "steps_per_distance", "min_spacing_km"];
 header = string(data_header);
 sim_inputs = struct();
 for name = names

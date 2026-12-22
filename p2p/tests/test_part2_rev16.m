@@ -65,7 +65,7 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             % reliability), clutter_db, reach_km, part1 (false: no part 1
             % marker), clutter_digest (a different digest in the clutter file),
             L = struct(label=string(label), row=tc.defaults(), offsets=[], clutter_db=0, reach_km=100, ...
-                part1=true, clutter_digest="", empty_grid=false);
+                part1=true, clutter_digest="", empty_grid=false, site_spacing_km=[]);
             for k = 1:2:numel(varargin)
                 if isfield(L, varargin{k})
                     L.(varargin{k}) = varargin{k + 1};
@@ -115,6 +115,11 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             base_protection_pts = tc.Rx; %#ok<NASGU>
             save(fullfile(f, L.label + "_base_protection_pts.mat"), "base_protection_pts");
             azi_required_pathloss = [(0:359).', repmat(150, 360, 1), repmat(L.reach_km, 360, 1)]; %#ok<NASGU>
+            if ~isempty(L.site_spacing_km)   % part 0's saved site spacing (2026-12-22)
+                site_spacing = struct(spacing_km=L.site_spacing_km, run_spacing_km=L.row.grid_spacing, ...
+                    d_max_km=NaN, steps_per_distance=15, min_spacing_km=0.25); %#ok<NASGU>
+                save(fullfile(f, L.label + "_site_spacing.mat"), "site_spacing");
+            end
             save(fullfile(f, L.label + "_azi_required_pathloss.mat"), "azi_required_pathloss");
             comp_list = NaN(1);
             save(fullfile(f, L.label + "_file_" + sim + "_grid_points_status.mat"), "comp_list");
@@ -353,6 +358,18 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             tc.verifyTrue(isfile(tc.out(rev, "L1", "marker")), "the location still completes");
             s = readtable(tc.out(rev, "L1", "summary"), TextType="string");
             tc.verifyTrue(logical(s.boundary_insufficient(1)));
+        end
+
+        function boundary_check_uses_site_spacing(tc)
+            % PLAN_sim_size.md 2026-12-22, test 4. Same zone as
+            % boundary_check_recorded (reach 30 km; miti 10 keeps r <= 24 km),
+            % but part 0 saved a 7 km site spacing: the limit is
+            % min(0.9*30, 30 - 7) = 23 km, so 24 km is insufficient; with the
+            % row's 1 km it was min(27, 29) = 27 km and passed.
+            [rev, csd] = tc.make_rev(tc.loc("L1", "offsets", -54, "reach_km", 30, "site_spacing_km", 7));
+            tc.run_part2(rev, csd);
+            z = load(tc.out(rev, "L1", "zones")).zones;
+            tc.verifyEqual(z.boundary_status.', ["insufficient" "insufficient"]);
         end
 
         function boundary_check_has_no_probes(tc)

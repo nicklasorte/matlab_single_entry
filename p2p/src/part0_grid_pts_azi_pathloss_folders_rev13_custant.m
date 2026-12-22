@@ -702,6 +702,20 @@ if ~isempty(zero_idx)==1
                         end
                     end
                 end
+                %%%%%%%2026-12-22 (PLAN_sim_size.md): the site's grid spacing, set once before path loss from its largest
+                %%%%%%%area-mode distance (the reach before sim_scale_factor), so a small zone gets enough points and no site
+                %%%%%%%needs a second pass. Sites with an area-mode distance of 15 grid steps or more keep the run's spacing.
+                if tf_table_reaches
+                    nn_am=nearestpoint_app(app,azi_required_pathloss(:,2),array_dist_pl(:,2),'next');
+                    site_d_max_km=max(array_dist_pl(nn_am,1));
+                else
+                    site_d_max_km=max(azi_required_pathloss(:,3));   %%%%%%%mode 1 past the table: the bound
+                end
+                site_spacing=struct('spacing_km',p2p_site_grid_spacing_rev1(grid_spacing,site_d_max_km, ...
+                    steps_per_distance=sim_inputs.steps_per_distance,min_spacing_km=sim_inputs.min_spacing_km), ...
+                    'run_spacing_km',grid_spacing,'d_max_km',site_d_max_km, ...
+                    'steps_per_distance',sim_inputs.steps_per_distance,'min_spacing_km',sim_inputs.min_spacing_km);
+                disp_TextArea_PastText(app,strcat('Part0 Grid Points: site spacing ',num2str(site_spacing.spacing_km),' km (run ',num2str(grid_spacing),' km)'))
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 361'))
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 361'))
 
@@ -758,7 +772,7 @@ if ~isempty(zero_idx)==1
                     grid_gs_azimuth=temp_single_cell_sim_data{col_gs_azimuth_idx};
                 end
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 416'))
-                [grid_points,grid_layout]=part0_grid_points_rev2(app,data_label1,wider_keyhole,base_protection_pts,grid_spacing,base_buffer,base_polygon,tx_height_m,grid_gs_azimuth);
+                [grid_points,grid_layout]=part0_grid_points_rev2(app,data_label1,wider_keyhole,base_protection_pts,site_spacing.spacing_km,base_buffer,base_polygon,tx_height_m,grid_gs_azimuth);
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points (',grid_layout,'): Line 418'))
 
                 [num_tx,~]=size(grid_points)
@@ -769,7 +783,7 @@ if ~isempty(zero_idx)==1
                 % % %      %%%%array_list_bs  %%%%%%%1) Lat, 2)Lon, 3)BS height, 4)BS EIRP Adjusted 5) Nick Unique ID for each sector, 6)NLCD: R==1/S==2/U==3, 7) Azimuth 8)BS EIRP Mitigation
 
                 
-                if grid_spacing>=10 && tf_plot_part0==1
+                if site_spacing.spacing_km>=10 && tf_plot_part0==1
 
                     f10=figure;
                     geoscatter(grid_points(:,1),grid_points(:,2),5,'r','filled','DisplayName','Grid Points')
@@ -781,7 +795,7 @@ if ~isempty(zero_idx)==1
                     title('Sim Area')
                     geobasemap landcover
                     pause(2)
-                    filename1=strcat('Sim_Area_Grid','_',data_label1,'_',num2str(grid_spacing),'km.png');
+                    filename1=strcat('Sim_Area_Grid','_',data_label1,'_',num2str(site_spacing.spacing_km),'km.png');
                     saveas(gcf,char(filename1))
                     close(f10)
                 end
@@ -789,6 +803,7 @@ if ~isempty(zero_idx)==1
 
                 for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     try
+                        save(strcat(data_label1,'_site_spacing.mat'),'site_spacing')   % before the grid file, which marks the step done
                         save(strcat(data_label1,'_sim_array_list_bs.mat'),'sim_array_list_bs')
                         break
                     catch retry_err

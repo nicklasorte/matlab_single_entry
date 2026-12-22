@@ -19,7 +19,11 @@ function [off_mhz, eirp_dbm_mhz] = oobe_eirp_mask_rev1(app, tx_bw_mhz, center_mh
 %       g_elem + 10log10(n_elem_sub) + 10log10(1 + rho*(n_mn - 1)),
 %       where rho falls with offset/bandwidth along array.rho_bp.
 %   The offsets are 0 to array.df_max_factor*tx_bw_mhz in 1 MHz steps,
-%   plus a point 0.1 MHz past each segment boundary.
+%   plus a point on the channel edge and on each segment boundary, and one
+%   0.1 MHz past each. The points on the boundaries keep each step in its
+%   place when a boundary isn't a whole number of MHz from the center (a
+%   275 MHz carrier has its edge 137.5 MHz out); without them the curve
+%   would step up to 0.5 MHz early (2026-12-21).
 %
 %   array (optional struct; defaults are the calc_oobe_7ghz_rev1 values):
 %     n_trx 128, g_elem_dbi 6.4, n_elem_sub 6, n_mn 64,
@@ -57,7 +61,7 @@ edge = center_mhz + tx_bw_mhz/2;
 df_max = array.df_max_factor * tx_bw_mhz;
 bnd = [edge; oobe_seg(:, 1); oobe_seg(:, 2)];
 bnd = bnd(isfinite(bnd) & bnd >= center_mhz & bnd < center_mhz + df_max);
-off_mhz = unique([(0:1:df_max).'; bnd - center_mhz + 0.1]);
+off_mhz = unique([(0:1:df_max).'; bnd - center_mhz; bnd - center_mhz + 0.1]);
 f = center_mhz + off_mhz;
 
 psd = NaN(size(off_mhz));

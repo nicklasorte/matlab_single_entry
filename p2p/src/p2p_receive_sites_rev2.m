@@ -33,6 +33,8 @@ function [sites, skipped] = p2p_receive_sites_rev2(app, links)
 %     "no receive frequency"  the other end's Original Freq1 missing or 0
 %   with one warning, p2p:SitesSkipped.
 %
+%   Superseded by p2p_receive_sites_rev3 (every assigned frequency).
+%
 %   Built-ins: azimuth, wgs84Ellipsoid (Mapping Toolbox).
 %
 %   DRAFT//PRE-DECISIONAL.

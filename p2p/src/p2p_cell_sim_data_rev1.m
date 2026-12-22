@@ -5,13 +5,18 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %   receive site (two per link, FDD), as init_p2p_example_rev109_github
 %   (nicklasorte/p2p_adjacent) does:
 %     1. Reads the links (read_p2p_links_rev1) and makes one receive site
-%        per link end (p2p_receive_sites_rev2, with the antenna
+%        per link end (p2p_receive_sites_rev3, with every assigned frequency and the antenna
 %        manufacturer and model). With fb_table, joins each site's
 %        front-to-back ratio (p2p_antenna_fb_join_rev1). Sites with no antenna data
 %        or no receive frequency go in skipped, with the reason.
 %     2. Computes each site's FDR against the 5G base station OOBE mask
 %        (oobe_eirp_mask_rev1, fdr_mask_from_psd_rev1, fdr_receivers_rev1)
-%        at abs(tx_center_mhz - receive frequency), or sets it to fdr_dB.
+%        at abs(tx_center_mhz - receive frequency), for every frequency
+%        the site receives (the other end's Original Freq1 to Freq4), and
+%        keeps the lowest (p2p_channel_fdr_rev1); or sets it to fdr_dB.
+%        freq_rule = "first" uses only Original Freq1, as before
+%        2026-12-22. With channel_table, labels each site's channel
+%        (p2p_channel_match_rev1); that changes no result.
 %     3. Sets the rev109 receiver values (I/N, noise temperature,
 %        polarization, the antenna pattern name (antenna_pattern, default
 %        the ITU-R F.1245 pattern), its base and fb_from_deg, keyhole).
@@ -23,7 +28,10 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %        frequency column: ITM and the antenna pattern both use it.
 %        gmf_freq_mhz is the site's current frequency assignment (its
 %        receive frequency from the original frequencies), which sets
-%        only fdr_dB.
+%        only fdr_dB. gmf_freq_all_mhz (text) lists every assigned receive
+%        frequency, and fdr_freq_mhz is the one that set fdr_dB (with a
+%        fixed fdr_dB, it's gmf_freq_mhz). With
+%        channel_table, channel_id and channel_match describe fdr_freq_mhz.
 %   It writes nothing. Pick locations with select_cell_sim_data_rev1 and
 %   write the Rev folder with p2p_write_rev_folder_rev1;
 %   init_p2p_rev_folder_rev1 does all three.
@@ -35,7 +43,8 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %   ("itu_antenna_f1245"; also itu_antenna_f699, fcc_101_115_cat_a,
 %   ntia_5_3_5, manufacturer_fb, itu_antenna_appendix8_annex3),
 %   pattern_base ("itu_antenna_f1245"), fb_table ("": none), fb_from_deg
-%   (140).
+%   (140); and the frequency options (PLAN_channel_fdr.md): freq_rule
+%   ("lowest_fdr"; also "first") and channel_table ("": no channel columns).
 %
 %   Outputs
 %     cell_sim_data  header row plus one row per receive site
@@ -79,11 +88,13 @@ arguments
     opts.pattern_base (1, 1) string {mustBeMember(opts.pattern_base, ["itu_antenna_f1245", "itu_antenna_f699"])} = "itu_antenna_f1245"      % the pattern the FCC, NTIA, and F/B caps lower (Nick, 2026-12-22)
     opts.fb_table (1, 1) string = ""                           % sourced F/B CSV; "" adds no ant_fb_db
     opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140   % F/B is defined at 180 +/- 40 degrees (Nick, 2026-12-22)
+    opts.freq_rule (1, 1) string {mustBeMember(opts.freq_rule, ["lowest_fdr", "first"])} = "lowest_fdr"   % every assigned frequency (Nick, 2026-12-22)
+    opts.channel_table (1, 1) string = ""                      % channel CSV; "" adds no channel columns
 end
 
 % 1. Links to receive sites
 links = read_p2p_links_rev1(app, workbook, sheet=opts.sheet);
-[sites, skipped] = p2p_receive_sites_rev2(app, links);   % rev2: antenna manufacturer and model
+[sites, skipped] = p2p_receive_sites_rev3(app, links, freq_rule=opts.freq_rule);   % rev3: every assigned frequency
 if opts.fb_table ~= ""
     sites = p2p_antenna_fb_join_rev1(sites, opts.fb_table);   % ant_fb_db, ant_fb_source
 end
@@ -91,11 +102,23 @@ end
 if isempty(opts.fdr_dB)
     [off, eirp] = oobe_eirp_mask_rev1(app, opts.tx_bw_mhz, opts.tx_center_mhz, opts.cond_pwr_dbm, opts.oobe_seg);
     [tx_off, tx_att] = fdr_mask_from_psd_rev1(off, eirp);
-    sites.fdr_dB = fdr_receivers_rev1(app, tx_off, tx_att, opts.rx_if_norm, opts.rx_loss_db, ...
-        sites.rx_if_bw_mhz, abs(opts.tx_center_mhz - sites.rx_freq_mhz), ...
+    freq_all = sites.rx_freq_all_mhz;
+    if opts.freq_rule == "first"
+        freq_all = sites.rx_freq_mhz;
+    end
+    [sites.fdr_dB, sites.fdr_freq_mhz] = p2p_channel_fdr_rev1(app, tx_off, tx_att, opts.rx_if_norm, opts.rx_loss_db, ...
+        sites.rx_if_bw_mhz, freq_all, opts.tx_center_mhz, ...
         tx_slope_db_dec=opts.tx_slope_db_dec, rx_slope_db_dec=opts.rx_slope_db_dec);
 else
     sites.fdr_dB = repmat(opts.fdr_dB, height(sites), 1);
+    sites.fdr_freq_mhz = sites.rx_freq_mhz;
+end
+txt = compose("%.15g", sites.rx_freq_all_mhz);
+txt(isnan(sites.rx_freq_all_mhz)) = "";
+sites.gmf_freq_all_mhz = strtrim(regexprep(join(txt, " ", 2), " +", " "));
+sites.rx_freq_all_mhz = [];                      % the text column keeps it
+if opts.channel_table ~= ""
+    [sites.channel_id, sites.channel_match] = p2p_channel_match_rev1(sites.fdr_freq_mhz, sites.rx_bw_mhz, opts.channel_table);
 end
 
 % 3. Receiver values from rev109

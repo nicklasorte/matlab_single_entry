@@ -224,6 +224,32 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() again("Rev10"), "p2pRun:Handoff");
         end
 
+        function channel_table_in_the_key_and_the_handoff(tc)
+            % As the F/B table (red team RT-06, RT-09; plan review CP-08)
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            rev = fullfile(tc.Tmp, "Rev11");
+            hand = fullfile(tc.Tmp, "handoff_ch");
+            f = fullfile(tc.Tmp, "channels.csv");
+            lines = ["channel_id,freq_mhz,bandwidth_mhz,pair_freq_mhz,source_table,source_issue"; "Q1,1010,30,,made up,"];
+            writelines(lines, f);
+            o = tc.Opts; o.channel_table = f;
+            r = tc.run_runner("workbook", wb, "rev_folder", rev, "cell_sim_data", o, "make_handoff", hand);
+            tc.verifyEqual(r.status, "done");
+            rf = fullfile(rev, dir(fullfile(rev, "run_record_*.csv")).name);
+            rec = split(erase(readlines(rf, EmptyLineRule="skip"), '"'), ",", 2);   % red team CR-06
+            tc.verifyEqual(rec(rec(:, 1) == "freq_rule", 2), "lowest_fdr");
+            tc.verifyEqual(strlength(rec(rec(:, 1) == "channel_table_sha256", 2)), 64);
+            writelines(replace(lines, "Q1", "Q2"), f);
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", ...
+                "cell_sim_data", o), "p2pRun:RevFolderInputs");
+            delete(f);
+            again = @(name) run_7ghz_p2p_rev1("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, name), ...
+                "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0, "stop_after", "rev_folder");
+            tc.verifyEqual(again("Rev12").status, "stopped after the Rev folder");
+            writelines(replace(lines, "Q1", "Q3"), fullfile(hand, "channel_table.csv"));
+            tc.verifyError(@() again("Rev13"), "p2pRun:Handoff");
+        end
+
         function full_run_handoff_and_check(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             rev = fullfile(tc.Tmp, "Rev5");

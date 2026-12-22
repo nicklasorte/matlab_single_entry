@@ -33,7 +33,8 @@ function result = run_7ghz_p2p_rev1(varargin)
 %   needs setting except rev_folder.
 %
 %   To make a handoff after your own run, set make_handoff to an empty
-%   folder.
+%   folder. It holds the workbook and any F/B or channel table the run used:
+%   share it only with people who may have them.
 %
 %   Requirements: MATLAB R2025b or later with the Mapping and Statistics
 %   and Machine Learning toolboxes (Parallel Computing too when workers >
@@ -134,11 +135,13 @@ wb_sha = file_sha256(s.workbook);
 % built with the old 100 MHz carrier was reused under the 7125-7400 MHz code).
 inputs = struct(workbook_sha256=wb_sha, locations=s.locations, cell_sim_data=s.cell_sim_data, ...
     tf_itm_dll=double(s.tf_itm_dll), pipeline_commit=result.pipeline_commit);
-if isfield(s.cell_sim_data, "fb_table") && s.cell_sim_data.fb_table ~= ""
-    if ~isfile(s.cell_sim_data.fb_table)
-        error("p2pRun:Settings", "F/B table %s not found.", s.cell_sim_data.fb_table);
+for name = table_options().option.'   % the contents, not only the path (red team RT-06, CP-08)
+    if isfield(s.cell_sim_data, name) && s.cell_sim_data.(name) ~= ""
+        if ~isfile(s.cell_sim_data.(name))
+            error("p2pRun:Settings", "%s %s not found.", name, s.cell_sim_data.(name));
+        end
+        inputs.(name + "_sha256") = file_sha256(s.cell_sim_data.(name));
     end
-    inputs.fb_table_sha256 = file_sha256(s.cell_sim_data.fb_table);   % the contents, not only the path (red team RT-06)
 end
 build_or_reuse_rev_folder(s, inputs);
 result.rev_folder = s.rev_folder;
@@ -148,7 +151,7 @@ if s.stop_after == "rev_folder"
 end
 
 % 5. Run record, then parts 0 to 2
-record_file = write_run_record(s, info, result.pipeline_commit, wb_sha);
+record_file = write_run_record(s, info, result.pipeline_commit, wb_sha, inputs);
 fprintf("Run record: %s\n", record_file);
 if s.tf_itm_dll && s.seadlib_dir ~= ""
     setenv("SEADLIB_DIR", s.seadlib_dir);
@@ -191,7 +194,7 @@ if ~isempty(s.kml_reliability)
     fprintf("Zone KML files: %s\n", s.kml_folder);
 end
 if s.make_handoff ~= ""
-    write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5);
+    write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5, inputs);
     fprintf("Handoff written to %s\n", s.make_handoff);
 end
 result.status = "done";
@@ -422,13 +425,25 @@ run_inputs = inputs;
 save(record, "run_inputs");          % last: a Rev folder without it is rebuilt
 end
 
-function file = write_run_record(s, info, pipeline_commit, wb_sha)
+function file = write_run_record(s, info, pipeline_commit, wb_sha, inputs)
+rule = "lowest_fdr";                 % the default of p2p_cell_sim_data_rev1
+if isfield(s.cell_sim_data, "freq_rule")
+    rule = string(s.cell_sim_data.freq_rule);
+end
 names = ["matlab_release"; "computer"; "matlab_single_entry"; info.name; "workbook_file"; "workbook_sha256"; ...
     "rev_folder"; "locations"; "workers"; "tf_itm_dll"; "time"];
 [~, wb_name, wb_ext] = fileparts(s.workbook);
 values = [string(version("-release")); string(computer); pipeline_commit; info.commit; wb_name + wb_ext; wb_sha; ...
     s.rev_folder; strjoin(s.locations, " "); string(s.workers); string(s.tf_itm_dll); ...
     string(datetime("now", Format="yyyy-MM-dd HH:mm:ss"))];
+names(end + 1) = "freq_rule";        % red team CR-06
+values(end + 1) = rule;
+for name = (table_options().option + "_sha256").'
+    if isfield(inputs, name)
+        names(end + 1) = name; %#ok<AGROW>
+        values(end + 1) = inputs.(name); %#ok<AGROW>
+    end
+end
 file = fullfile(s.rev_folder, "run_record_" + string(datetime("now", Format="yyyyMMdd_HHmmss")) + ".csv");
 writetable(table(names, values, VariableNames=["item", "value"]), file, QuoteStrings="all");   % commits like 31d9312 stay text
 end
@@ -585,7 +600,8 @@ if size(c, 2) ~= 2 || ~isequal(string(c(1, :)), ["name", "value"])  % detectImpo
 end
 t = table(string(c(2:end, 1)), string(c(2:end, 2)), VariableNames=["name", "value"]);
 wb_sha = "";
-fb_sha = "";
+tab = table_options();
+tab.sha = strings(height(tab), 1);
 for k = 1:height(t)                  % a few dozen rows
     name = t.name(k);
     v = decode_value(t.value(k));
@@ -593,8 +609,8 @@ for k = 1:height(t)                  % a few dozen rows
         s.cell_sim_data.(extractAfter(name, "csd.")) = v;
     elseif name == "workbook_sha256"
         wb_sha = string(v);
-    elseif name == "fb_table_sha256"
-        fb_sha = string(v);
+    elseif ismember(name, tab.option + "_sha256")
+        tab.sha(tab.option + "_sha256" == name) = string(v);
     elseif name == "step5_zone_type"
         s.step5_zone_type = string(v);
     elseif ismember(name, ["step5_reliability", "step5_mitigation_dB"])
@@ -611,12 +627,12 @@ end
 if s.locations == "all"
     s.locations = "all";
 end
-if fb_sha ~= ""                      % the handoff's own copy of the F/B table (red team RT-09)
-    fb_file = string(fullfile(h, "antenna_fb_table.csv"));
-    if ~isfile(fb_file) || file_sha256(fb_file) ~= fb_sha
-        error("p2pRun:Handoff", "The F/B table in %s is missing or isn't the one run_settings.csv was made from (SHA-256 differs).", h);
+for k = find(tab.sha ~= "").'         % the handoff's own copies of the tables (red team RT-09)
+    f = string(fullfile(h, tab.file(k)));
+    if ~isfile(f) || file_sha256(f) ~= tab.sha(k)
+        error("p2pRun:Handoff", "%s in %s is missing or isn't the one run_settings.csv was made from (SHA-256 differs).", tab.file(k), h);
     end
-    s.cell_sim_data.fb_table = fb_file;
+    s.cell_sim_data.(tab.option(k)) = f;
 end
 ref_file = fullfile(h, "reference_summary.csv");
 if ~isfile(ref_file)
@@ -627,7 +643,7 @@ if isfile(fullfile(h, "reference_step5.csv"))
 end
 end
 
-function write_handoff(s, pipeline_commit, wb_sha, summary, step5)
+function write_handoff(s, pipeline_commit, wb_sha, summary, step5, inputs)
 h = full_path(s.make_handoff);
 if ~isfolder(h)
     mkdir(h);
@@ -637,12 +653,17 @@ names = ["pipeline_ref"; "workbook_sha256"; "locations"; "tf_itm_dll"; "tf_plot"
 values = [encode_value(pipeline_commit); encode_value(wb_sha); encode_value(s.locations); encode_value(double(s.tf_itm_dll)); ...
     encode_value(logical(s.tf_plot))];
 f = string(fieldnames(s.cell_sim_data));
+tab = table_options();
 for k = 1:numel(f)                   % the cell_sim_data options this run used
     v = s.cell_sim_data.(f(k));
-    if f(k) == "fb_table" && v ~= ""     % the other computer needs the table itself (red team RT-09)
-        copyfile(v, fullfile(h, "antenna_fb_table.csv"));
-        v = "antenna_fb_table.csv";
-        names(end + 1, 1) = "fb_table_sha256"; %#ok<AGROW>
+    j = find(tab.option == f(k));
+    if ~isempty(j) && v ~= ""            % the other computer needs the table itself (red team RT-09)
+        copyfile(v, fullfile(h, tab.file(j)));
+        v = tab.file(j);
+        if file_sha256(fullfile(h, v)) ~= inputs.(f(k) + "_sha256")   % red team CR-07
+            error("p2pRun:Handoff", "%s changed during the run, so the handoff wouldn't match the results.", f(k));
+        end
+        names(end + 1, 1) = f(k) + "_sha256"; %#ok<AGROW>
         values(end + 1, 1) = encode_value(file_sha256(fullfile(h, v))); %#ok<AGROW>
     end
     names(end + 1, 1) = "csd." + f(k); %#ok<AGROW>
@@ -655,6 +676,11 @@ if ~isempty(step5)                   % step 5 settings and results
 end
 writetable(table(names, values, VariableNames=["name", "value"]), fullfile(h, "run_settings.csv"), QuoteStrings="all");
 writetable(summary, fullfile(h, "reference_summary.csv"));
+end
+
+function t = table_options()
+% cell_sim_data options that name a file, and the file's name in a handoff
+t = table(["fb_table"; "channel_table"], ["antenna_fb_table.csv"; "channel_table.csv"], VariableNames=["option", "file"]);
 end
 
 function t = encode_value(v)

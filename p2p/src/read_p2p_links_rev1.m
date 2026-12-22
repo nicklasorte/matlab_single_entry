@@ -7,6 +7,9 @@ function links = read_p2p_links_rev1(app, file, opts)
 %     - every column the zone pipeline uses is present
 %     - each "Study LINK ID" is present and unique
 %     - the site A and site B coordinates are present and in range
+%   The Original Freq columns (Freq2 to Freq4 are optional) must each hold
+%   one frequency from 1000 to 20000 MHz, 0, or nothing. Anything else,
+%   such as two frequencies in one cell, is an error.
 %   Missing antenna data or frequencies are not errors here;
 %   p2p_receive_sites_rev1 reports them per receive site.
 %
@@ -29,7 +32,17 @@ arguments
 end
 
 o = detectImportOptions(file, Sheet=opts.sheet, VariableNamingRule="preserve");
+freq_cols = reshape(["A_Original Freq"; "B_Original Freq"] + (1:4), 1, []);   % Freq2 to Freq4 are optional
+freq_cols = intersect(freq_cols, string(o.VariableNames), "stable");
+o = setvartype(o, freq_cols, "string");      % detection can read a nearly empty column as text
 links = readtable(file, o);
+for name = freq_cols
+    [links.(name), bad] = frequency_numbers(links.(name));
+    if any(bad)
+        error("p2p:Links", "%s, sheet ""%s"", link row %d: %s must be blank, 0, or one frequency from 1000 to 20000 MHz.", ...
+            file, opts.sheet, find(bad, 1), name);
+    end
+end
 
 missing = setdiff(p2p_link_columns(), string(links.Properties.VariableNames), "stable");
 if ~isempty(missing)
@@ -66,6 +79,18 @@ for s = ["A", "B"]
             links.workbook_row(k), ids(k), s);
     end
 end
+end
+
+function [v, bad] = frequency_numbers(txt)
+% One plain number per cell. str2double alone reads "7300,7400" as 73007400
+% and "7300i" as a complex number (red team CR-01).
+txt = strtrim(txt);
+txt(ismissing(txt)) = "";
+blank = txt == "" | lower(txt) == "nan";
+v = NaN(size(txt));
+plain = matches(txt, digitsPattern + optionalPattern("." + digitsPattern(0, Inf)));
+v(plain) = str2double(txt(plain));
+bad = ~blank & ~(v == 0 | (v >= 1000 & v <= 20000));
 end
 
 function names = p2p_link_columns()

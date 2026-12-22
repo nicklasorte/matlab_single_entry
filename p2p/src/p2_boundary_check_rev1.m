@@ -2,7 +2,6 @@ function b = p2_boundary_check_rev1(bs, rx_pts, margin_db, miti_dB, azi_table, g
 %P2_BOUNDARY_CHECK_REV1 Did part 0 search far enough where the link exceeds?
 %   b = P2_BOUNDARY_CHECK_REV1(bs, rx_pts, margin_db, miti_dB, azi_table,
 %       grid_spacing_km)
-%   b = P2_BOUNDARY_CHECK_REV1(..., probe=probe_idx)
 %   checks, azimuth by azimuth, whether the points where the link exceeds
 %   its threshold (margin minus mitigation >= 0) reach the outer part of
 %   the area part 0 searched. If they do, the zone may continue past the
@@ -32,11 +31,10 @@ function b = p2_boundary_check_rev1(bs, rx_pts, margin_db, miti_dB, azi_table, g
 %   and the convex hull's edges can't raise it (the polygon check in
 %   p2_zones_rev1 does both where the back reach is under 1.1 km).
 %
-%   Probes (red team RT-07): rows marked in opts.probe are points past the
-%   reach (p2p_probe_points_rev1, added by part 0). A kept probe means the
-%   zone continues outside the search, possibly detached from it, which no
-%   test of the points inside can see: insufficient. Probes stay out of the
-%   bins and worst_ratio.
+%   It reads only the grid's own points and margins: it adds no points
+%   and no path loss (Nick, 2026-12-22). So a zone that starts past the
+%   reach, detached from the receiver, is outside what it can see (red
+%   team RT-07); the reach's scale factor (sim_scale_factor) covers that.
 %
 %   Inputs
 %     bs               N by 2 or more: sim points [lat lon ...]
@@ -49,13 +47,10 @@ function b = p2_boundary_check_rev1(bs, rx_pts, margin_db, miti_dB, azi_table, g
 %   Options
 %     edge_fraction    0.9 (rev15's 90% buffer check)
 %     bin_deg          1; 360 must be a whole number of bins
-%     probe            N by 1 logical, true for probe rows (default: none)
 %
 %   Output struct b
 %     status       "none" (nothing kept), "pass", or "insufficient"
-%     worst_ratio  largest ratio over the bins (NaN when no grid point is
-%                  kept)
-%     probes_checked, probes_kept   probe rows, and those kept
+%     worst_ratio  largest ratio over the bins (NaN when nothing is kept)
 %     bins         table, one row per receive point and bin with a kept
 %                  point, for the bin's kept point with the largest ratio:
 %                  rx_index, azimuth_deg (the bin), reach_km, kept_km,
@@ -64,7 +59,7 @@ function b = p2_boundary_check_rev1(bs, rx_pts, margin_db, miti_dB, azi_table, g
 %                  (the farthest sim point in the bin; below the reach
 %                  where the clip cut the radial)
 %
-%   Errors: p2p:BoundaryCheck (margin_db or probe and bs differ in length,
+%   Errors: p2p:BoundaryCheck (margin_db and bs differ in length,
 %   or bin_deg doesn't divide 360).
 %
 %   Built-ins: distance with wgs84Ellipsoid (vectorized over points and
@@ -85,33 +80,20 @@ arguments
     grid_spacing_km (1, 1) double {mustBePositive, mustBeFinite}
     opts.edge_fraction (1, 1) double {mustBePositive, mustBeLessThanOrEqual(opts.edge_fraction, 1)} = 0.9
     opts.bin_deg (1, 1) double {mustBePositive} = 1
-    opts.probe (:, 1) logical = false(0, 1)
 end
 N = size(bs, 1);
 if numel(margin_db) ~= N
     error("p2p:BoundaryCheck", "margin_db has %d values for %d sim points.", numel(margin_db), N);
-end
-probe = opts.probe;
-if isempty(probe)
-    probe = false(N, 1);
-elseif numel(probe) ~= N
-    error("p2p:BoundaryCheck", "probe has %d values for %d sim points.", numel(probe), N);
 end
 nb = round(360 / opts.bin_deg);
 if abs(nb * opts.bin_deg - 360) > 1e-9
     error("p2p:BoundaryCheck", "bin_deg %g doesn't divide 360 degrees.", opts.bin_deg);
 end
 names = ["rx_index", "azimuth_deg", "reach_km", "kept_km", "limit_km", "ratio", "insufficient", "searched_km"];
-b = struct(status="none", worst_ratio=NaN, probes_checked=nnz(probe), probes_kept=0, bins=table(zeros(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), ...
+b = struct(status="none", worst_ratio=NaN, bins=table(zeros(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), ...
     zeros(0, 1), zeros(0, 1), false(0, 1), zeros(0, 1), VariableNames=names));
-kept_all = (margin_db - miti_dB) >= 0;
-b.probes_kept = nnz(kept_all & probe);
-keep = kept_all & ~probe;
-if ~any(kept_all)
-    return
-end
-if ~any(keep)                    % only probes kept
-    b.status = "insufficient";
+keep = (margin_db - miti_dB) >= 0;
+if ~any(keep)
     return
 end
 
@@ -138,11 +120,11 @@ kk = kk(order);
 [~, first] = unique(key(kk));
 top = kk(first);                                                % sorted by bin key
 any_bad = accumarray(key, bad, [P*nb 1], @any);
-searched = accumarray(key(~probe), d_near(~probe), [P*nb 1], @max, NaN);
+searched = accumarray(key, d_near, [P*nb 1], @max, NaN);
 b.bins = table(p_near(top), mod(key(top) - 1, nb) * opts.bin_deg, reach(top), d_near(top), limit(top), ...
     ratio(top), any_bad(key(top)), searched(key(top)), VariableNames=names);
 b.worst_ratio = max(ratio(kk));
-if any(bad) || b.probes_kept > 0
+if any(bad)
     b.status = "insufficient";
 else
     b.status = "pass";

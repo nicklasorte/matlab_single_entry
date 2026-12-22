@@ -51,6 +51,8 @@ for k = unknown.'
     bad(end + 1, 1) = "Run!A" + k + ": """ + names(k) + """ isn't a run value"; %#ok<AGROW> error path
 end
 in.Run = struct();
+run_cell = "Run (" + want.name + ")";            % where each run value is, for messages
+run_bad = false(height(want), 1);
 for k = 1:height(want)
     row = find(names == want.name(k));
     if numel(row) > 1
@@ -59,13 +61,13 @@ for k = 1:height(want)
     end
     if isempty(row)
         [v, msg] = check_cell(missing, want(k, :));
-        where = "Run (" + want.name(k) + ")";
     else
         [v, msg] = check_cell(c{row, 2}, want(k, :));
-        where = "Run!B" + row + " (" + want.name(k) + ")";
+        run_cell(k) = "Run!B" + row + " (" + want.name(k) + ")";
     end
     if msg ~= ""
-        bad(end + 1, 1) = where + ": " + msg; %#ok<AGROW>
+        bad(end + 1, 1) = run_cell(k) + ": " + msg; %#ok<AGROW>
+        run_bad(k) = true;
     end
     in.Run.(want.name(k)) = v;
 end
@@ -102,7 +104,7 @@ for name = ["Tpol", "tf_clutter"]
         bad(end + 1, 1) = "Run (" + name + "): must be 0 or 1"; %#ok<AGROW>
     end
 end
-bad = [bad; tower_problems(in)];
+bad = [bad; tower_problems(in, cols(cols.sheet == "Run", :), run_cell, run_bad)];
 if isempty(bad)
     bad = distance_problems(in);
 end
@@ -302,36 +304,42 @@ if isempty(v)
 end
 end
 
-function bad = tower_problems(in)
+function bad = tower_problems(in, want, where, already)
 % Which tower inputs go with which tower_model. An input the model doesn't
-% use is a problem, not ignored.
+% use is a problem, not ignored. where names each run value's cell; already
+% marks the cells that have a problem listed.
 bad = strings(0, 1);
 r = in.Run;
-fixed = r.tower_model ~= "imt_matlab";
-if fixed
-    need = ["bs_eirp_dbm", "tx_height_m"];
-    unused = ["bs_environment", "eirp_density_dbm_mhz"];
-else
+at = @(name) find(want.name == name);
+if already(at("tower_model"))
+    return
+end
+imt_only = ["bs_environment", "eirp_density_dbm_mhz", "activity_factor", "num_mc", "seed"];
+if r.tower_model == "imt_matlab"
     need = ["bs_environment", "eirp_density_dbm_mhz"];
     unused = "bs_eirp_dbm";
+else
+    need = ["bs_eirp_dbm", "tx_height_m"];
+    unused = imt_only;
 end
-is_blank = @(name) isequal(r.(name), "") || (isnumeric(r.(name)) && all(isnan(r.(name))));
-for name = need
-    if is_blank(name)
-        bad(end + 1, 1) = "Run (" + name + "): blank; tower_model " + r.tower_model + " needs it"; %#ok<AGROW>
+for name = [need, unused]
+    k = at(name);
+    if already(k)
+        continue
+    end
+    is_blank = isequal(r.(name), "") || (isnumeric(r.(name)) && all(isnan(r.(name))));
+    if ismember(name, need) && is_blank
+        bad(end + 1, 1) = where(k) + ": blank; tower_model " + r.tower_model + " needs it"; %#ok<AGROW>
+    elseif ismember(name, unused) && ~is_blank && ~isequal(r.(name), want.default(k))
+        bad(end + 1, 1) = where(k) + ": tower_model " + r.tower_model + " doesn't use it; leave it blank"; %#ok<AGROW>
     end
 end
-for name = unused
-    if ~is_blank(name)
-        bad(end + 1, 1) = "Run (" + name + "): tower_model " + r.tower_model + " doesn't use it; leave it blank"; %#ok<AGROW>
-    end
-end
-if ~fixed
+if r.tower_model == "imt_matlab"
     row = in.Locations.workbook_row(~isnan(in.Locations.bs_eirp_dbm));
     bad = [bad; "Locations row " + row + " (bs_eirp_dbm): tower_model imt_matlab doesn't use it; leave it blank"];
     for name = ["num_mc", "seed"]
-        if r.(name) ~= round(r.(name))
-            bad(end + 1, 1) = "Run (" + name + "): must be a whole number"; %#ok<AGROW>
+        if ~already(at(name)) && r.(name) ~= round(r.(name))
+            bad(end + 1, 1) = where(at(name)) + ": must be a whole number"; %#ok<AGROW>
         end
     end
 end

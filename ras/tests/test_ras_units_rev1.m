@@ -228,17 +228,21 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             in = tc.read_values(v);
             tc.verifyEqual(in.Run.tower_model, "fixed");
             v.Run.bs_eirp_dbm = NaN;
-            tc.verify_problem(v, "Run (bs_eirp_dbm): blank; tower_model fixed needs it");
+            tc.verify_problem(v, "Run!B5 (bs_eirp_dbm): blank; tower_model fixed needs it");
             v = tc.values(); v.Run.eirp_density_dbm_mhz = 30;
-            tc.verify_problem(v, "Run (eirp_density_dbm_mhz): tower_model fixed doesn't use it");
+            tc.verify_problem(v, "(eirp_density_dbm_mhz): tower_model fixed doesn't use it");
+            v = tc.values(); v.Run.activity_factor = 0.5;
+            tc.verify_problem(v, "(activity_factor): tower_model fixed doesn't use it");
+            v = tc.imt_values(); v.Run.tower_model = "imt-matlab";     % one problem, not advice for fixed
+            tc.verify_problem(v, "has 1 problem(s)");
             v = tc.values(); v.Run.tower_model = "imt";
             tc.verify_problem(v, """imt"" must be fixed or imt_matlab");
             v = tc.values(); v.Run.tower_model = "imt_matlab";
-            tc.verify_problem(v, "Run (bs_eirp_dbm): tower_model imt_matlab doesn't use it");
-            tc.verify_problem(v, "Run (bs_environment): blank; tower_model imt_matlab needs it");
+            tc.verify_problem(v, "Run!B5 (bs_eirp_dbm): tower_model imt_matlab doesn't use it");
+            tc.verify_problem(v, "(bs_environment): blank; tower_model imt_matlab needs it");
             tc.verify_problem(v, "Locations row 3 (bs_eirp_dbm): tower_model imt_matlab doesn't use it");
             v = tc.imt_values(); v.Run.num_mc = 20.5;
-            tc.verify_problem(v, "Run (num_mc): must be a whole number");
+            tc.verify_problem(v, "(num_mc): must be a whole number");
             v = tc.imt_values(); v.Run.bs_environment = "rural";
             tc.verify_problem(v, """rural"" must be urban or suburban");
         end
@@ -321,6 +325,12 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(ras_resolve_inputs_rev1(1, in).Run.max_radius_km, 1900);
             v.Locations.longitude(1) = 179;
             in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "c.xlsx"), v));
+            tc.verifyError(@() ras_resolve_inputs_rev1(1, in), "ras:Radius");
+            % A site whose own distance is short, searched to another's
+            v.Points = v.Points([], :);
+            v.Locations.bs_eirp_dbm = [-30; 140; NaN];
+            v.Levels.spfd_dbw_m2_hz(:) = [-150; -160];
+            in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "d.xlsx"), v));
             tc.verifyError(@() ras_resolve_inputs_rev1(1, in), "ras:Radius");
         end
 

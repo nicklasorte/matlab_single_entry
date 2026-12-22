@@ -7,7 +7,7 @@ function T = ras_zone_kml_rev1(rev_folder, out_folder)
 %   Part 2's radial zones are left out: their outline falls to 1 km in every
 %   direction whose radial was thinned, so they are far too small.
 %
-%   Built-ins: kmlwrite with a geotable. Each zone is one ring, so the
+%   Built-ins: kmlwrite with a geotable, interpm. Each zone is one ring, so the
 %   problem p2p_zone_kml_rev1 found with zones in several pieces doesn't
 %   come up here.
 %
@@ -30,6 +30,10 @@ for k = 1:numel(c)
     shape = repmat(geopolyshape, height(zones), 1);
     for m = 1:height(zones)                      % one site each
         p = zones.polygon{m};
+        % Part 2's edges are straight in latitude and longitude, geopolyshape's
+        % are great circles: points every 0.25 degrees keep long edges in place
+        [lat, lon] = interpm(p(:, 1), p(:, 2), 0.25);
+        p = [lat, lon];
         if ~ispolycw(p(:, 2), p(:, 1))           % geopolyshape: a clockwise ring is the outside edge
             p = flipud(p);
         end

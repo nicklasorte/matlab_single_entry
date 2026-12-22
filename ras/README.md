@@ -80,8 +80,16 @@ MHz in its own band.
 Leave `max_radius_km` blank to size the search from ITM area mode. The runner
 finds the smooth earth distance where the loss reaches what the strictest level
 needs at the lowest time percentage, and multiplies it by 1.2, up to 1,900 km.
-Low levels can need 1,000 km or more, and a run that size takes longer. Path
-loss itself always uses terrain.
+Path loss itself always uses terrain. Before you use a long radius:
+
+- **Distance.** ITM warns beyond 1,000 km. Treat results past that as rough.
+- **Terrain.** Paths over Canada and Mexico use Copernicus terrain, which
+  includes trees and buildings. A long radius downloads many more tiles.
+- **Grid.** Radials are 1 degree apart, so towers are 17 km apart sideways at
+  1,000 km, whatever `grid_spacing_km` is.
+- **Sites.** All sites in a run use the largest distance. Type a radius for a
+  site outside the lower 48 states (see [Limits](#limits)).
+- **Clutter.** The sizing leaves it out.
 
 ## Results
 

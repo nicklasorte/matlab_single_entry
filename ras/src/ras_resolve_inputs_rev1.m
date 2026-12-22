@@ -13,8 +13,7 @@ function in = ras_resolve_inputs_rev1(app, in)
 %
 %   Area mode radius: the smooth earth distance (itm_area_dist_array_rev1)
 %   where the loss first reaches what the strictest level needs at the lowest
-%   time percentage, with the run's confidence and 50% of locations, times
-%   1.2, up to 1900 km. The 1.2 is margin for towers on high ground, which
+%   time percentage, with the run's confidence, times 1.2, up to 1900 km. The 1.2 is margin for towers on high ground, which
 %   can reach past smooth earth; reached_radius_limit in the results shows
 %   when it wasn't enough. The run uses the largest distance of its sites.
 %   Clutter isn't counted.
@@ -80,10 +79,14 @@ for k = 1:height(sites)                   % a few sites
     else
         site_km = min(limit_km, ceil(factor*t(row, 1)));
     end
-    if ras_crosses_180_rev1(antennas.latitude, antennas.longitude, site_km)
-        error("ras:Radius", "%s: area mode gives a %g km search radius, which crosses 180 degrees longitude; type a shorter max_radius_km.", ...
-            sites.data_label1(k), site_km);
-    end
     km = max(km, site_km);
+end
+for k = 1:height(sites)                   % every site is searched to the largest distance
+    antennas = [sites(k, ["latitude", "longitude"]); ...
+        in.Points(in.Points.data_label1 == sites.data_label1(k), ["latitude", "longitude"])];
+    if ras_crosses_180_rev1(antennas.latitude, antennas.longitude, km)
+        error("ras:Radius", "%s: area mode gives a %g km search radius, which crosses 180 degrees longitude; type a shorter max_radius_km.", ...
+            sites.data_label1(k), km);
+    end
 end
 end

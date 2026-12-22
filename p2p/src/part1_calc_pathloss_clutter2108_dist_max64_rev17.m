@@ -398,8 +398,19 @@ mode_code = zeros(n, 1);
 loss_db(short, :) = repmat(fspl_db(d_km(short), tx(short, 3) - rx(1, 3), used.FreqMHz), 1, K);
 if any(~short)
     if tf_itm_dll == 0
-        [L, pm] = itm_p2p_mechanism_rev1(tx(~short, :), rx(1, :), used.reliability, used.confidence, used.FreqMHz, ...
-            used.Tpol, validity="warn");
+        % matlab_itm holds every profile of a call in memory (one point each
+        % 30 m), so long paths go in blocks of at most 100,000 km in total.
+        % Each path's loss doesn't depend on the others in its call.
+        far = find(~short);
+        block = ceil(cumsum(d_km(far)) / 1e5);
+        L = NaN(numel(far), K);
+        pm = NaN(numel(far), 1);
+        for b = unique(block).'              % one block for most sites
+            i = block == b;
+            [L(i, :), one] = itm_p2p_mechanism_rev1(tx(far(i), :), rx(1, :), used.reliability, used.confidence, ...
+                used.FreqMHz, used.Tpol, validity="warn");
+            pm(i) = double(one(:, 1));
+        end
     else
         [L, pm] = seadlib_chunk(app, folder, tx(~short, :), rx(1, :), used);
     end

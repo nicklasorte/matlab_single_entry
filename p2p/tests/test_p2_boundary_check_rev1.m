@@ -8,6 +8,8 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
         function add_paths(tc)
             here = fileparts(mfilename("fullpath"));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, "..", "src")));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, "..", "..", "src")));   % grid_points_hybrid_rev1
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, "..", "..", "lib")));
         end
     end
 
@@ -44,6 +46,27 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(b.worst_ratio, 0.5, AbsTol=1e-9);
             tc.verifyEqual(height(b.bins), 46);
             tc.verifyFalse(any(b.bins.insufficient));
+        end
+
+        function real_thinned_radial_grid_passes(tc)
+            % Part 0's own grid (grid_points_hybrid_rev1, radial layout,
+            % thinned near the receiver): reach 100 km everywhere, 10 km
+            % grid, a 100 km simulation area, and every point within 50 km
+            % kept. Worst ratio 50/100 = 0.5 or less: pass. Measured
+            % against the farthest point in each 1 degree bin, the thinned
+            % rings left bins whose only point was the kept one (ratio 1),
+            % and 6 of 10 real sites failed (2026-12-21).
+            rx = [40 -100 10];
+            keyhole = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
+            [la, lo] = scircle1(rx(1), rx(2), km2deg(100), [], [], [], 361);
+            bs = grid_points_hybrid_rev1(1, keyhole, rx, 10, [la lo], 25, anchor_azimuth_deg=0, layout="radial");
+            d = deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2)));
+            margin = -10 + 20*(d <= 50);
+            tc.assumeGreaterThan(nnz(margin > 0), 10);
+            b = p2_boundary_check_rev1(bs, rx, margin, 0, keyhole, 10);
+            tc.verifyEqual(b.status, "pass");
+            tc.verifyLessThanOrEqual(b.worst_ratio, 0.5 + 1e-9);
+            tc.verifyGreaterThan(b.worst_ratio, 0.4);
         end
 
         function kept_point_at_95_percent_fails_on_its_azimuth_only(tc)

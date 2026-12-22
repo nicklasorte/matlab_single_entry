@@ -11,8 +11,9 @@ function b = p2_boundary_check_rev1(bs, rx_pts, margin_db, miti_dB, azi_table, g
 %   Each sim point goes to its nearest receive point and to a bin of
 %   opts.bin_deg degrees of azimuth from it (359.6 degrees is bin 0). Each
 %   kept point is measured against part 0's reach on its own azimuth, read
-%   the way the grid reads it: hybrid_radial_reach_rev1 (the nearest table
-%   row, ties to the larger reach), with distance and azimuth on WGS84, as
+%   the way the grid reads it (hybrid_radial_reach_rev1's rule: the nearest
+%   table row, ties to the larger reach; computed by p2_nearest_reach_rev1),
+%   with distance and azimuth on WGS84, as
 %   hybrid_radial_points_rev1 lays the points. Part 0 searches out to that
 %   reach, so a kept point near it means a larger area could find more.
 %   (Red team RT-01, 2026-12-21: a sphere and linear interpolation read
@@ -69,9 +70,9 @@ function b = p2_boundary_check_rev1(bs, rx_pts, margin_db, miti_dB, azi_table, g
 %   Built-ins: distance with wgs84Ellipsoid (vectorized over points and
 %   receive points), min (nearest receive point), sort + unique (worst
 %   point per bin), accumarray (any past the limit and farthest searched,
-%   per bin), uniquetol (one reach lookup per radial); the reach lookup is
-%   hybrid_radial_reach_rev1 (also immune to near-duplicate table
-%   azimuths, RT-06).
+%   per bin); the reach lookup is p2_nearest_reach_rev1 (the grid's rule,
+%   vectorized with interp1; near-duplicate table azimuths are one azimuth,
+%   RT-06).
 %
 %   DRAFT//PRE-DECISIONAL.
 
@@ -123,17 +124,9 @@ P = size(rx, 1);
 az_near = az(sub2ind([N P], (1:N).', p_near));
 key = (p_near - 1)*nb + mod(round(az_near / opts.bin_deg), nb) + 1;
 
-% Each point against part 0's reach on its own azimuth, as the grid reads it.
-% Radial points share their radial's azimuth (to ~1e-12 degrees), so the
-% lookup runs once per distinct azimuth, in blocks of 2000: it builds a
-% table-rows by azimuths matrix (a 0.1 degree table has 3601 rows).
-[ua, ~, j] = uniquetol(mod(az_near, 360), 1e-9, DataScale=1);
-ur = zeros(size(ua));
-for k = 1:2000:numel(ua)         % a few blocks at most
-    i = k:min(k + 1999, numel(ua));
-    ur(i) = hybrid_radial_reach_rev1(azi_table, ua(i));
-end
-reach = ur(j);
+% Each point against part 0's reach on its own azimuth, as the grid reads it
+% (p2_nearest_reach_rev1: hybrid_radial_reach_rev1's rule, vectorized)
+reach = p2_nearest_reach_rev1(azi_table, az_near);
 limit = min(opts.edge_fraction * reach, reach - grid_spacing_km);
 ratio = d_near ./ reach;
 bad = keep & d_near > limit;

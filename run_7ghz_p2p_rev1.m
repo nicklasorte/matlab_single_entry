@@ -11,7 +11,7 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        (p2p/setup_p2p_rev1) and reports any that have newer commits.
 %     4. Reads the links workbook and builds cell_sim_data and the Rev
 %        folder (init_p2p_rev_folder_rev1), or reuses a Rev folder built
-%        from the same workbook and settings.
+%        from the same workbook, settings, and pipeline commit.
 %     5. Writes a run record, then runs parts 0, 1, and 2
 %        (wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev20).
 %     6. Writes results_summary.csv (zone size and population per site,
@@ -129,8 +129,11 @@ end
 
 % 4. Workbook and Rev folder
 wb_sha = file_sha256(s.workbook);
+% The pipeline commit is part of the key: the Rev folder's cell_sim_data
+% comes from that commit's defaults (red team RT-03, 2026-12-21: a folder
+% built with the old 100 MHz carrier was reused under the 7125-7400 MHz code).
 inputs = struct(workbook_sha256=wb_sha, locations=s.locations, cell_sim_data=s.cell_sim_data, ...
-    tf_itm_dll=double(s.tf_itm_dll));
+    tf_itm_dll=double(s.tf_itm_dll), pipeline_commit=result.pipeline_commit);
 build_or_reuse_rev_folder(s, inputs);
 result.rev_folder = s.rev_folder;
 if s.stop_after == "rev_folder"
@@ -390,9 +393,9 @@ record = fullfile(s.rev_folder, "run_inputs.mat");
 if isfolder(s.rev_folder) && isfile(record)
     old = load(record, "run_inputs").run_inputs;
     if ~isequaln(old, inputs)
-        error("p2pRun:RevFolderInputs", "%s was built from a different workbook or different settings; use a new Rev folder.", s.rev_folder);
+        error("p2pRun:RevFolderInputs", "%s was built from a different workbook, different settings, or another pipeline commit; use a new Rev folder.", s.rev_folder);
     end
-    fprintf("Reusing %s (same workbook and settings)\n", s.rev_folder);
+    fprintf("Reusing %s (same workbook, settings, and pipeline commit)\n", s.rev_folder);
     return
 end
 if isfolder(s.rev_folder)

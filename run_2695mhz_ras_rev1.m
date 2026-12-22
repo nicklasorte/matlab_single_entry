@@ -222,8 +222,8 @@ if s.rev_folder == ""
     error("rasRun:Settings", "Set rev_folder to an empty folder named Rev<number>.");
 end
 s.rev_folder = full_path(s.rev_folder);
-[~, name] = fileparts(s.rev_folder);
-if ~matches(name, regexpPattern("Rev(0|[1-9]\d*)"))          % Rev01 and Rev1 would share file names
+[~, name, ext] = fileparts(s.rev_folder);
+if ~matches(name + ext, regexpPattern("Rev(0|[1-9]\d*)"))          % Rev01 and Rev1 would share file names
     error("rasRun:Settings", "rev_folder must be named Rev<number>, for example Rev1: %s", s.rev_folder);
 end
 if s.code_folder == ""

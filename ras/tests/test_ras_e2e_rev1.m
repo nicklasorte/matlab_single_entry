@@ -157,13 +157,15 @@ classdef test_ras_e2e_rev1 < matlab.unittest.TestCase
             tc.verifyFalse(isfile(fullfile(r.results_folder, "maps", "K2_low_50pct.png")), "K2 is an array");
 
             a = readtable(fullfile(r.results_folder, "K2_allowed_power.csv"));
+            bs = load(fullfile(rev, "K2", "K2_sim_array_list_bs.mat")).sim_array_list_bs;   % full precision; the CSV rounds
             rx = [38.9 -99.5 12; 38.95 -99.45 15];
             wgs = wgs84Ellipsoid("km");
             thr = @(spfd) spfd + 10*log10((299792458/2695e6)^2/(4*pi)) + 70 + 30;
             for q = [10 50]
                 t = a(a.reliability == q, :);
                 some = round(linspace(1, height(t), 12)).';
-                tx = [t.latitude(some), t.longitude(some), repmat(35, 12, 1)];
+                tx = [bs(some, 1:2), repmat(35, 12, 1)];
+                tc.verifyEqual(t{some, ["latitude", "longitude"]}, bs(some, 1:2), AbsTol=1e-9);
                 L = Inf(12, 1);
                 near = Inf(12, 1);
                 for m = 1:2
@@ -198,10 +200,11 @@ classdef test_ras_e2e_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(val("Received power, 50%"), 45 - link.pathloss_dB(2) + 3, AbsTol=1e-3);
             tc.verifyEqual(val("Allowed EIRP for low, 50%"), thr(-165) - 3 + link.pathloss_dB(2), AbsTol=1e-3);
 
-            % 007's grid has the same spacing in every direction
+            % 007's grid has as many points to the north as at 72 degrees,
+            % a radial that every thinning step past 1 km keeps
             bs = load(fullfile(rev, "007", "007_sim_array_list_bs.mat")).sim_array_list_bs;
             az = azimuth(38.5, -98.5, bs(:, 1), bs(:, 2), wgs);
-            tc.verifyEqual(nnz(min(az, 360 - az) < 3.5), nnz(abs(az - 90) < 3.5), "extra points to the north");
+            tc.verifyEqual(nnz(min(az, 360 - az) < 3.5), nnz(abs(az - 72) < 3.5), "extra points to the north");
 
             r2 = tc.run_it("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev15"), "tf_kml", false);
             tc.verifyTrue(r2.match);

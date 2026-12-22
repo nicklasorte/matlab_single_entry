@@ -243,7 +243,7 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             k = find(contains(sheets, """Locations"""));           % MATLAB writes sheet<k>.xml in order
             part = fullfile(folder, "xl", "worksheets", "sheet" + k + ".xml");
             txt = fileread(part);
-            new = regexprep(txt, "<c r=""I3""[^>]*?(/>|>.*?</c>)", "<c r=""I3"" t=""e""><v>#N/A</v></c>", "once");
+            new = regexprep(txt, "<c r=""H3""[^>]*?(/>|>.*?</c>)", "<c r=""H3"" t=""e""><v>#N/A</v></c>", "once");
             tc.assertNotEqual(new, txt);
             writelines(new, part);
             bad = fullfile(tc.Tmp, "bad");
@@ -254,7 +254,7 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
                 tc.verifyFail("an Excel error was read as blank");
             catch err
                 tc.verifyEqual(err.identifier, 'ras:Workbook');
-                tc.verifySubstring(err.message, "Locations!I3: an Excel error");
+                tc.verifySubstring(err.message, "Locations!H3: an Excel error");
             end
         end
 

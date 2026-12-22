@@ -23,6 +23,11 @@ it: it downloads this repo and the other code it needs. See
 [p2p/README.md](p2p/README.md) for the steps, the requirements, and how to
 recreate someone else's run from a handoff folder.
 
+To compile the 7 GHz P2P app on Windows, download the one file
+[`compile_7ghz_p2p_app_rev1.m`](compile_7ghz_p2p_app_rev1.m) and run it: it
+downloads this repo and the other code, then compiles the app. The app
+itself is [`p2p/app/p2p_bugsplat_app_rev1.m`](p2p/app/p2p_bugsplat_app_rev1.m).
+
 ## Radio astronomy zones
 
 To run single entry zones around radio astronomy sites from an Excel

@@ -588,7 +588,7 @@ end
 t = table(string(c(2:end, 1)), string(c(2:end, 2)), VariableNames=["name", "value"]);
 wb_sha = "";
 tab = table_options();
-tab.sha(:) = "";
+tab.sha = strings(height(tab), 1);
 for k = 1:height(t)                  % a few dozen rows
     name = t.name(k);
     v = decode_value(t.value(k));

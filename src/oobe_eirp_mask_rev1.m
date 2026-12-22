@@ -36,7 +36,8 @@ function [off_mhz, eirp_dbm_mhz] = oobe_eirp_mask_rev1(app, tx_bw_mhz, center_mh
 %   Errors: single_entry:OOBEMask (an offset falls in no segment, so the
 %   PSD there is undefined).
 %
-%   Built-ins: interp1, unique.
+%   Built-ins: interp1, unique, round (to 1e-9 MHz), max (last matching
+%   segment). Vectorized over offsets and segments.
 %
 %   DRAFT//PRE-DECISIONAL.
 
@@ -76,12 +77,12 @@ seg_off = snap(oobe_seg(:, 1:2) - center_mhz);
 
 psd = NaN(size(off_mhz));
 psd(off_mhz <= half) = cond_pwr_dbm + 10*log10(array.n_trx) - 10*log10(tx_bw_mhz);
-hit = zeros(size(off_mhz));
-for k = 1:size(oobe_seg, 1)
-    in = off_mhz > half & off_mhz > seg_off(k, 1) & off_mhz <= seg_off(k, 2);
-    psd(in) = oobe_seg(k, 3);
-    hit = hit + in;
-end
+% Out of band: offsets by segments at once; where segments overlap, the
+% last matching row wins (max on the column number of each true entry)
+in = off_mhz > half & off_mhz > seg_off(:, 1).' & off_mhz <= seg_off(:, 2).';
+hit = sum(in, 2);
+[~, last] = max(in .* (1:size(in, 2)), [], 2);
+psd(hit > 0) = oobe_seg(last(hit > 0), 3);
 if any(hit > 1)
     warning("single_entry:OOBEOverlap", ...
         "OOBE segments overlap from %g to %g MHz; the later segment's limit is used there.", ...

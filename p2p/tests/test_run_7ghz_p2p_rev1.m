@@ -183,6 +183,22 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", other, "stop_after", "rev_folder"), "p2pRun:Settings");
         end
 
+        function fb_table_contents_in_the_reuse_key(tc)
+            % Red team RT-06: the Rev folder records the F/B table's contents,
+            % not only its path; an edited table refuses the old folder
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            rev = fullfile(tc.Tmp, "Rev7");
+            f = fullfile(tc.Tmp, "fb.csv");
+            hdr = "model,workbook_manufacturer,manufacturer,fb_db,band_mhz,source,url,verify_flag,note";
+            writelines([hdr; "SYN1,ACME,Acme,60,7125-8500,synthetic,https://example.com,1,"], f);
+            o = tc.Opts; o.antenna_pattern = "manufacturer_fb"; o.fb_table = f;
+            tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", "cell_sim_data", o);
+            tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", "cell_sim_data", o);   % reused
+            writelines([hdr; "SYN1,ACME,Acme,65,7125-8500,synthetic,https://example.com,1,"], f);
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", ...
+                "cell_sim_data", o), "p2pRun:RevFolderInputs");
+        end
+
         function full_run_handoff_and_check(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             rev = fullfile(tc.Tmp, "Rev5");

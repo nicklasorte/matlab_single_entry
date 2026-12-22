@@ -114,6 +114,67 @@ classdef test_part0_rx_pattern_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(max(pat(:, 2)), 40.5, AbsTol=1e-12);
         end
 
+        function fcc_gain_or_beamwidth(tc)
+            % Red team RT-02: D6 is gain >= 38 dBi OR beamwidth <= 2.2 degrees.
+            % 1.2 m, 36 dBi, 2.0 degrees meets it on beamwidth: 36 - 55 = -19 dBi behind
+            [row, hdr] = tc.row("fcc_101_115_cat_a", "rx_ant_gain_mb", 36, "ant_diamter_m", 1.2, "ant_hor_beamwidth", 2.0);
+            [pat, rec] = part0_rx_pattern_rev1(1, row, hdr, 7125);
+            tc.verifyTrue(rec.cap_applied);
+            tc.verifyEqual(tc.gain_at(pat, 210), -19, AbsTol=1e-9);
+            % 1.8 m, 40 dBi, 3 degrees meets it on gain: 40 - 55 = -15 dBi behind
+            [row, hdr] = tc.row("fcc_101_115_cat_a", "rx_ant_gain_mb", 40, "ant_hor_beamwidth", 3);
+            [pat, rec] = part0_rx_pattern_rev1(1, row, hdr, 7125);
+            tc.verifyTrue(rec.cap_applied);
+            tc.verifyEqual(tc.gain_at(pat, 210), -15, AbsTol=1e-9);
+        end
+
+        function fcc_not_category_a_names_the_base(tc)
+            % Red team RT-07: no cap applied, so the pattern used is the base
+            [row, hdr] = tc.row("fcc_101_115_cat_a", "rx_ant_gain_mb", 34.2, "ant_diamter_m", 0.9, "ant_hor_beamwidth", 2.6);
+            [~, rec] = part0_rx_pattern_rev1(1, row, hdr, 7125);
+            tc.verifyEqual(rec.used, "itu_antenna_f1245");
+            tc.verifyEqual(rec.requested, "fcc_101_115_cat_a");
+        end
+
+        function blank_diameter_sets_ntia_category(tc)
+            % Red team RT-04: 34.2 dBi, no diameter:
+            % D = 10^((34.2 - 7.7)/20) * 299.792458/7125 = 0.885 m < 1.2 m: Category B,
+            % back 34.2 - 51 = -16.8 dBi
+            [row, hdr] = tc.row("ntia_5_3_5", "rx_ant_gain_mb", 34.2, "ant_diamter_m", []);
+            [pat, rec] = part0_rx_pattern_rev1(1, row, hdr, 7125);
+            tc.verifyEqual(rec.category, "B");
+            tc.verifyEqual(tc.gain_at(pat, 210), -16.8, AbsTol=1e-9);
+        end
+
+        function fb_from_default_is_140(tc)
+            % Red team RT-05: no fb_from_deg column, or a blank one: the cap starts at 140 degrees (D3)
+            % 30 + 140 = 170: 40.5 - 60 = -19.5 dBi; 30 + 120 = 150: base -11.1561 dBi
+            [row, hdr] = tc.row("manufacturer_fb");
+            keep = ~strcmp(hdr, 'fb_from_deg');
+            for c = {{row(keep), hdr(keep)}, {tc.row("manufacturer_fb", "fb_from_deg", []), hdr}}
+                [pat, rec] = part0_rx_pattern_rev1(1, c{1}{1}, c{1}{2}, 7125);
+                tc.verifyEqual(rec.fb_from_deg, 140);
+                tc.verifyEqual(tc.gain_at(pat, 170), -19.5, AbsTol=1e-9);
+                tc.verifyEqual(tc.gain_at(pat, 150), -11.1561, AbsTol=1e-4);
+            end
+        end
+
+        function fb_from_deg_outside_5_to_180_errors(tc)
+            % Red team RT-01: 0 lowered the peak, 4 lowered 4.5 degrees, 180 failed in the library
+            for v = [0 4 4.99 180 200]
+                [row, hdr] = tc.row("manufacturer_fb", "fb_from_deg", v);
+                tc.verifyError(@() part0_rx_pattern_rev1(1, row, hdr, 7125), "p2p:Part0Pattern");
+            end
+            % 5 is allowed: the peak and angles under 5 degrees keep the base
+            [row, hdr] = tc.row("manufacturer_fb", "fb_from_deg", 5);
+            pat = part0_rx_pattern_rev1(1, row, hdr, 7125);
+            [rowb, hdrb] = tc.row("itu_antenna_f1245");
+            base = part0_f1245_pattern_rev1(1, rowb, hdrb, 7125);
+            phi = abs(mod(pat(:, 1) - 30 + 180, 360) - 180);
+            tc.verifyEqual(max(pat(:, 2)), 40.5, AbsTol=1e-12);
+            tc.verifyEqual(pat(phi < 5, 2), base(phi < 5, 2));
+        end
+
         function errors(tc)
             [row, hdr] = tc.row("manufacturer_fb", "pattern_base", 'itu_antenna_appendix8_annex3');
             tc.verifyError(@() part0_rx_pattern_rev1(1, row, hdr, 7125), "p2p:Part0Pattern");

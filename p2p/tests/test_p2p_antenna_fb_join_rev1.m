@@ -95,6 +95,19 @@ classdef test_p2p_antenna_fb_join_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(unique(cell2mat(col('fb_from_deg'))), 140);
             c0 = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0);
             tc.verifyEqual(unique(string(c0(2:end, strcmp(c0(1, :), 'Antenna_Pattern_Str')))), "itu_antenna_f1245");
+            % Red team RT-01 and RT-08: bad options stop the build, not part 0 on the servers
+            rf = fullfile(tc.Tmp, "RevBad");
+            for v = [0 4 180]
+                tc.verifyError(@() p2p_cell_sim_data_rev1(1, wb, fb_from_deg=v), "MATLAB:validators:mustBeInRange");
+                tc.verifyError(@() init_p2p_rev_folder_rev1(1, wb, rf, fb_from_deg=v), "MATLAB:validators:mustBeInRange");
+            end
+            tc.verifyError(@() p2p_cell_sim_data_rev1(1, wb, antenna_pattern="manufacturer_FB"), "MATLAB:validators:mustBeMember");
+            tc.verifyError(@() init_p2p_rev_folder_rev1(1, wb, rf, antenna_pattern="ntia"), "MATLAB:validators:mustBeMember");
+            tc.verifyError(@() p2p_cell_sim_data_rev1(1, wb, pattern_base="itu_antenna_appendix8_annex3"), "MATLAB:validators:mustBeMember");
+            tc.verifyError(@() init_p2p_rev_folder_rev1(1, wb, rf, pattern_base="fcc_101_115_cat_a"), "MATLAB:validators:mustBeMember");
+            tc.verifyFalse(isfolder(rf));
+            c5 = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0, antenna_pattern="itu_antenna_appendix8_annex3", fb_from_deg=5);
+            tc.verifyEqual(unique(cell2mat(c5(2:end, strcmp(c5(1, :), 'fb_from_deg')))), 5);
         end
 
         function errors(tc)

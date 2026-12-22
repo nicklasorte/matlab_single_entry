@@ -761,17 +761,6 @@ if ~isempty(zero_idx)==1
                 [grid_points,grid_layout]=part0_grid_points_rev2(app,data_label1,wider_keyhole,base_protection_pts,grid_spacing,base_buffer,base_polygon,tx_height_m,grid_gs_azimuth);
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points (',grid_layout,'): Line 418'))
 
-                %%%%%%%Red team RT-07 (2026-12-21): a sparse probe ring past the reach (1.1, 1.25, 1.5 times it, every 5 degrees and around the boresight),
-                %%%%%%%so part 2's boundary check sees a zone that continues outside the search. The probe rows follow the grid rows in sim_array_list_bs;
-                %%%%%%%probe_idx marks them, and part 2 keeps them out of the zones.
-                probe_anchor=[];
-                if size(base_protection_pts,1)==1 && isnumeric(grid_gs_azimuth) && isscalar(grid_gs_azimuth) && isfinite(grid_gs_azimuth)
-                    probe_anchor=grid_gs_azimuth;
-                end
-                probe_points=p2p_probe_points_rev1(app,wider_keyhole,base_protection_pts,anchor_deg=probe_anchor,max_dist_km=sim_inputs.max_itm_dist_km,tx_height_m=tx_height_m);
-                probe_idx=[false(size(grid_points,1),1);true(size(probe_points,1),1)];
-                grid_points=[grid_points;probe_points]; %#ok<AGROW> rebuilt for each location, not grown across the loop
-
                 [num_tx,~]=size(grid_points)
                 sim_array_list_bs=horzcat(grid_points,NaN(num_tx,2));
                 sim_array_list_bs(:,4)=bs_eirp_reductions;
@@ -800,7 +789,6 @@ if ~isempty(zero_idx)==1
 
                 for retry_try=1:1:10   % bounded: an unattended server must not hang here
                     try
-                        save(strcat(data_label1,'_probe_idx.mat'),'probe_idx')   % before the grid file, which marks the step done
                         save(strcat(data_label1,'_sim_array_list_bs.mat'),'sim_array_list_bs')
                         break
                     catch retry_err

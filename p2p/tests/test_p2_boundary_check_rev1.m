@@ -264,46 +264,20 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(b.worst_ratio, 0.5, AbsTol=1e-9);
         end
 
-        function kept_probe_is_insufficient(tc)
-            % RT-07: grid points out to 100 km pass (kept to 50 km, 0.5), but
-            % one probe past the reach (110 km on 20 degrees) is kept: the
-            % zone continues outside the search, insufficient. Probes stay
-            % out of the edge bins and the worst ratio.
+        function no_probe_option(tc)
+            % The check reads only the grid's own points: there is no probe
+            % option and no probe fields (Nick, 2026-12-22).
+            azi = [(0:359).', zeros(360, 1), 100*ones(360, 1)];
             rx = [40 -100 10];
-            [bs, d, a] = test_p2_boundary_check_rev1.radials(rx, 0:359, 100, 10);
-            [pa, po] = reckon(rx(1), rx(2), 110, (0:5:355).', wgs84Ellipsoid("km"));
-            probe = [false(size(d)); true(72, 1)];
-            margin = [-10 + 20*(d <= 50 & a <= 45); -10 + 20*((0:5:355).' == 20)];
-            table = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
-            b = p2_boundary_check_rev1([bs; pa po repmat(25, 72, 1)], rx, margin, 0, table, 10, probe=probe);
-            tc.verifyEqual(b.status, "insufficient");
-            tc.verifyEqual(b.probes_kept, 1);
-            tc.verifyEqual(b.probes_checked, 72);
-            tc.verifyEqual(b.worst_ratio, 0.5, AbsTol=1e-9);
-            tc.verifyFalse(any(b.bins.insufficient));
-        end
-
-        function probes_not_kept_pass(tc)
-            rx = [40 -100 10];
-            [bs, d, a] = test_p2_boundary_check_rev1.radials(rx, 0:359, 100, 10);
-            [pa, po] = reckon(rx(1), rx(2), 110, (0:5:355).', wgs84Ellipsoid("km"));
-            probe = [false(size(d)); true(72, 1)];
-            margin = [-10 + 20*(d <= 50 & a <= 45); -10*ones(72, 1)];
-            table = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
-            b = p2_boundary_check_rev1([bs; pa po repmat(25, 72, 1)], rx, margin, 0, table, 10, probe=probe);
-            tc.verifyEqual(b.status, "pass");
-            tc.verifyEqual(b.probes_kept, 0);
-            % only probes kept, no grid point: still insufficient
-            b = p2_boundary_check_rev1([bs; pa po repmat(25, 72, 1)], rx, [-10*ones(size(d)); 5*ones(72, 1)], 0, table, 10, probe=probe);
-            tc.verifyEqual(b.status, "insufficient");
-            tc.verifyTrue(isnan(b.worst_ratio));
+            tc.verifyError(@() p2_boundary_check_rev1(zeros(4, 3), rx, zeros(4, 1), 0, azi, 10, probe=false(4, 1)), ?MException);
+            b = p2_boundary_check_rev1(zeros(0, 3), rx, zeros(0, 1), 0, azi, 10);
+            tc.verifyFalse(isfield(b, "probes_kept") || isfield(b, "probes_checked"));
         end
 
         function size_mismatch_errors(tc)
             rx = [40 -100 10];
             azi = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
             tc.verifyError(@() p2_boundary_check_rev1(zeros(4, 3), rx, zeros(3, 1), 0, azi, 10), "p2p:BoundaryCheck");
-            tc.verifyError(@() p2_boundary_check_rev1(zeros(4, 3), rx, zeros(4, 1), 0, azi, 10, probe=false(3, 1)), "p2p:BoundaryCheck");
         end
     end
 end

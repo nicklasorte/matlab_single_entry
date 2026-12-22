@@ -26,9 +26,7 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %   Inputs per location (absolute paths, no cd)
 %     The row's reliability, mitigation_dB, and tf_clutter
 %     (location_sim_inputs_rev2), and the row must equal part 0's part0_row.
-%     Part 0: _base_protection_pts, _sim_array_list_bs, _azi_required_pathloss,
-%     and _probe_idx when part 0 added a probe ring (rows of
-%     sim_array_list_bs past the reach; red team RT-07).
+%     Part 0: _base_protection_pts, _sim_array_list_bs, _azi_required_pathloss.
 %     Part 1: its marker and inputs record must exist; every
 %     ITM_pathloss_<k>, ITM_prop_mode_<k>, and (tf_clutter 1)
 %     P2108_clutter_loss_<k> file must carry the record's part1_digest.
@@ -44,9 +42,8 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %     <label>_ITM_<sim>_zones.mat        zones, a table, one row per
 %         mitigation and reliability (see PLAN_part2.md), with the
 %         boundary check's boundary_status ("none", "pass", or
-%         "insufficient"), boundary_worst_ratio, boundary_bins (its
-%         per-azimuth table), and boundary_probes_kept (probe ring points
-%         past the reach that exceed); and part2_digest
+%         "insufficient"), boundary_worst_ratio, and boundary_bins (its
+%         per-azimuth table); and part2_digest
 %     <label>_ITM_<sim>_contour_pop_status.mat  marker (comp_list,
 %         part2_digest), saved last
 %     Zones_<label>_ITM_<sim>.png        with tf_plot 1
@@ -245,18 +242,6 @@ bs = double(load_bounded(fullfile(folder, label + "_sim_array_list_bs.mat"), "si
 azi = double(load_bounded(fullfile(folder, label + "_azi_required_pathloss.mat"), "azi_required_pathloss"));
 rx_pts = rx_pts(:, 1:min(3, end));
 bs = bs(:, 1:3);
-% Part 0's probe ring past the reach (red team RT-07): probe rows get path
-% loss like the grid, go to the boundary check, and stay out of the zones
-% and population. Rev folders built before it have no probe file.
-probe = false(size(bs, 1), 1);
-probe_file = fullfile(folder, label + "_probe_idx.mat");
-if isfile(probe_file)
-    probe = logical(reshape(load_bounded(probe_file, "probe_idx"), [], 1));
-    if numel(probe) ~= size(bs, 1)
-        error("p2p:Part2Inputs", "%s: probe_idx has %d rows for %d sim points.", label, numel(probe), size(bs, 1));
-    end
-end
-on_grid = ~probe;
 P = size(rx_pts, 1);
 N = size(bs, 1);
 K = numel(rels);
@@ -311,10 +296,10 @@ cell_bound_miti = cell(M, 10, K);
 rows = cell(M*K, 1);
 for ri = 1:K                     % K reliabilities by M mitigations, each a zone set
     for mi = 1:M
-        z = p2_zones_rev1(bs(on_grid, :), rx_pts, r.margin_db(on_grid, ri), r.margin_pp_db(on_grid, :, ri), mitis(mi), azi);
+        z = p2_zones_rev1(bs, rx_pts, r.margin_db(:, ri), r.margin_pp_db(:, :, ri), mitis(mi), azi);
         cc = p2_zone_checks_rev1(z.convex, rx_pts);
         cr = p2_zone_checks_rev1(z.radial, rx_pts);
-        bc = p2_boundary_check_rev1(bs, rx_pts, r.margin_db(:, ri), mitis(mi), azi, grid_km, probe=probe);
+        bc = p2_boundary_check_rev1(bs, rx_pts, r.margin_db(:, ri), mitis(mi), azi, grid_km);
         [pop_c, geo_c] = p2_zone_population_rev1(z.convex, census(:, 2), census(:, 3), census(:, 4), census(:, 1));
         [pop_r, geo_r] = p2_zone_population_rev1(z.radial, census(:, 2), census(:, 3), census(:, 4), census(:, 1));
         if z.n_kept > 0          % rev15: a row with nothing kept stays empty (P2-12)
@@ -324,21 +309,20 @@ for ri = 1:K                     % K reliabilities by M mitigations, each a zone
         rows{(ri - 1)*M + mi} = {mitis(mi), rels(ri), z.n_kept, nan_if_empty(z.max_knn_km), nan_if_empty(z.max_margin_db), ...
             {z.convex}, {z.radial}, z.convex_from_radial, z.buffer_exceeded_convex, z.buffer_exceeded_radial, ...
             cc.simple, cc.contains_rx, cr.simple, cr.contains_rx, pop_c, pop_r, {geo_c}, {geo_r}, ...
-            bc.status, bc.worst_ratio, {bc.bins}, bc.probes_kept};
+            bc.status, bc.worst_ratio, {bc.bins}};
     end
 end
 zones = cell2table(vertcat(rows{:}), VariableNames=["mitigation_dB", "reliability", "n_kept", "max_knn_km", ...
     "max_margin_db", "convex", "radial", "convex_from_radial", "buffer_exceeded_convex", "buffer_exceeded_radial", ...
     "convex_simple", "convex_contains_rx", "radial_simple", "radial_contains_rx", "pop_convex", "pop_radial", ...
-    "geoids_convex", "geoids_radial", "boundary_status", "boundary_worst_ratio", "boundary_bins", "boundary_probes_kept"]);
+    "geoids_convex", "geoids_radial", "boundary_status", "boundary_worst_ratio", "boundary_bins"]);
 zones.boundary_status = string(zones.boundary_status);
 buffer_any = any(zones.buffer_exceeded_convex | zones.buffer_exceeded_radial);
 checks_any = any(zones.n_kept > 0 & ~(zones.convex_simple & zones.convex_contains_rx & zones.radial_simple & zones.radial_contains_rx));
 boundary_any = any(zones.boundary_status == "insufficient");
 if boundary_any
-    disp_progress(app, "Part2: " + label + " warning: the zone reaches the edge of the searched area or past it " + ...
-        "(insufficient boundary, worst ratio " + sprintf("%.2f", max(zones.boundary_worst_ratio)) + ", " + ...
-        max(zones.boundary_probes_kept) + " probes kept)."); 
+    disp_progress(app, "Part2: " + label + " warning: kept points reach the edge of the searched area " + ...
+        "(insufficient boundary, worst ratio " + sprintf("%.2f", max(zones.boundary_worst_ratio)) + ").");
 end
 if buffer_any
     disp_progress(app, "Part2: " + label + " warning: a zone reaches past 90% of the simulated reach (insufficient buffer).");

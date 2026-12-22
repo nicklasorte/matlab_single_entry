@@ -49,25 +49,30 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             tc.verifyFalse(any(b.bins.insufficient));
         end
 
-        function real_thinned_radial_grid_passes(tc)
-            % Part 0's own grid (grid_points_hybrid_rev1, radial layout,
-            % thinned near the receiver): reach 100 km everywhere, 10 km
-            % grid, a 100 km simulation area, and every point within 50 km
-            % kept. Worst ratio 50/100 = 0.5 or less: pass. Measured
-            % against the farthest point in each 1 degree bin, the thinned
-            % rings left bins whose only point was the kept one (ratio 1),
-            % and 6 of 10 real sites failed (2026-12-21).
-            rx = [40 -100 10];
-            keyhole = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
-            [la, lo] = scircle1(rx(1), rx(2), km2deg(100), [], [], [], 361);
+        function grid_clipped_at_the_border_passes(tc)
+            % Part 0's own grid (grid_points_hybrid_rev1, radial layout) for
+            % a synthetic receiver 50 km north of the US-Mexico border: reach
+            % 200 km everywhere, 10 km grid, a 200 km simulation area. The
+            % grid's US + 50 km clip cuts the southern radials at about
+            % 100 km. Every point within 150 km is kept. North, 150/200 =
+            % 0.75 passes; south, the kept points run to the clip, where
+            % part 0 places no base stations, so that isn't a search that
+            % stopped short: measured against the reach, about 0.5, passes.
+            % (Measured against the farthest point in each bin, those bins
+            % read 1.0 and failed: 6 of 10 real sites, 2026-12-21.)
+            rx = [32.2 -106.5 10];
+            keyhole = [(0:359).', zeros(360, 1), repmat(200, 360, 1)];
+            [la, lo] = scircle1(rx(1), rx(2), km2deg(200), [], [], [], 721);
             bs = grid_points_hybrid_rev1(1, keyhole, rx, 10, [la lo], 25, anchor_azimuth_deg=0, layout="radial");
             d = deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2)));
-            margin = -10 + 20*(d <= 50);
-            tc.assumeGreaterThan(nnz(margin > 0), 10);
+            margin = -10 + 20*(d <= 150);
             b = p2_boundary_check_rev1(bs, rx, margin, 0, keyhole, 10);
             tc.verifyEqual(b.status, "pass");
-            tc.verifyLessThanOrEqual(b.worst_ratio, 0.5 + 1e-9);
-            tc.verifyGreaterThan(b.worst_ratio, 0.4);
+            tc.verifyLessThanOrEqual(b.worst_ratio, 0.75 + 1e-9);
+            south = b.bins.azimuth_deg >= 150 & b.bins.azimuth_deg <= 210;
+            tc.assertGreaterThan(nnz(south), 0);
+            tc.verifyLessThan(max(b.bins.searched_km(south)), 0.7*200, "the clip cuts the southern radials");
+            tc.verifyEqual(b.bins.kept_km(south), b.bins.searched_km(south), AbsTol=1e-6, "kept to the clip");
         end
 
         function kept_point_at_95_percent_fails_on_its_azimuth_only(tc)

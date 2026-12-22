@@ -15,6 +15,10 @@ function in = read_ras_workbook_rev1(app, file)
 %   Every problem in the workbook is collected, and one error lists them
 %   all by sheet and cell, for example "Run!B5 (tx_height_m): blank".
 %
+%   A cell with an Excel error (#N/A, #REF!) is a problem too, and so is a
+%   place within 1 km of an antenna or a search area that crosses 180
+%   degrees longitude.
+%
 %   Errors: ras:Workbook.
 %
 %   Built-ins: sheetnames, readcell. readtable isn't used: it turns text
@@ -32,7 +36,7 @@ need = ["Run", "Locations", "Levels"];
 if ~all(ismember(need, have))
     error("ras:Workbook", "%s has no sheet %s.", file, strjoin(need(~ismember(need, have)), ", "));
 end
-bad = strings(0, 1);
+bad = error_cells(file, unique(cols.sheet));      % readcell reads #N/A and the like as blank
 
 % Run: name in column A, value in column B
 c = readcell(file, Sheet="Run", Range="A1");
@@ -94,6 +98,9 @@ for name = ["Tpol", "tf_clutter"]
     if ~ismember(in.Run.(name), [0 1]) && ~isnan(in.Run.(name))
         bad(end + 1, 1) = "Run (" + name + "): must be 0 or 1"; %#ok<AGROW>
     end
+end
+if isempty(bad)
+    bad = distance_problems(in);
 end
 if ~isempty(bad)
     error("ras:Workbook", "%s has %d problem(s):\n%s", file, numel(bad), strjoin("  " + bad, newline));
@@ -194,14 +201,17 @@ switch w.type
             msg = """" + txt + """ must be yes or no";
         end
     otherwise
-        if isnumeric(raw)
+        if islogical(raw)                % TRUE isn't 1 here
+            v = NaN;
+            txt = upper(string(raw));
+        elseif isnumeric(raw)
             v = double(raw);
         elseif w.type == "list"
             v = str2double(split(strip(regexprep(txt, "[,;\s]+", " ")))).';
         else
             v = str2double(txt);
         end
-        if any(~isfinite(v))
+        if any(~isfinite(v)) || ~isreal(v)
             msg = """" + txt + """ isn't a number";
             v = NaN;
         elseif any(v < w.min | v > w.max)
@@ -239,5 +249,68 @@ s = "";
 while k > 0
     s = char('A' + mod(k - 1, 26)) + s;
     k = floor((k - 1) / 26);
+end
+end
+
+function bad = error_cells(file, sheets)
+% Cells holding an Excel error, from the workbook's XML: readcell returns
+% them as missing, and its ImportErrorRule needs a type for every column.
+bad = strings(0, 1);
+folder = string(tempname);
+unzip(file, folder);
+done = onCleanup(@() rmdir(folder, "s"));
+book = fileread(fullfile(folder, "xl", "workbook.xml"));
+rels = fileread(fullfile(folder, "xl", "_rels", "workbook.xml.rels"));
+tags = string(regexp(book, "<(?:\w+:)?sheet\s[^>]*>", "match"));
+links = string(regexp(rels, "<Relationship\s[^>]*>", "match"));
+for tag = tags                             % one per sheet
+    name = attribute(tag, "name");
+    if ~ismember(name, sheets)
+        continue
+    end
+    link = links(arrayfun(@(x) attribute(x, "Id") == attribute(tag, "r:id"), links));
+    target = attribute(link(1), "Target");
+    if startsWith(target, "/")
+        part = fullfile(folder, extractAfter(target, 1));
+    else
+        part = fullfile(folder, "xl", target);
+    end
+    cells = string(regexp(fileread(part), "<(?:\w+:)?c\s[^>]*>", "match"));
+    for c = cells(contains(cells, "t=""e"""))
+        bad(end + 1, 1) = name + "!" + attribute(c, "r") + ": an Excel error (such as #N/A)"; %#ok<AGROW> error path
+    end
+end
+end
+
+function v = attribute(tag, name)
+v = string(regexp(tag, "\s" + name + "=""([^""]*)""", "tokens", "once"));
+if isempty(v)
+    v = "";
+end
+end
+
+function bad = distance_problems(in)
+% Checks that need good coordinates: run after every cell has passed
+bad = strings(0, 1);
+wgs = wgs84Ellipsoid("km");
+run = in.Locations(in.Locations.run == 1, :);
+for k = 1:height(run)
+    a = in.Points(in.Points.data_label1 == run.data_label1(k), :);
+    if height(a) == 0
+        a = run(k, :);
+    end
+    % Widest longitude of a circle of the search radius
+    half = asind(min(1, sind(km2deg(in.Run.max_radius_km)) ./ cosd(a.latitude)));
+    if any(abs(a.longitude) + half >= 180)
+        bad(end + 1, 1) = "Locations row " + run.workbook_row(k) + ": the search area of " + run.data_label1(k) + ...
+            " crosses 180 degrees longitude, which the zones can't handle; lower max_radius_km"; %#ok<AGROW>
+    end
+    p = in.Places(in.Places.data_label1 == run.data_label1(k), :);
+    for m = 1:height(p)
+        if any(distance(p.latitude(m), p.longitude(m), a.latitude, a.longitude, wgs) < 1)
+            bad(end + 1, 1) = "Places row " + p.workbook_row(m) + ": " + p.place_name(m) + " is within 1 km of " + ...
+                run.data_label1(k) + "; the path loss model starts at 1 km"; %#ok<AGROW>
+        end
+    end
 end
 end

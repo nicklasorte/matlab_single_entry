@@ -20,10 +20,11 @@ function result = run_2695mhz_ras_rev1(varargin)
 %                               mitigation, and time percentage
 %        places.csv             allowed power at each place in the workbook
 %        <site>_allowed_power.csv   allowed power at every grid point
-%        kml/                   zones for Google Earth
+%        kml/                   convex zones for Google Earth
+%        maps/                  allowed power maps, when tf_plot is true
 %        and, when a reference summary came with a handoff folder, compares
 %        the results with it.
-%     7. Optional, when step5_zone_type is set: population by census urban
+%     7. Optional, when tf_step5 is true: population by census urban
 %        area and Partial Economic Area for every zone case.
 %
 %   To get a blank workbook, call run_2695mhz_ras_rev1("template", "inputs.xlsx").
@@ -60,10 +61,10 @@ s.pipeline_ref   = "main";    % pipeline commit; "main" is the newest
 s.code_folder    = "";        % code repos; "" puts them in ras_code next to rev_folder
 s.terrain_folder = "";        % matlab_itm terrain tiles; "" uses matlab_itm's own folder
 s.results_folder = "";        % "" puts the results in <rev_folder>_results
-s.tf_plot        = false;     % true saves a zone map per site
+s.tf_plot        = false;     % true saves allowed power maps for sites with one antenna
 s.tf_kml         = true;      % false skips the KML files
 s.make_handoff   = "";        % an empty folder: write a handoff of this run there
-s.step5_zone_type = strings(1, 0);  % "convex", "radial", or both; empty skips step 5
+s.tf_step5       = false;     % true adds population by urban area and Partial Economic Area
 % ----------------------------------------------------------------------------
 
 s.template      = "";         % a new .xlsx name: write a blank workbook there and stop
@@ -123,7 +124,7 @@ if parallel_flag == 1 && s.terrain_folder ~= ""
     pool = gcp;
     wait(parfevalOnAll(pool, @setenv, 0, "MATLAB_ITM_TERRAIN_DIR", s.terrain_folder));
 end
-ras_run_parts_rev1(1, s.rev_folder, parallel_flag, max(s.workers, 1), tf_plot=double(s.tf_plot));
+ras_run_parts_rev1(1, s.rev_folder, parallel_flag, max(s.workers, 1));
 
 % 6. Results, reference check, handoff
 result.results_folder = s.results_folder;
@@ -132,20 +133,23 @@ if ~isfolder(s.results_folder)
 end
 result.summary = ras_results_summary_rev1(s.rev_folder);
 writetable(result.summary, fullfile(s.results_folder, "results_summary.csv"));
-result.places = ras_places_rev1(s.rev_folder);
-if ~isempty(result.places)
-    writetable(result.places, fullfile(s.results_folder, "places.csv"));
-end
 ras_allowed_power_rev1(s.rev_folder, s.results_folder);
 if s.tf_kml
     ras_zone_kml_rev1(s.rev_folder, fullfile(s.results_folder, "kml"));
+end
+if s.tf_plot
+    write_maps(s);
+end
+result.places = ras_places_rev1(s.rev_folder);
+if ~isempty(result.places)
+    writetable(result.places, fullfile(s.results_folder, "places.csv"));
 end
 if any(result.summary.reached_radius_limit)
     fprintf("%d of %d zones reach the search radius and may go farther; see reached_radius_limit.\n", ...
         nnz(result.summary.reached_radius_limit), height(result.summary));
 end
 if ref_file ~= ""
-    [result.match, result.differences] = compare_with_reference(result.summary, readtable(ref_file, TextType="string"));
+    [result.match, result.differences] = compare_with_reference(result.summary, read_reference(ref_file));
     if result.match
         fprintf("Results match the reference summary (%d rows).\n", height(result.summary));
     else
@@ -154,7 +158,7 @@ if ref_file ~= ""
     end
 end
 % 7. Step 5 (optional)
-if ~isempty(s.step5_zone_type)
+if s.tf_step5
     result.step5 = run_step5(s);
 end
 if s.make_handoff ~= ""
@@ -219,8 +223,7 @@ if s.rev_folder == ""
 end
 s.rev_folder = full_path(s.rev_folder);
 [~, name] = fileparts(s.rev_folder);
-n = str2double(extractAfter(name, "Rev"));
-if ~startsWith(name, "Rev") || ~(isfinite(n) && n == round(n) && n >= 0)
+if ~matches(name, regexpPattern("Rev(0|[1-9]\d*)"))          % Rev01 and Rev1 would share file names
     error("rasRun:Settings", "rev_folder must be named Rev<number>, for example Rev1: %s", s.rev_folder);
 end
 if s.code_folder == ""
@@ -231,10 +234,6 @@ if s.results_folder == ""
     s.results_folder = s.rev_folder + "_results";
 end
 s.results_folder = full_path(s.results_folder);
-s.step5_zone_type = string(s.step5_zone_type);
-if ~all(ismember(s.step5_zone_type, ["convex", "radial"]))
-    error("rasRun:Settings", "step5_zone_type must be ""convex"", ""radial"", or both.");
-end
 % The parts treat every subfolder of the Rev folder as a site
 for f = ["code_folder", "terrain_folder", "results_folder", "make_handoff"]
     if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
@@ -392,6 +391,7 @@ end
 % ------------------------------------------------------------------------
 function build_or_reuse_rev_folder(s, inputs)
 record = fullfile(s.rev_folder, "run_inputs.mat");
+started = fullfile(s.rev_folder, "building.txt");      % there only while the folder is being built
 if isfolder(s.rev_folder) && isfile(record)
     old = load(record, "run_inputs").run_inputs;
     if ~isequaln(old, inputs)
@@ -400,7 +400,9 @@ if isfolder(s.rev_folder) && isfile(record)
     fprintf("Reusing %s (same workbook, settings, and pipeline commit)\n", s.rev_folder);
     return
 end
-if isfolder(s.rev_folder)
+if isfile(started)
+    fprintf("Rebuilding %s: the last build stopped part way\n", s.rev_folder);
+elseif isfolder(s.rev_folder)
     d = dir(s.rev_folder);
     if any(~startsWith(string({d.name}), "."))
         error("rasRun:Settings", "%s isn't empty and wasn't made by this runner; use an empty folder.", s.rev_folder);
@@ -409,9 +411,11 @@ else
     mkdir(s.rev_folder);
 end
 fprintf("Building %s from %s\n", s.rev_folder, s.workbook);
+writelines("The runner deletes this file when the Rev folder is complete.", started);
 init_ras_rev_folder_rev1(1, s.workbook, s.rev_folder, locations=s.locations);
 run_inputs = inputs;
-save(record, "run_inputs");          % last: a Rev folder without it is rebuilt
+save(record, "run_inputs");
+delete(started)
 end
 
 function file = write_run_record(s, info, pipeline_commit, wb_sha)
@@ -425,13 +429,34 @@ file = fullfile(s.rev_folder, "run_record_" + string(datetime("now", Format="yyy
 writetable(table(names, values, VariableNames=["item", "value"]), file, QuoteStrings="all");   % commits like 31d9312 stay text
 end
 
+function R = read_reference(file)
+% IDs as text: a site called 007 would otherwise come back as 7
+o = detectImportOptions(file, TextType="string");
+o = setvartype(o, intersect(["data_label1", "location_name", "level_name"], string(o.VariableNames)), "string");
+R = readtable(file, o);
+end
+
+function write_maps(s)
+% One allowed power map per one-antenna site, level, and time percentage
+[labels, ~, ~, ~, in] = ras_rev_info_rev1(s.rev_folder);
+folder = fullfile(s.results_folder, "maps");
+if ~isfolder(folder)
+    mkdir(folder);
+end
+for label = setdiff(labels, in.Points.data_label1).'
+    for level = in.Levels.level_name.'
+        for r = in.Run.reliability
+            ras_site_map_rev1(s.rev_folder, label, level, r, fullfile(folder, compose("%s_%s_%gpct.png", label, level, r)));
+        end
+    end
+end
+end
+
 function [match, diffs] = compare_with_reference(T, R)
 % Every reference row must have a result row with the same values; counts
 % and populations exactly, distances and margins to 1e-9 relative
 key = ["data_label1", "level_name", "mitigation_dB", "reliability"];
-vals = ["n_kept", "max_knn_km", "max_margin_db", "pop_convex", "pop_radial"];
-R.data_label1 = string(R.data_label1);
-R.level_name = string(R.level_name);
+vals = ["n_kept", "max_knn_km", "max_margin_db", "pop_convex"];
 J = outerjoin(R(:, [key, vals]), T(:, [key, vals]), Keys=key, MergeKeys=true, ...
     LeftVariables=[key, vals], RightVariables=vals);
 ref = J{:, vals + "_left"};
@@ -443,19 +468,19 @@ match = ~any(bad);
 end
 
 function T = run_step5(s)
-% Step 5 for every zone type, zone case, and time percentage, one folder each
+% Step 5 for every zone case and time percentage, one folder each. Convex
+% zones only: part 2's radial outline is too small where radials are thinned
 [~, ~, sim, cases, in] = ras_rev_info_rev1(s.rev_folder);
-[zt, c, rel] = ndgrid(1:numel(s.step5_zone_type), 1:height(cases), 1:numel(in.Run.reliability));
-n = numel(zt);
+[c, rel] = ndgrid(1:height(cases), 1:numel(in.Run.reliability));
+n = numel(c);
 rows = cell(n, 1);
 for k = 1:n                          % a few combinations
-    t = s.step5_zone_type(zt(k));
     q = cases(c(k), ["level_name", "mitigation_dB"]);
     r = in.Run.reliability(rel(k));
-    folder = fullfile(s.results_folder, "step5", compose("%s_%gdB_%gpct_%s", q.level_name, q.mitigation_dB, r, t));
-    zones = s5_read_rev_zones_rev1(s.rev_folder, sim, t, r, cases.offset_dB(c(k)));
+    folder = fullfile(s.results_folder, "step5", compose("%s_%gdB_%gpct_convex", q.level_name, q.mitigation_dB, r));
+    zones = s5_read_rev_zones_rev1(s.rev_folder, sim, "convex", r, cases.offset_dB(c(k)));
     out = s5_population_rev1([], zones, folder);
-    rows{k} = [q, table(r, t, folder, VariableNames=["reliability", "zone_type", "folder"]), out.summary];
+    rows{k} = [q, table(r, folder, VariableNames=["reliability", "folder"]), out.summary];
 end
 T = vertcat(rows{:});
 writetable(T, fullfile(s.results_folder, "step5_summary.csv"));

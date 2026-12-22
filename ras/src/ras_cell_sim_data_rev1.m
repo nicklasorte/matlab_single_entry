@@ -73,6 +73,7 @@ t.in_ratio = repmat(ras_threshold_rev1(strictest, r.FreqMHz, r.bs_bw_mhz) - ktb,
 t.bs_eirp_reductions = loc.bs_eirp_dbm;                           % NaN takes the run value
 t.grid_spacing = loc.grid_spacing_km;
 t.FreqMHz = repmat(r.FreqMHz, n, 1);                              % part 2 reads it from the row (location_sim_inputs_rev2)
+t.main_beam_halfwidth_deg = repmat(3*r.main_beam_points, n, 1);   % 0: no extra points along the boresight (part0_grid_points_rev2)
 cell_sim_data = build_cell_sim_data_rev1(app, t, run);
 col = @(name) find(matches(string(cell_sim_data(1, :)), name));
 

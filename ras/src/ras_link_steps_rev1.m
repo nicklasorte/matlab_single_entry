@@ -26,8 +26,9 @@ function [steps, link] = ras_link_steps_rev1(rev_folder, label, near_point, opts
 %     rx_idx       antenna of an array site (default 1)
 %     figure_file  a new .png name: draws the terrain profile
 %
-%   Errors: ras:LinkSteps (site not in the run, or the path loss differs
-%   from part 1's file).
+%   Errors: ras:LinkSteps (site not in the run, a point within 1 km of the
+%   antenna, where part 1 uses free-space loss instead of ITM, or a path loss
+%   that differs from part 1's file).
 %
 %   Built-ins: distance, azimuth, fspl is Phased Array/Antenna only, so
 %   free-space loss is typed in.
@@ -60,18 +61,23 @@ wgs = wgs84Ellipsoid("km");
 
 % 1. Grid
 k = opts.point_idx;
+d_all = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs);
 if isnan(k)
-    [~, k] = min(distance(near_point(1), near_point(2), bs(:, 1), bs(:, 2), wgs));
+    off = distance(near_point(1), near_point(2), bs(:, 1), bs(:, 2), wgs);
+    off(d_all < 1) = Inf;                       % ITM starts at 1 km
+    [~, k] = min(off);
+end
+if d_all(k) < 1
+    error("ras:LinkSteps", "Grid point %d is within 1 km of the antenna: part 1 uses free-space loss there.", k);
 end
 tx = bs(k, 1:3);
-d_all = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs);
 spacing = load(fullfile(folder, label + "_site_spacing.mat")).site_spacing.spacing_km;
 rows = {
     1, "grid", "Site", names(site), "", "Locations sheet"
     1, "grid", "Telescope latitude, longitude", latlon(rx), "degrees", "Locations sheet"
     1, "grid", "Telescope height above ground", num(rx(3)), "m", "rx_height_m"
-    1, "grid", "Grid points on land", num(size(bs, 1)), "", "part 0, ras_even_grid_rev1, ras_land_filter_rev1"
-    1, "grid", "Grid spacing", num(spacing), "km", "grid_spacing_km"
+    1, "grid", "Grid points on land", num(size(bs, 1)), "", "part 0, ras_land_filter_rev1"
+    1, "grid", "Grid spacing", num(spacing), "km", "grid_spacing_km, or finer: at most max_radius_km/15"
     1, "grid", "Farthest grid point", num(max(d_all)), "km", "max_radius_km"
     1, "grid", "Grid point used", num(k), "row", "closest to the requested location"
     1, "grid", "Tower latitude, longitude", latlon(tx), "degrees", "sim_array_list_bs"

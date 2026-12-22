@@ -63,15 +63,24 @@ Results go in `<rev_folder>_results`:
 | `results_summary.csv` | Zone size and population for each site, level, mitigation, and time percentage |
 | `places.csv` | Allowed EIRP and ERP at each row of `Places` |
 | `<site>_allowed_power.csv` | Allowed EIRP and ERP at every grid point |
-| `kml/` | Zones for Google Earth, convex and radial (concave) |
+| `kml/` | Convex zones for Google Earth |
+| `maps/` | Allowed EIRP maps for one-antenna sites, when `tf_plot` is true |
 
 ## How it calculates
 
 1. **Threshold.** The level in dB(W/(m²·Hz)) becomes received power in the run
    bandwidth at 0 dBi, as in Recommendation ITU-R RA.769.
-1. **Grid.** Towers sit along radials every degree, `grid_spacing_km` apart,
-   out to `max_radius_km`, with fewer radials close in. Array sites use a
-   square grid. With `land_only`, towers in the sea are dropped.
+1. **Grid.** Towers sit along radials every degree, out to `max_radius_km`,
+   with fewer radials close in. Array sites use a square grid. With
+   `land_only`, towers in the sea are dropped.
+   - **Main beam points.** The 7 GHz grid keeps every point within 3 degrees
+     of the antenna's pointing direction. A telescope is modeled with the same
+     gain in every direction, so `main_beam_points` is no unless you set it.
+   - **Spacing.** The run uses `grid_spacing_km`, or `max_radius_km`/15 when
+     that is smaller (but not below 0.25 km). `grid_spacing_km` in
+     `results_summary.csv` is the spacing used.
+   - **Density.** Points per square kilometer change with distance, so weight
+     by area before you compute a percentage or a median over the grid.
 1. **Path loss.** ITM (Longley-Rice) point to point from
    [matlab_itm](https://github.com/nicklasorte/matlab_itm), with USGS terrain.
 1. **Zone.** A grid point is in the zone when EIRP minus path loss plus
@@ -79,12 +88,23 @@ Results go in `<rev_folder>_results`:
 
 Things to know when you read the results:
 
+- **Zone shape.** Results use the convex outline around the grid points that
+  exceed the level. The pipeline's radial (concave) outline is left out: it's
+  far too small wherever radials are thinned.
 - **Search radius.** `reached_radius_limit` is true when a zone reaches the
   edge of the search area. The real zone may be larger; raise `max_radius_km`.
 - **Rounding.** Zones round the required path loss up to a whole dB, as the
   rest of this repo does. The allowed power files use the exact threshold.
 - **One path loss run covers every level**, because a higher level shifts the
   margin the same way mitigation does.
+
+## Limits
+
+- Run one computer per Rev folder.
+- The grid is cut at the lower 48 states plus 50 km. For a site outside them,
+  keep `max_radius_km` short enough that the circle doesn't reach them.
+- A search area that crosses 180 degrees longitude isn't supported.
+- Places must be at least 1 km from the telescope.
 
 ## Keep the results private
 
@@ -100,5 +120,5 @@ public repo.
 | `tests/` | Tests with made-up sites (`runtests("tests")` from this folder) |
 
 The grid, path loss, and zones run the 7 GHz pipeline's parts in
-[`p2p/src/`](../p2p/src) unchanged. Error identifiers start with `ras:`
+[`p2p/src/`](../p2p/src). Error identifiers start with `ras:`
 (pipeline) and `rasRun:` (runner).

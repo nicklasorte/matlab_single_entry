@@ -95,13 +95,13 @@ classdef test_ras_e2e_rev1 < matlab.unittest.TestCase
             L = itm_p2p_mechanism_rev1([38.5 -98.3 35], [38.5 -98.5 12], [10 50], 50, 2695, 1);
             tc.verifyEqual(r.places.pathloss_dB, L.', AbsTol=1e-9);
 
-            % KML: every level, mitigation, percentage, and type, both sites
+            % KML: every level, mitigation, and percentage, both sites
             k = dir(fullfile(r.results_folder, "kml", "*.kml"));
-            tc.verifyEqual(numel(k), 2*2*2*2);
-            g = readgeotable(fullfile(k(1).folder, "low_0dB_10pct_radial.kml"));
+            tc.verifyEqual(numel(k), 2*2*2);
+            g = readgeotable(fullfile(k(1).folder, "low_0dB_10pct_convex.kml"));
             tc.verifyEqual(sort(string(g.Name)), ["Made-up one"; "Made-up two"]);
             z = load(fullfile(rev, "K1", "K1_ITM_8_zones.mat")).zones;
-            p = z.radial{z.mitigation_dB == 0 & z.reliability == 10};
+            p = z.convex{z.mitigation_dB == 0 & z.reliability == 10};
             tc.verifyTrue(isinterior(g.Shape(string(g.Name) == "Made-up one"), geopointshape(38.5, -98.5)));
             tc.verifyEqual(area(g.Shape(string(g.Name) == "Made-up one")), ...
                 areaint(p(:, 1), p(:, 2), wgs84Ellipsoid("m")), RelTol=0.01);
@@ -132,6 +132,123 @@ classdef test_ras_e2e_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_it("workbook", wb2, "rev_folder", rev), "rasRun:RevFolderInputs");
         end
 
+        function independent_numbers(tc)
+            % Clutter, horizontal polarization, an array site with gain, and
+            % the site's own EIRP and spacing: every result again from ITM
+            % and P.2108 called here. The ID 007 has to survive the handoff.
+            v = test_ras_units_rev1.values();
+            v.Run.tf_clutter = 1;
+            v.Run.Tpol = 0;
+            v.Run.mitigation_dB = 0;
+            v.Run.grid_spacing_km = 1.2;
+            v.Levels.spfd_dbw_m2_hz = [-150; -165];
+            v.Locations.grid_spacing_km = [NaN; 1; NaN];
+            v.Locations.data_label1(1) = "007";
+            v.Places.data_label1(1) = "K2";
+            v.Places{1, ["latitude", "longitude"]} = [38.8 -99.4];
+            wb = make_ras_template_rev1(fullfile(tc.Tmp, "in4.xlsx"), v);
+            rev = fullfile(tc.Tmp, "Rev14");
+            hand = fullfile(tc.Tmp, "handoff4");
+            r = tc.run_it("workbook", wb, "rev_folder", rev, "tf_kml", false, "tf_plot", true, "make_handoff", hand);
+            T = r.summary;
+            tc.verifyEqual(unique(T.grid_spacing_km(T.data_label1 == "K2")), 1);
+            tc.verifyEqual(unique(T.grid_spacing_km(T.data_label1 == "007")), 1.2);
+            tc.verifyTrue(isfile(fullfile(r.results_folder, "maps", "007_low_50pct.png")));
+            tc.verifyFalse(isfile(fullfile(r.results_folder, "maps", "K2_low_50pct.png")), "K2 is an array");
+
+            a = readtable(fullfile(r.results_folder, "K2_allowed_power.csv"));
+            rx = [38.9 -99.5 12; 38.95 -99.45 15];
+            wgs = wgs84Ellipsoid("km");
+            thr = @(spfd) spfd + 10*log10((299792458/2695e6)^2/(4*pi)) + 70 + 30;
+            for q = [10 50]
+                t = a(a.reliability == q, :);
+                some = round(linspace(1, height(t), 12)).';
+                tx = [t.latitude(some), t.longitude(some), repmat(35, 12, 1)];
+                L = Inf(12, 1);
+                near = Inf(12, 1);
+                for m = 1:2
+                    d = distance(rx(m, 1), rx(m, 2), tx(:, 1), tx(:, 2), wgs);
+                    tc.assertGreaterThanOrEqual(d, 1);
+                    L = min(L, itm_p2p_mechanism_rev1(tx, rx(m, :), q, 50, 2695, 0, validity="warn") + p2108_terrestrial_rev1(2.695, d, q));
+                    near = min(near, d);
+                end
+                tc.verifyEqual(t.pathloss_dB(some), L, AbsTol=1e-6);
+                tc.verifyEqual(t.distance_km(some), near, AbsTol=1e-9);
+                tc.verifyEqual(t.allowed_eirp_dbm_low(some), thr(-165) - 3 + L, AbsTol=1e-6);
+                for level = ["low", "high"]                      % zones: 45 dBm, loss rounded up to 1 dB
+                    row = T(T.data_label1 == "K2" & T.level_name == level & T.reliability == q, :);
+                    spfd = -165 + 15*(level == "high");
+                    kept = t.pathloss_dB <= ceil(45 - (thr(-165) - 3)) - (spfd + 165);
+                    tc.verifyEqual(row.n_kept, nnz(kept), "points kept, " + level + " " + q);
+                    % 20 km radius: the limit is the closer of 90% and one step in
+                    tc.verifyEqual(row.reached_radius_limit, any(kept & t.distance_km > 18), "radius limit, " + level + " " + q);
+                end
+            end
+            p = r.places(r.places.reliability == 50, :);
+            L = Inf;
+            for m = 1:2
+                d = distance(rx(m, 1), rx(m, 2), 38.8, -99.4, wgs);
+                L = min(L, itm_p2p_mechanism_rev1([38.8 -99.4 35], rx(m, :), 50, 50, 2695, 0, validity="warn") + p2108_terrestrial_rev1(2.695, d, 50));
+            end
+            tc.verifyEqual(p.pathloss_dB, L, AbsTol=1e-9);
+
+            % One antenna, 3 dBi (K2's gain through its second antenna)
+            [steps, link] = ras_link_steps_rev1(rev, "K2", [38.8 -99.4], rx_idx=2);
+            val = @(name) str2double(steps.value(steps.quantity == name));
+            tc.verifyEqual(val("Received power, 50%"), 45 - link.pathloss_dB(2) + 3, AbsTol=1e-3);
+            tc.verifyEqual(val("Allowed EIRP for low, 50%"), thr(-165) - 3 + link.pathloss_dB(2), AbsTol=1e-3);
+
+            % 007's grid has the same spacing in every direction
+            bs = load(fullfile(rev, "007", "007_sim_array_list_bs.mat")).sim_array_list_bs;
+            az = azimuth(38.5, -98.5, bs(:, 1), bs(:, 2), wgs);
+            tc.verifyEqual(nnz(min(az, 360 - az) < 3.5), nnz(abs(az - 90) < 3.5), "extra points to the north");
+
+            r2 = tc.run_it("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev15"), "tf_kml", false);
+            tc.verifyTrue(r2.match);
+        end
+
+        function land_only_and_far_grid(tc)
+            % A made-up site on the Gulf coast: land_only drops points only
+            % when it's yes. A site whose grid the lower-48 clip cut stops.
+            v = test_ras_units_rev1.values();
+            v.Run.grid_spacing_km = 1;
+            v.Run.max_radius_km = 15;
+            v.Run.mitigation_dB = 0;
+            v.Run.reliability = 50;
+            v.Points = v.Points([], :);
+            v.Places = v.Places([], :);
+            v.Locations.run = [1; 0; 0];
+            v.Locations{1, ["latitude", "longitude"]} = [29.05 -95.15];
+            n = zeros(1, 2);
+            for land = [0 1]
+                v.Run.land_only = land;
+                wb = make_ras_template_rev1(fullfile(tc.Tmp, "land" + land + ".xlsx"), v);
+                rev = fullfile(tc.Tmp, "Rev2" + land);
+                tc.run_it("workbook", wb, "rev_folder", rev, "tf_kml", false);
+                n(land + 1) = size(load(fullfile(rev, "K1", "K1_sim_array_list_bs.mat")).sim_array_list_bs, 1);
+            end
+            tc.verifyLessThan(n(2), 0.9*n(1));
+            tc.verifyGreaterThan(n(2), 0.1*n(1));
+            v.Locations{1, ["latitude", "longitude"]} = [55 -131];    % southeast Alaska
+            v.Run.max_radius_km = 900;
+            v.Run.grid_spacing_km = 60;
+            wb = make_ras_template_rev1(fullfile(tc.Tmp, "far.xlsx"), v);
+            tc.verifyError(@() tc.run_it("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev22")), "ras:Grid");
+        end
+
+        function half_built_folder_is_rebuilt(tc)
+            v = test_ras_units_rev1.values();
+            wb = make_ras_template_rev1(fullfile(tc.Tmp, "in5.xlsx"), v);
+            rev = fullfile(tc.Tmp, "Rev30");
+            mkdir(rev);
+            writelines("x", fullfile(rev, "building.txt"));
+            writelines("x", fullfile(rev, "FreqMHz.mat"));            % as if the build stopped here
+            r = tc.run_it("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder");
+            tc.verifyEqual(r.status, "stopped after the Rev folder");
+            tc.verifyFalse(isfile(fullfile(rev, "building.txt")));
+            tc.verifyEqual(load(fullfile(rev, "FreqMHz.mat")).FreqMHz, 2695);
+        end
+
         function template_and_settings(tc)
             f = fullfile(tc.Tmp, "blank_from_runner.xlsx");
             r = tc.run_it("template", f);
@@ -140,6 +257,9 @@ classdef test_ras_e2e_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_it("workbook", f, "rev_folder", fullfile(tc.Tmp, "folder1")), "rasRun:Settings");
             tc.verifyError(@() tc.run_it("workbook", f, "rev_folder", fullfile(tc.Tmp, "Rev3"), ...
                 "results_folder", fullfile(tc.Tmp, "Rev3", "out")), "rasRun:Settings");
+            for name = ["Rev01", "Rev1.2", "Rev"]
+                tc.verifyError(@() tc.run_it("workbook", f, "rev_folder", fullfile(tc.Tmp, name)), "rasRun:Settings");
+            end
         end
     end
 end

@@ -211,33 +211,60 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() ras_land_filter_rev1(1, tc.Tmp, "S1", elevation_fn=sea), "ras:Land");
         end
 
-        function even_grid(tc)
-            % 5 km points on every degree within 3 degrees of a boresight of
-            % 10 degrees, and on every 8th degree elsewhere. At 40 km, one
-            % degree is 0.7 km of arc, so 5 km spacing keeps every 8th radial.
-            folder = fullfile(tc.Tmp, "S1");
-            mkdir(folder);
-            [az, d] = ndgrid(10 + [-3:3, 8:8:352], [40 45]);
-            [lat, lon] = reckon(38.5, -98.5, d(:), az(:), wgs84Ellipsoid("km"));
-            sim_array_list_bs = [lat, lon, repmat([35 40], numel(lat), 1), (1:numel(lat)).'];
-            base_protection_pts = [38.5 -98.5 12];
-            site_spacing = struct(spacing_km=5);
-            cell_sim_data = {'data_label1', 'gs_azimuth'; 'S1', 10};
-            file = fullfile(folder, "S1_sim_array_list_bs.mat");
-            save(file, "sim_array_list_bs");
-            save(fullfile(folder, "S1_base_protection_pts.mat"), "base_protection_pts");
-            save(fullfile(folder, "S1_site_spacing.mat"), "site_spacing");
-            save(fullfile(tc.Tmp, "cell_sim_data.mat"), "cell_sim_data");
-            tc.verifyEqual(ras_even_grid_rev1(1, tc.Tmp, "S1"), 12);       % 6 extra radials, 2 distances
-            got = load(file).sim_array_list_bs;
-            tc.verifySize(got, [90 5]);                                    % 45 radials, 2 distances
-            tc.verifyEqual(got(:, 5), (1:90).');
-            tc.verifyEqual(ras_even_grid_rev1(1, tc.Tmp, "S1"), 0, "a second run changed the grid");
-            % An array site is left alone
-            save(file, "sim_array_list_bs");
-            base_protection_pts = [38.5 -98.5 12; 38.6 -98.5 12];
-            save(fullfile(folder, "S1_base_protection_pts.mat"), "base_protection_pts");
-            tc.verifyEqual(ras_even_grid_rev1(1, tc.Tmp, "S1"), 0);
+        function main_beam_points_default_is_no(tc)
+            v = tc.values();
+            [csd, ~] = ras_cell_sim_data_rev1(1, tc.read_values(v));
+            col = string(csd(1, :)) == "main_beam_halfwidth_deg";
+            tc.verifyEqual(csd(2:3, col), {0; 0});
+            v.Run.main_beam_points = 1;
+            in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "mb.xlsx"), v));
+            [csd, ~] = ras_cell_sim_data_rev1(1, in);
+            tc.verifyEqual(csd(2:3, col), {3; 3});
+            v.Run.main_beam_points = "maybe";
+            tc.verify_problem(v, "(main_beam_points): ""maybe"" must be yes or no");
+        end
+
+        function values_that_only_look_like_numbers(tc)
+            v = tc.values(); v.Run.tx_height_m = "35+2i";
+            tc.verify_problem(v, "(tx_height_m): ""35+2i"" isn't a number");
+            file = make_ras_template_rev1(fullfile(tc.Tmp, "t.xlsx"), tc.values());
+            writecell({true}, file, Sheet="Run", Range="B14");
+            names = string(readcell(file, Sheet="Run", Range="A14:A14"));
+            tc.verifyError(@() read_ras_workbook_rev1(1, file), "ras:Workbook", names + " accepted TRUE");
+        end
+
+        function excel_errors_name_the_cell(tc)
+            % An error in an optional cell would otherwise read as blank and
+            % take the default. Made by editing the file's XML.
+            file = make_ras_template_rev1(fullfile(tc.Tmp, "e.xlsx"), tc.values());
+            folder = fullfile(tc.Tmp, "e");
+            unzip(file, folder);
+            sheets = extract(string(fileread(fullfile(folder, "xl", "workbook.xml"))), regexpPattern("<sheet [^>]*name=""[^""]*"""));
+            k = find(contains(sheets, """Locations"""));           % MATLAB writes sheet<k>.xml in order
+            part = fullfile(folder, "xl", "worksheets", "sheet" + k + ".xml");
+            txt = fileread(part);
+            new = regexprep(txt, "<c r=""I3""[^>]*?(/>|>.*?</c>)", "<c r=""I3"" t=""e""><v>#N/A</v></c>", "once");
+            tc.assertNotEqual(new, txt);
+            writelines(new, part);
+            bad = fullfile(tc.Tmp, "bad");
+            zip(bad, {'*', '_rels'}, folder);
+            movefile(bad + ".zip", bad + ".xlsx");
+            try
+                read_ras_workbook_rev1(1, bad + ".xlsx");
+                tc.verifyFail("an Excel error was read as blank");
+            catch err
+                tc.verifyEqual(err.identifier, 'ras:Workbook');
+                tc.verifySubstring(err.message, "Locations!I3: an Excel error");
+            end
+        end
+
+        function places_and_edges_checked_first(tc)
+            v = tc.values(); v.Places.longitude(1) = -98.505;       % 0.4 km from K1
+            tc.verify_problem(v, "Places row 2: Town, east is within 1 km of K1");
+            v = tc.values(); v.Locations.longitude(1) = 179.9;      % 20 km is 0.23 degrees here
+            tc.verify_problem(v, "Locations row 2: the search area of K1 crosses 180");
+            v = tc.values(); v.Locations.longitude(3) = 179.9;      % not run
+            tc.verifyWarningFree(@() tc.read_values(v));
         end
     end
 end

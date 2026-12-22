@@ -1,19 +1,23 @@
-function [cell_sim_data, run, cases] = ras_cell_sim_data_rev1(app, in)
+function [cell_sim_data, run, cases, in] = ras_cell_sim_data_rev1(app, in)
 %RAS_CELL_SIM_DATA_REV1 cell_sim_data, run values, and zone cases from the workbook.
-%   [cell_sim_data, run, cases] = RAS_CELL_SIM_DATA_REV1(app, in) takes the
-%   struct from read_ras_workbook_rev1 and returns
+%   [cell_sim_data, run, cases, in] = RAS_CELL_SIM_DATA_REV1(app, in) takes
+%   the struct from read_ras_workbook_rev1 and returns
 %     cell_sim_data  header row plus one row per site with run = yes
 %     run            run values for write_rev_folder_rev1
-%     cases          table, one row per protection level and mitigation:
-%                    level_name, spfd_dbw_m2_hz, offset_below_dB,
-%                    protect_dbw_m2_hz, mitigation_dB, offset_dB,
-%                    threshold_dbm (at 0 dBi, in bs_bw_mhz)
+%     cases          table, one row per protection level, EIRP case, and
+%                    mitigation: level_name, spfd_dbw_m2_hz, offset_below_dB,
+%                    protect_dbw_m2_hz, eirp_case, eirp_density_dbm_mhz,
+%                    toward_horizon_dbm_mhz, eirp_dbm, mitigation_dB,
+%                    offset_dB, threshold_dbm (at 0 dBi, in bs_bw_mhz)
+%     in             the workbook struct with the tower and search radius
+%                    filled in (ras_resolve_inputs_rev1)
 %
-%   One path loss run serves every level. The threshold in cell_sim_data is
-%   the strictest level's, and a level that is x dB higher gives the same
-%   zone as x dB of mitigation. So part 2's mitigation_dB holds
-%     offset_dB = (level - strictest level) + mitigation
-%   and cases says which level and mitigation each offset stands for.
+%   One path loss run serves every level and EIRP case. cell_sim_data has the
+%   strictest level's threshold and the highest EIRP. A level that is x dB
+%   higher, or an EIRP that is x dB lower, gives the same zone as x dB of
+%   mitigation. So part 2's mitigation_dB holds
+%     offset_dB = (level - strictest level) + (highest EIRP - EIRP) + mitigation
+%   and cases says what each offset stands for.
 %
 %   Threshold: in_ratio is set so that part0_dpa_threshold_rev1's formula
 %   gives the strictest level at the site's gain. required_pathloss rounds
@@ -27,7 +31,7 @@ function [cell_sim_data, run, cases] = ras_cell_sim_data_rev1(app, in)
 %
 %   Errors: ras:Threshold (the EIRP is already below the threshold).
 %
-%   Library: build_cell_sim_data_rev1, stable_hash_rev1.
+%   Library: ras_resolve_inputs_rev1, build_cell_sim_data_rev1, stable_hash_rev1.
 %
 %   DRAFT//PRE-DECISIONAL.
 
@@ -35,16 +39,18 @@ arguments
     app
     in (1, 1) struct
 end
+in = ras_resolve_inputs_rev1(app, in);
 r = in.Run;
 loc = in.Locations(in.Locations.run == 1, :);
 n = height(loc);
 
-% Levels by mitigations
+% Levels by EIRP cases by mitigations
 strictest = min(in.Levels.protect_dbw_m2_hz);
-[lv, mi] = ndgrid(1:height(in.Levels), 1:numel(r.mitigation_dB));
+[lv, tw, mi] = ndgrid(1:height(in.Levels), 1:height(in.Towers), 1:numel(r.mitigation_dB));
 cases = in.Levels(lv(:), ["level_name", "spfd_dbw_m2_hz", "offset_below_dB", "protect_dbw_m2_hz"]);
+cases = [cases, in.Towers(tw(:), :)];
 cases.mitigation_dB = reshape(r.mitigation_dB(mi(:)), [], 1);
-cases.offset_dB = round(cases.protect_dbw_m2_hz - strictest + cases.mitigation_dB, 6);   % 1e-6 dB: equal offsets share one zone
+cases.offset_dB = round(cases.protect_dbw_m2_hz - strictest + r.bs_eirp_dbm - cases.eirp_dbm + cases.mitigation_dB, 6);   % 1e-6 dB: equal offsets share one zone
 cases.threshold_dbm = ras_threshold_rev1(cases.protect_dbw_m2_hz, r.FreqMHz, r.bs_bw_mhz);
 
 % Run values

@@ -1,8 +1,9 @@
 function [info, folders] = setup_ras_rev1(opts)
 %SETUP_RAS_REV1 Paths and dependencies for the radio astronomy single entry pipeline.
 %   [info, folders] = SETUP_RAS_REV1() runs p2p/setup_p2p_rev1 (which
-%   downloads the pinned dependencies and lists parts 0 to 2), then adds
-%   ras/src. No addpath when deployed.
+%   downloads the pinned dependencies and lists parts 0 to 2) with the repos
+%   in ras/config/dependencies_ras_rev1.csv added, then adds ras/src. No
+%   addpath when deployed.
 %
 %   Name-value options, as setup_p2p_rev1: code_folder, add_paths.
 %
@@ -18,7 +19,8 @@ was_on = ismember(p2p_root, split(string(path), pathsep));
 if ~was_on && ~isdeployed
     addpath(p2p_root);
 end
-[info, folders] = setup_p2p_rev1(code_folder=opts.code_folder, add_paths=opts.add_paths);
+[info, folders] = setup_p2p_rev1(code_folder=opts.code_folder, ...
+    extra_csv=fullfile(ras_root, "config", "dependencies_ras_rev1.csv"), add_paths=opts.add_paths);
 if ~was_on && ~isdeployed
     rmpath(p2p_root);
 end

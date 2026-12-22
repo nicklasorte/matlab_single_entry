@@ -41,6 +41,17 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             v.Places = table(["K1"; "K3"], ["Town, east"; "Elsewhere"], [38.5; 39.3], [-98.3; -99.2], ...
                 VariableNames=["data_label1", "place_name", "latitude", "longitude"]);
         end
+
+        function v = imt_values()
+            % The same sites with the base station from imt-matlab
+            v = test_ras_units_rev1.values();
+            v.Run = rmfield(v.Run, "bs_eirp_dbm");
+            v.Run.tower_model = "imt_matlab";
+            v.Run.bs_environment = "urban";
+            v.Run.eirp_density_dbm_mhz = [30.25 34];
+            v.Run.num_mc = 20;
+            v.Locations.bs_eirp_dbm(:) = NaN;
+        end
     end
 
     methods
@@ -92,9 +103,10 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
                 read_ras_workbook_rev1(1, file);
                 tc.verifyFail("a blank template was accepted");
             catch err
-                for name = ["bs_eirp_dbm", "tx_height_m", "FreqMHz", "max_radius_km"]
+                for name = ["bs_eirp_dbm", "tx_height_m", "FreqMHz"]
                     tc.verifySubstring(err.message, "(" + name + "): blank");
                 end
+                tc.verifyFalse(contains(err.message, "max_radius_km"), "a blank radius comes from area mode");
                 tc.verifySubstring(err.message, "Locations: no sites");
                 tc.verifySubstring(err.message, "Levels: no protection levels");
             end
@@ -124,13 +136,13 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
 
         function unknown_names_are_errors(tc)
             file = make_ras_template_rev1(fullfile(tc.Tmp, "x.xlsx"), tc.values());
-            writecell({'tx_heigth_m', 30}, file, Sheet="Run", Range="A20");
+            writecell({'tx_heigth_m', 30}, file, Sheet="Run", Range="A30");
             writecell({'extra'}, file, Sheet="Levels", Range="D1");
             try
                 read_ras_workbook_rev1(1, file);
                 tc.verifyFail("unknown names were accepted");
             catch err
-                tc.verifySubstring(err.message, "Run!A20: ""tx_heigth_m""");
+                tc.verifySubstring(err.message, "Run!A30: ""tx_heigth_m""");
                 tc.verifySubstring(err.message, "Levels!1: ""extra""");
             end
         end
@@ -209,6 +221,107 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(ras_land_filter_rev1(1, tc.Tmp, "S1", elevation_fn=fake), 0, "a second run changed the grid");
             sea = @(lat, lon) deal(zeros(size(lat)), struct(source_code=zeros(size(lat), "uint8")));
             tc.verifyError(@() ras_land_filter_rev1(1, tc.Tmp, "S1", elevation_fn=sea), "ras:Land");
+        end
+
+        function tower_inputs_suit_the_model(tc)
+            v = tc.values();
+            in = tc.read_values(v);
+            tc.verifyEqual(in.Run.tower_model, "fixed");
+            v.Run.bs_eirp_dbm = NaN;
+            tc.verify_problem(v, "Run (bs_eirp_dbm): blank; tower_model fixed needs it");
+            v = tc.values(); v.Run.eirp_density_dbm_mhz = 30;
+            tc.verify_problem(v, "Run (eirp_density_dbm_mhz): tower_model fixed doesn't use it");
+            v = tc.values(); v.Run.tower_model = "imt";
+            tc.verify_problem(v, """imt"" must be fixed or imt_matlab");
+            v = tc.values(); v.Run.tower_model = "imt_matlab";
+            tc.verify_problem(v, "Run (bs_eirp_dbm): tower_model imt_matlab doesn't use it");
+            tc.verify_problem(v, "Run (bs_environment): blank; tower_model imt_matlab needs it");
+            tc.verify_problem(v, "Locations row 3 (bs_eirp_dbm): tower_model imt_matlab doesn't use it");
+            v = tc.imt_values(); v.Run.num_mc = 20.5;
+            tc.verify_problem(v, "Run (num_mc): must be a whole number");
+            v = tc.imt_values(); v.Run.bs_environment = "rural";
+            tc.verify_problem(v, """rural"" must be urban or suburban");
+        end
+
+        function base_station_eirp_matches_imt_matlab(tc)
+            % The same draws through nested parameters, a full-sphere grid,
+            % and a 7 dB lower sector peak, with the sectors summed here
+            [t, by_az, h] = ras_bs_eirp_rev1("suburban", [30 41.5], 10, num_mc=30, seed=4, activity_factor=0.5);
+            tc.verifyEqual(h, 25);
+            p = imtBandDefaultParams("2p7ghz", "suburban");
+            p.bs.maxEirpPerSector_dBm = 78;
+            o = runR23AasEirpCdfGrid(p, "numMc", 30, "seed", 4, "azGridDeg", -180:5:180, "elGridDeg", -90:30:90);
+            mw = 10.^(o.stats.mean_dBm(:, o.stats.elGrid == 0)/10);
+            tc.verifyEqual(by_az.mean_below_peak_dB, 10*log10(mw(1:end-1)) - 78, AbsTol=1e-9);
+            a = -180:5:175;
+            site = zeros(size(a));
+            for face = [0 120 240]
+                [~, i] = ismember(mod(a - face + 180, 360) - 180, a);
+                site = site + mw(i).';
+            end
+            average = 10*log10(mean(site)*0.5) - 78;                 % dB relative to one sector's peak
+            tc.verifyEqual(t.eirp_case, ["average"; "average"; "peak"; "peak"]);
+            tc.verifyEqual(t.eirp_dbm, [30 + average; 41.5 + average; 30; 41.5] + 10, AbsTol=1e-9);
+            tc.verifyEqual(t.toward_horizon_dbm_mhz, t.eirp_dbm - 10, AbsTol=1e-9);
+            full = ras_bs_eirp_rev1("suburban", 30, 10, num_mc=30, seed=4);
+            tc.verifyEqual(full.eirp_dbm(1) - t.eirp_dbm(1), 10*log10(2), AbsTol=1e-9);
+            tc.verifyEqual(full.eirp_dbm(2), t.eirp_dbm(3), "activity doesn't change the peak");
+        end
+
+        function eirp_cases_share_one_run(tc)
+            v = tc.imt_values();
+            v.Run.tx_height_m = NaN;
+            v.Run.mitigation_dB = [0 5];
+            in = tc.read_values(v);
+            [csd, run, cases, in] = ras_cell_sim_data_rev1(1, in);
+            col = @(name) string(csd(1, :)) == name;
+            tc.verifyEqual(run.tx_height_m, 20, "urban height from the model");
+            tc.verifyEqual(csd{2, col("tx_height_m")}, 20);
+            tc.verifyEqual(run.bs_eirp_reductions, 34 + 10, AbsTol=1e-9);
+            tc.verifyEqual(height(cases), 2*4*2);
+            % Every case: the run's EIRP less the offset, at the strictest
+            % threshold, has the margin of the case's own EIRP and level
+            strict = min(cases.threshold_dbm);
+            tc.verifyEqual(run.bs_eirp_reductions - cases.offset_dB - strict, ...
+                cases.eirp_dbm - cases.mitigation_dB - cases.threshold_dbm, AbsTol=2e-6);
+            tc.verifyEqual(min(cases.offset_dB), 0);
+            tc.verifyEqual(height(in.BsByAzimuth), 72);
+            q = cases(cases.eirp_case == "peak" & cases.eirp_density_dbm_mhz == 30.25 & cases.mitigation_dB == 5 & cases.level_name == "low", :);
+            tc.verifyEqual(ras_case_name_rev1(q), "low_peak_30.25dBmMHz_5dB");
+            q.eirp_case = "fixed";
+            tc.verifyEqual(ras_case_name_rev1(q), "low_5dB");
+            v.Run.tx_height_m = 28;
+            in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "h.xlsx"), v));
+            tc.verifyEqual(ras_resolve_inputs_rev1(1, in).Run.tx_height_m, 28, "a typed height wins");
+        end
+
+        function area_mode_sets_a_blank_radius(tc)
+            v = tc.values();
+            typed = ras_resolve_inputs_rev1(1, tc.read_values(v));
+            tc.verifyEqual(typed.Run.max_radius_km, 20);
+            tc.verifyEqual(typed.Run.radius_from, "workbook");
+            v.Run.max_radius_km = NaN;
+            v.Run.mitigation_dB = [3 5];
+            in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "a.xlsx"), v));
+            got = ras_resolve_inputs_rev1(1, in).Run;
+            tc.verifyEqual(got.radius_from, "area mode");
+            % K2 needs the most: 45 dBm, 3 dBi, 15 m antenna, 3 dB of mitigation at least
+            need = ceil(45 + 3 - ras_threshold_rev1(-180, 2695, 10)) - 3;
+            d = (1:0.05:1900).';
+            L = itm_area_rev1(35, 15, d, 0, 2695, 10, confidence=50, location=50, climate=7, tx_siting=1, rx_siting=0, ...
+                epsilon=15, sigma=0.005, N_0=301, polarization=1, mdvar=2, validity="off");
+            tc.verifyEqual(got.max_radius_km, 1.2*d(find(L(:) >= need, 1)), AbsTol=1.2);
+            tc.verifyGreaterThan(got.max_radius_km, 100);
+            [~, run] = ras_cell_sim_data_rev1(1, in);
+            tc.verifyEqual(run.max_itm_dist_km, got.max_radius_km);
+            tc.verifyEqual(run.array_dist_pl(end, 1), got.max_radius_km);
+            % Never past the limit, and never across 180 degrees
+            v.Run.bs_eirp_dbm = 140;
+            in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "b.xlsx"), v));
+            tc.verifyEqual(ras_resolve_inputs_rev1(1, in).Run.max_radius_km, 1900);
+            v.Locations.longitude(1) = 179;
+            in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "c.xlsx"), v));
+            tc.verifyError(@() ras_resolve_inputs_rev1(1, in), "ras:Radius");
         end
 
         function main_beam_points_default_is_no(tc)

@@ -210,6 +210,50 @@ classdef test_ras_e2e_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(r2.match);
         end
 
+        function base_station_from_imt_matlab(tc)
+            % EIRP cases from imt-matlab and a radius from area mode: each
+            % case has the zones of a fixed tower with that EIRP
+            v = test_ras_units_rev1.imt_values();
+            v.Points = v.Points([], :);
+            v.Locations.run = [1; 0; 0];
+            v.Levels.spfd_dbw_m2_hz = [-140; -150];
+            v.Run.mitigation_dB = 0;
+            v.Run.max_radius_km = NaN;
+            v.Run.grid_spacing_km = 2;
+            v.Run.tx_height_m = NaN;
+            wb = make_ras_template_rev1(fullfile(tc.Tmp, "imt.xlsx"), v);
+            hand = fullfile(tc.Tmp, "handoff_imt");
+            r = tc.run_it("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev40"), "make_handoff", hand);
+            T = r.summary;
+            tc.verifyEqual(height(T), 2*2*2*2);                       % levels, densities, cases, percentages
+            tc.verifyEqual(numel(dir(fullfile(r.results_folder, "kml", "*.kml"))), 16);
+            tc.verifyTrue(isfile(fullfile(r.rev_folder, "bs_eirp_by_azimuth.csv")));
+            km = unique(T.max_radius_km);
+            tc.verifySize(km, [1 1]);
+            a = readtable(fullfile(r.results_folder, "K1_allowed_power.csv"));
+            tc.verifyEqual(max(a.distance_km), km, AbsTol=2);
+            for k = 1:height(T)
+                x = a.("allowed_eirp_dbm_" + T.level_name(k))(a.reliability == T.reliability(k));
+                tc.verifyGreaterThanOrEqual(T.n_kept(k), nnz(x <= T.eirp_dbm(k)));
+                tc.verifyLessThanOrEqual(T.n_kept(k), nnz(x <= T.eirp_dbm(k) + 1));
+            end
+            r2 = tc.run_it("handoff_folder", hand, "rev_folder", fullfile(tc.Tmp, "Rev41"), "tf_kml", false);
+            tc.verifyTrue(r2.match);
+
+            % The highest case as a typed EIRP and radius
+            w = v;
+            w.Run = rmfield(v.Run, ["tower_model", "bs_environment", "eirp_density_dbm_mhz", "num_mc"]);
+            w.Run.bs_eirp_dbm = 44;
+            w.Run.tx_height_m = 20;
+            w.Run.max_radius_km = km;
+            wb = make_ras_template_rev1(fullfile(tc.Tmp, "same.xlsx"), w);
+            F = tc.run_it("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev42"), "tf_kml", false).summary;
+            P = T(T.eirp_case == "peak" & T.eirp_density_dbm_mhz == 34, :);
+            tc.verifyEqual(P(:, ["n_kept", "max_knn_km", "max_margin_db", "pop_convex"]), ...
+                F(:, ["n_kept", "max_knn_km", "max_margin_db", "pop_convex"]));
+            tc.verifyEqual(unique(F.eirp_case), "fixed");
+        end
+
         function land_only_and_far_grid(tc)
             % A made-up site on the Gulf coast: land_only drops points only
             % when it's yes. A site whose grid the lower-48 clip cut stops.

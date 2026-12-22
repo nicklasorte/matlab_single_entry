@@ -34,9 +34,11 @@ limits = strings(height(cols), 1);
 ranged = ismember(cols.type, ["number", "list"]);
 limits(ranged) = cols.min(ranged) + " to " + cols.max(ranged);
 limits(cols.type == "yesno") = "yes or no";
+limits(cols.type == "choice") = replace(cols.choices(cols.type == "choice"), " ", " or ");
 blank = repmat("uses the default", height(cols), 1);
 blank(cols.required) = "not allowed";
 blank(~cols.required & isnan(cols.default)) = "allowed";
+blank(cols.if_blank ~= "") = cols.if_blank(cols.if_blank ~= "");
 top = [
     "Radio astronomy single entry inputs. DRAFT//PRE-DECISIONAL", ""
     "Fill in Run, Locations, and Levels. Points and Places are optional.", ""
@@ -65,6 +67,9 @@ end
 for k = 1:height(r)
     if isfield(given, r.name(k))
         vals{k} = as_cell(given.(r.name(k)), r.type(k));
+    elseif r.type(k) == "choice" && ~isnan(r.default(k))
+        words = split(r.choices(k));
+        vals{k} = char(words(r.default(k)));
     elseif ~isnan(r.default(k))
         vals{k} = as_cell(r.default(k), r.type(k));
     else

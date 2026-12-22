@@ -15,6 +15,9 @@ function in = read_ras_workbook_rev1(app, file)
 %   Every problem in the workbook is collected, and one error lists them
 %   all by sheet and cell, for example "Run!B5 (tx_height_m): blank".
 %
+%   The tower inputs have to suit tower_model: fixed needs bs_eirp_dbm and
+%   tx_height_m; imt_matlab needs bs_environment and eirp_density_dbm_mhz.
+%
 %   A cell with an Excel error (#N/A, #REF!) is a problem too, and so is a
 %   place within 1 km of an antenna or a search area that crosses 180
 %   degrees longitude.
@@ -99,6 +102,7 @@ for name = ["Tpol", "tf_clutter"]
         bad(end + 1, 1) = "Run (" + name + "): must be 0 or 1"; %#ok<AGROW>
     end
 end
+bad = [bad; tower_problems(in)];
 if isempty(bad)
     bad = distance_problems(in);
 end
@@ -108,6 +112,7 @@ end
 % Lowest percentage first: part 0 reads the first one
 in.Run.reliability = unique(in.Run.reliability);
 in.Run.mitigation_dB = unique(in.Run.mitigation_dB);
+in.Run.eirp_density_dbm_mhz = unique(in.Run.eirp_density_dbm_mhz);
 in.Levels.protect_dbw_m2_hz = in.Levels.spfd_dbw_m2_hz - in.Levels.offset_below_dB;   % what the run uses
 in.Levels = sortrows(in.Levels, "protect_dbw_m2_hz");
 end
@@ -175,6 +180,9 @@ is_text = ismember(w.type, ["label", "text"]);
 if txt == ""
     if is_text
         v = "";
+    elseif w.type == "choice"
+        words = [split(w.choices); ""];
+        v = words(min([w.default, numel(words)]));     % NaN, no default: ""
     else
         v = w.default;
     end
@@ -190,6 +198,11 @@ switch w.type
         v = txt;
         if ~matches(txt, regexpPattern("[A-Za-z0-9_\-]+"))
             msg = """" + txt + """ can hold only letters, digits, - and _";
+        end
+    case "choice"
+        v = lower(txt);
+        if ~ismember(v, split(w.choices))
+            msg = """" + txt + """ must be " + replace(w.choices, " ", " or ");
         end
     case "yesno"
         v = NaN;
@@ -289,6 +302,41 @@ if isempty(v)
 end
 end
 
+function bad = tower_problems(in)
+% Which tower inputs go with which tower_model. An input the model doesn't
+% use is a problem, not ignored.
+bad = strings(0, 1);
+r = in.Run;
+fixed = r.tower_model ~= "imt_matlab";
+if fixed
+    need = ["bs_eirp_dbm", "tx_height_m"];
+    unused = ["bs_environment", "eirp_density_dbm_mhz"];
+else
+    need = ["bs_environment", "eirp_density_dbm_mhz"];
+    unused = "bs_eirp_dbm";
+end
+is_blank = @(name) isequal(r.(name), "") || (isnumeric(r.(name)) && all(isnan(r.(name))));
+for name = need
+    if is_blank(name)
+        bad(end + 1, 1) = "Run (" + name + "): blank; tower_model " + r.tower_model + " needs it"; %#ok<AGROW>
+    end
+end
+for name = unused
+    if ~is_blank(name)
+        bad(end + 1, 1) = "Run (" + name + "): tower_model " + r.tower_model + " doesn't use it; leave it blank"; %#ok<AGROW>
+    end
+end
+if ~fixed
+    row = in.Locations.workbook_row(~isnan(in.Locations.bs_eirp_dbm));
+    bad = [bad; "Locations row " + row + " (bs_eirp_dbm): tower_model imt_matlab doesn't use it; leave it blank"];
+    for name = ["num_mc", "seed"]
+        if r.(name) ~= round(r.(name))
+            bad(end + 1, 1) = "Run (" + name + "): must be a whole number"; %#ok<AGROW>
+        end
+    end
+end
+end
+
 function bad = distance_problems(in)
 % Checks that need good coordinates: run after every cell has passed
 bad = strings(0, 1);
@@ -299,9 +347,8 @@ for k = 1:height(run)
     if height(a) == 0
         a = run(k, :);
     end
-    % Widest longitude of a circle of the search radius
-    half = asind(min(1, sind(km2deg(in.Run.max_radius_km)) ./ cosd(a.latitude)));
-    if any(abs(a.longitude) + half >= 180)
+    % A blank radius is checked once area mode has set it (ras_resolve_inputs_rev1)
+    if ~isnan(in.Run.max_radius_km) && ras_crosses_180_rev1(a.latitude, a.longitude, in.Run.max_radius_km)
         bad(end + 1, 1) = "Locations row " + run.workbook_row(k) + ": the search area of " + run.data_label1(k) + ...
             " crosses 180 degrees longitude, which the zones can't handle; lower max_radius_km"; %#ok<AGROW>
     end

@@ -78,7 +78,7 @@ rows = {
     1, "grid", "Telescope height above ground", num(rx(3)), "m", "rx_height_m"
     1, "grid", "Grid points on land", num(size(bs, 1)), "", "part 0, ras_land_filter_rev1"
     1, "grid", "Grid spacing", num(spacing), "km", "grid_spacing_km, or finer: at most max_radius_km/15"
-    1, "grid", "Farthest grid point", num(max(d_all)), "km", "max_radius_km"
+    1, "grid", "Farthest grid point", num(max(d_all)), "km", "max_radius_km, " + num(r.max_radius_km) + " km from the " + r.radius_from
     1, "grid", "Grid point used", num(k), "row", "closest to the requested location"
     1, "grid", "Tower latitude, longitude", latlon(tx), "degrees", "sim_array_list_bs"
     1, "grid", "Tower height above ground", num(tx(3)), "m", "tx_height_m"
@@ -135,6 +135,11 @@ end
 % 6. Threshold, 7. margin, 8. allowed power
 gain = in.Locations.rx_ant_gain_dbi(in.Locations.data_label1 == label);
 eirp = csd{site + 1, string(csd(1, :)) == "bs_eirp_reductions"};
+eirp_from = "bs_eirp_dbm";
+if r.tower_model == "imt_matlab"
+    [~, top] = max(in.Towers.eirp_dbm);
+    eirp_from = "imt-matlab, the highest case: " + in.Towers.eirp_case(top) + ", " + num(in.Towers.eirp_density_dbm_mhz(top)) + " dBm/MHz";
+end
 lambda = 299792458 / (r.FreqMHz*1e6);
 thr = ras_threshold_rev1(in.Levels.protect_dbw_m2_hz, r.FreqMHz, r.bs_bw_mhz);
 rows = [rows; {
@@ -151,7 +156,7 @@ for m = 1:numel(thr)
         }]; %#ok<AGROW>
 end
 rows = [rows; {
-    7, "margin", "Tower EIRP", num(eirp), "dBm", "bs_eirp_dbm"
+    7, "margin", "Tower EIRP", num(eirp), "dBm", eirp_from
     7, "margin", "Telescope gain toward the tower", num(gain), "dBi", "rx_ant_gain_dbi"
     }];
 allowed = cell(0, 6);

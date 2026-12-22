@@ -45,14 +45,43 @@ allowed range.
 
 | Sheet | Holds |
 | --- | --- |
-| `Run` | Frequency, bandwidth, tower height and EIRP, time percentages, grid spacing, and search radius |
+| `Run` | Frequency, bandwidth, the tower (see [The tower](#the-tower)), time percentages, grid spacing, and search radius |
 | `Locations` | One row per site, with `run` set to yes or no |
 | `Points` | Optional: one row per antenna for an array site |
 | `Levels` | Protection levels as spectral power flux density, dB(W/(m²·Hz)), and an optional offset in dB below each one |
 | `Places` | Optional: towns or tower locations where you want the allowed power |
 
-Tower height, EIRP, levels, and sites have no default. The runner checks every
-cell first and lists each problem by sheet and cell.
+Tower EIRP, levels, and sites have no default. The runner checks every cell
+first and lists each problem by sheet and cell.
+
+### The tower
+
+`tower_model` on the `Run` sheet picks where the tower's EIRP comes from:
+
+- **`fixed`** (the default): `bs_eirp_dbm` and `tx_height_m` from the workbook.
+- **`imt_matlab`**: the 2.7 GHz base station in
+  [imt-matlab](https://github.com/nicklasorte/imt-matlab), whose beams follow
+  random users. You give `bs_environment` (urban or suburban) and
+  `eirp_density_dbm_mhz`, the sector's peak in dBm/MHz. The height comes from
+  the model unless you type one.
+
+`imt_matlab` gives zones for two EIRP cases:
+
+| Case | EIRP toward the telescope | Use it for |
+| --- | --- | --- |
+| `average` | Mean power of the site's three sectors at the horizon, averaged over direction, times `activity_factor` | Levels defined over a long integration time, such as RA.769's 2000 s |
+| `peak` | One sector's peak | An upper bound for one sector |
+
+The model's channel is in 2700-2800 MHz. The run assumes the same power per
+MHz in its own band.
+
+### The search radius
+
+Leave `max_radius_km` blank to size the search from ITM area mode. The runner
+finds the smooth earth distance where the loss reaches what the strictest level
+needs at the lowest time percentage, and multiplies it by 1.2, up to 1,900 km.
+Low levels can need 1,000 km or more, and a run that size takes longer. Path
+loss itself always uses terrain.
 
 ## Results
 
@@ -60,7 +89,7 @@ Results go in `<rev_folder>_results`:
 
 | File | Holds |
 | --- | --- |
-| `results_summary.csv` | Zone size and population for each site, level, mitigation, and time percentage |
+| `results_summary.csv` | Zone size and population for each site, level, EIRP case, mitigation, and time percentage |
 | `places.csv` | Allowed EIRP and ERP at each row of `Places` |
 | `<site>_allowed_power.csv` | Allowed EIRP and ERP at every grid point |
 | `kml/` | Convex zones for Google Earth |
@@ -95,8 +124,8 @@ Things to know when you read the results:
   edge of the search area. The real zone may be larger; raise `max_radius_km`.
 - **Rounding.** Zones round the required path loss up to a whole dB, as the
   rest of this repo does. The allowed power files use the exact threshold.
-- **One path loss run covers every level**, because a higher level shifts the
-  margin the same way mitigation does.
+- **One path loss run covers every level and EIRP case**, because a higher level
+  or a lower EIRP shifts the margin the same way mitigation does.
 
 ## Limits
 
@@ -115,6 +144,7 @@ public repo.
 
 | Path | What it holds |
 | --- | --- |
+| `config/` | The repos this pipeline adds, with their commits |
 | `src/` | Workbook reader and template, thresholds, land filter, and result files |
 | `setup_ras_rev1.m` | Sets the path, using `p2p/setup_p2p_rev1` |
 | `tests/` | Tests with made-up sites (`runtests("tests")` from this folder) |

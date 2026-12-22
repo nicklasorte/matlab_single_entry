@@ -3,8 +3,12 @@ function files = init_ras_rev_folder_rev1(app, workbook, rev_folder, opts)
 %   files = INIT_RAS_REV_FOLDER_REV1(app, workbook, rev_folder) reads the
 %   workbook, builds cell_sim_data, and writes the Rev folder:
 %     what write_rev_folder_rev1 writes (cell_sim_data and the run values)
-%     ras_inputs.mat   the workbook as read (ras_inputs) and the zone cases
-%     zone_cases.csv   which level and mitigation each offset stands for
+%     ras_inputs.mat   the workbook as read, with the tower and search radius
+%                      filled in (ras_inputs), and the zone cases
+%     zone_cases.csv   which level, EIRP case, and mitigation each offset
+%                      stands for
+%     bs_eirp_by_azimuth.csv   for tower_model imt_matlab, the base station's
+%                      mean EIRP at the horizon by azimuth
 %
 %   Name-value options
 %     locations  "all" (default: every site with run = yes), or data_label1
@@ -28,11 +32,15 @@ if ~isequal(opts.locations, "all")
     end
     in.Locations.run = double(ismember(in.Locations.data_label1, opts.locations));
 end
-[cell_sim_data, run, cases] = ras_cell_sim_data_rev1(app, in);
+[cell_sim_data, run, cases, in] = ras_cell_sim_data_rev1(app, in);
 files = write_rev_folder_rev1(app, rev_folder, cell_sim_data, run);
 ras_inputs = in;
 files(end + 1) = fullfile(rev_folder, "ras_inputs.mat");
 save(files(end), "ras_inputs", "cases");
 files(end + 1) = fullfile(rev_folder, "zone_cases.csv");
 writetable(cases, files(end));
+if height(in.BsByAzimuth) > 0
+    files(end + 1) = fullfile(rev_folder, "bs_eirp_by_azimuth.csv");
+    writetable(in.BsByAzimuth, files(end));
+end
 end

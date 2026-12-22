@@ -1,0 +1,2 @@
+name,url,ref,paths,purpose
+imt-matlab,https://github.com/nicklasorte/imt-matlab.git,0a9372e,matlab,"5G base station EIRP by direction (runR23AasEirpCdfGrid, 2.7 GHz option) for tower_model = imt_matlab"

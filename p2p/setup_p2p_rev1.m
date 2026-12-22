@@ -11,6 +11,8 @@ function [info, folders] = setup_p2p_rev1(opts)
 %   Name-value options
 %     code_folder  where the dependencies go (default: the folder that holds
 %                  this matlab_single_entry copy)
+%     extra_csv    another dependencies CSV with the same columns; its repos
+%                  come after the listed ones (setup_ras_rev1)
 %     add_paths    false returns the folders without adding them (tests)
 %
 %   matlab_single_entry's submodules (ext/matlab_itm, ext/FDR_itu_337) must
@@ -25,6 +27,7 @@ function [info, folders] = setup_p2p_rev1(opts)
 
 arguments
     opts.code_folder (1, 1) string = ""
+    opts.extra_csv (1, 1) string = ""
     opts.add_paths (1, 1) logical = true
 end
 
@@ -51,6 +54,9 @@ if ~src_was_on
     addpath(src_folder);
 end
 deps = p2p_read_dependencies_rev1(csv);   % every row as text (red team RT-03)
+if opts.extra_csv ~= ""
+    deps = [deps; p2p_read_dependencies_rev1(opts.extra_csv)];
+end
 if ~src_was_on
     rmpath(src_folder);
 end

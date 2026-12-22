@@ -17,7 +17,7 @@ function result = run_2695mhz_ras_rev1(varargin)
 %        (ras_run_parts_rev1).
 %     6. Writes the results to results_folder (default <rev_folder>_results):
 %        results_summary.csv    zone size and population per site, level,
-%                               mitigation, and time percentage
+%                               EIRP case, mitigation, and time percentage
 %        places.csv             allowed power at each place in the workbook
 %        <site>_allowed_power.csv   allowed power at every grid point
 %        kml/                   convex zones for Google Earth
@@ -428,7 +428,7 @@ end
 function R = read_reference(file)
 % IDs as text: a site called 007 would otherwise come back as 7
 o = detectImportOptions(file, TextType="string");
-o = setvartype(o, intersect(["data_label1", "location_name", "level_name"], string(o.VariableNames)), "string");
+o = setvartype(o, intersect(["data_label1", "location_name", "level_name", "eirp_case"], string(o.VariableNames)), "string");
 R = readtable(file, o);
 end
 
@@ -451,7 +451,8 @@ end
 function [match, diffs] = compare_with_reference(T, R)
 % Every reference row must have a result row with the same values; counts
 % and populations exactly, distances and margins to 1e-9 relative
-key = ["data_label1", "level_name", "mitigation_dB", "reliability"];
+key = ["data_label1", "level_name", "eirp_case", "eirp_density_dbm_mhz", "mitigation_dB", "reliability"];
+key = key(ismember(key, string(R.Properties.VariableNames)));       % a reference from before the EIRP cases
 vals = ["n_kept", "max_knn_km", "max_margin_db", "pop_convex"];
 J = outerjoin(R(:, [key, vals]), T(:, [key, vals]), Keys=key, MergeKeys=true, ...
     LeftVariables=[key, vals], RightVariables=vals);
@@ -471,9 +472,9 @@ function T = run_step5(s)
 n = numel(c);
 rows = cell(n, 1);
 for k = 1:n                          % a few combinations
-    q = cases(c(k), ["level_name", "mitigation_dB"]);
+    q = cases(c(k), ["level_name", "eirp_case", "eirp_density_dbm_mhz", "mitigation_dB"]);
     r = in.Run.reliability(rel(k));
-    folder = fullfile(s.results_folder, "step5", compose("%s_%gdB_%gpct_convex", q.level_name, q.mitigation_dB, r));
+    folder = fullfile(s.results_folder, "step5", ras_case_name_rev1(q) + compose("_%gpct_convex", r));
     zones = s5_read_rev_zones_rev1(s.rev_folder, sim, "convex", r, cases.offset_dB(c(k)));
     out = s5_population_rev1([], zones, folder);
     rows{k} = [q, table(r, folder, VariableNames=["reliability", "folder"]), out.summary];

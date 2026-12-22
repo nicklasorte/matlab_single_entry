@@ -39,10 +39,12 @@ has = isfinite(freq_all_mhz);
 if any(~any(has, 2))
     error("p2p:ChannelFdr", "Receiver %d has no receive frequency.", find(~any(has, 2), 1));
 end
-bw = repmat(rx_bw_mhz, 1, width(freq_all_mhz));
 fdr_all = NaN(size(freq_all_mhz));
-fdr_all(has) = fdr_receivers_rev1(app, tx_off_mhz, tx_att_db, rx_if_norm, rx_loss_db, bw(has), ...
-    abs(tx_center_mhz - freq_all_mhz(has)), tx_slope_db_dec=opts.tx_slope_db_dec, rx_slope_db_dec=opts.rx_slope_db_dec);
+for c = find(any(has, 1))        % one call per column (at most 4), so Original Freq1's values are exactly those
+    k = has(:, c);               % of a run without the later frequencies (the integration grid depends on the call)
+    fdr_all(k, c) = fdr_receivers_rev1(app, tx_off_mhz, tx_att_db, rx_if_norm, rx_loss_db, rx_bw_mhz(k), ...
+        abs(tx_center_mhz - freq_all_mhz(k, c)), tx_slope_db_dec=opts.tx_slope_db_dec, rx_slope_db_dec=opts.rx_slope_db_dec);
+end
 
 [lowest, col] = min(fdr_all, [], 2, "omitnan");
 [~, first] = max(has, [], 2);                      % the first finite column

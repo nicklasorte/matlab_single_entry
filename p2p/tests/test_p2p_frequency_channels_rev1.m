@@ -40,7 +40,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             links.("B_Original Freq2") = [7300; NaN; NaN; 7500];
         end
         function v = value(c, label, name)
-            v = c{find(string(c(:, strcmp(c(1, :), 'data_label1'))) == label), strcmp(c(1, :), name)};
+            v = c{string(c(:, strcmp(c(1, :), 'data_label1'))) == label, strcmp(c(1, :), name)};
         end
     end
 
@@ -76,8 +76,9 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             % Never above the Original Freq1 FDR
             c1 = p2p_cell_sim_data_rev1(1, wb, freq_rule="first");
             for l = ["L1_A" "L1_B" "L2_A" "L2_B" "L4_B"]
-                tc.verifyLessThanOrEqual(tc.value(c, l, 'fdr_dB'), tc.value(c1, l, 'fdr_dB') + 1e-9);
+                tc.verifyLessThanOrEqual(tc.value(c, l, 'fdr_dB'), tc.value(c1, l, 'fdr_dB'));
             end
+            tc.verifyEqual(tc.value(c, "L1_B", 'fdr_dB'), tc.value(c1, "L1_B", 'fdr_dB'));   % kept Freq1: exactly as before
             tc.verifyGreaterThan(tc.value(c1, "L1_A", 'fdr_dB'), 80);
             tc.verifyFalse(any(strcmp(c1(:, 1), 'L4_A')));                  % "first" skips it, as before
             % The lower FDR reaches the required path loss

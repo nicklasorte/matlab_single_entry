@@ -10,6 +10,7 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, "..", "src")));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, "..", "..", "src")));   % grid_points_hybrid_rev1
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, "..", "..", "lib")));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, "..", "..", "data")));  % its US clip polygon
         end
     end
 

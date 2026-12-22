@@ -39,7 +39,9 @@ function [sites, skipped] = p2p_receive_sites_rev3(app, links, opts)
 %     "no antenna data"       gain, diameter, or antenna height missing
 %     "no receive frequency"  the other end has no transmit frequency (with
 %                            freq_rule "first": its Original Freq1 is missing or 0)
-%   with one warning, p2p:SitesSkipped.
+%   with one warning, p2p:SitesSkipped. Sites that use a later frequency
+%   because Original Freq1 is blank are counted in the warning
+%   p2p:LaterFrequencyUsed.
 %
 %   Built-ins: azimuth, wgs84Ellipsoid (Mapping Toolbox).
 %
@@ -101,6 +103,10 @@ if opts.freq_rule == "lowest_fdr"   % a blank Original Freq1: use the first late
     k = find(has);
     sites.rx_freq_mhz(k) = sites.rx_freq_all_mhz(sub2ind(size(sites.rx_freq_all_mhz), k, c(k)));
     sites.freq_mhz = sites.rx_freq_mhz;
+end
+later = isfinite(sites.rx_freq_mhz) & isnan(sites.rx_freq_all_mhz(:, 1));   % red team CR-02
+if any(later)
+    warning("p2p:LaterFrequencyUsed", "%d receive sites have no Original Freq1 from the other end and use a later frequency.", nnz(later));
 end
 no_ant = ~isfinite(sites.rx_ant_gain_mb) | ~isfinite(sites.ant_diamter_m) | ~isfinite(sites.rx_height);
 no_freq = ~isfinite(sites.rx_freq_mhz) | sites.rx_freq_mhz <= 0;

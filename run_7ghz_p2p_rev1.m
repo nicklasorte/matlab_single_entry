@@ -33,7 +33,8 @@ function result = run_7ghz_p2p_rev1(varargin)
 %   needs setting except rev_folder.
 %
 %   To make a handoff after your own run, set make_handoff to an empty
-%   folder.
+%   folder. It holds the workbook and any F/B or channel table the run used:
+%   share it only with people who may have them.
 %
 %   Requirements: MATLAB R2025b or later with the Mapping and Statistics
 %   and Machine Learning toolboxes (Parallel Computing too when workers >
@@ -150,7 +151,7 @@ if s.stop_after == "rev_folder"
 end
 
 % 5. Run record, then parts 0 to 2
-record_file = write_run_record(s, info, result.pipeline_commit, wb_sha);
+record_file = write_run_record(s, info, result.pipeline_commit, wb_sha, inputs);
 fprintf("Run record: %s\n", record_file);
 if s.tf_itm_dll && s.seadlib_dir ~= ""
     setenv("SEADLIB_DIR", s.seadlib_dir);
@@ -193,7 +194,7 @@ if ~isempty(s.kml_reliability)
     fprintf("Zone KML files: %s\n", s.kml_folder);
 end
 if s.make_handoff ~= ""
-    write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5);
+    write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5, inputs);
     fprintf("Handoff written to %s\n", s.make_handoff);
 end
 result.status = "done";
@@ -424,13 +425,25 @@ run_inputs = inputs;
 save(record, "run_inputs");          % last: a Rev folder without it is rebuilt
 end
 
-function file = write_run_record(s, info, pipeline_commit, wb_sha)
+function file = write_run_record(s, info, pipeline_commit, wb_sha, inputs)
+rule = "lowest_fdr";                 % the default of p2p_cell_sim_data_rev1
+if isfield(s.cell_sim_data, "freq_rule")
+    rule = string(s.cell_sim_data.freq_rule);
+end
 names = ["matlab_release"; "computer"; "matlab_single_entry"; info.name; "workbook_file"; "workbook_sha256"; ...
     "rev_folder"; "locations"; "workers"; "tf_itm_dll"; "time"];
 [~, wb_name, wb_ext] = fileparts(s.workbook);
 values = [string(version("-release")); string(computer); pipeline_commit; info.commit; wb_name + wb_ext; wb_sha; ...
     s.rev_folder; strjoin(s.locations, " "); string(s.workers); string(s.tf_itm_dll); ...
     string(datetime("now", Format="yyyy-MM-dd HH:mm:ss"))];
+names(end + 1) = "freq_rule";        % red team CR-06
+values(end + 1) = rule;
+for name = (table_options().option + "_sha256").'
+    if isfield(inputs, name)
+        names(end + 1) = name; %#ok<AGROW>
+        values(end + 1) = inputs.(name); %#ok<AGROW>
+    end
+end
 file = fullfile(s.rev_folder, "run_record_" + string(datetime("now", Format="yyyyMMdd_HHmmss")) + ".csv");
 writetable(table(names, values, VariableNames=["item", "value"]), file, QuoteStrings="all");   % commits like 31d9312 stay text
 end
@@ -630,7 +643,7 @@ if isfile(fullfile(h, "reference_step5.csv"))
 end
 end
 
-function write_handoff(s, pipeline_commit, wb_sha, summary, step5)
+function write_handoff(s, pipeline_commit, wb_sha, summary, step5, inputs)
 h = full_path(s.make_handoff);
 if ~isfolder(h)
     mkdir(h);
@@ -647,6 +660,9 @@ for k = 1:numel(f)                   % the cell_sim_data options this run used
     if ~isempty(j) && v ~= ""            % the other computer needs the table itself (red team RT-09)
         copyfile(v, fullfile(h, tab.file(j)));
         v = tab.file(j);
+        if file_sha256(fullfile(h, v)) ~= inputs.(f(k) + "_sha256")   % red team CR-07
+            error("p2pRun:Handoff", "%s changed during the run, so the handoff wouldn't match the results.", f(k));
+        end
         names(end + 1, 1) = f(k) + "_sha256"; %#ok<AGROW>
         values(end + 1, 1) = encode_value(file_sha256(fullfile(h, v))); %#ok<AGROW>
     end

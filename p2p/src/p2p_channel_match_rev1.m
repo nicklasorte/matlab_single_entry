@@ -17,7 +17,7 @@ function [channel_id, channel_match] = p2p_channel_match_rev1(freq_mhz, bw_mhz, 
 %   channel_id     the channel for "channel"; "" otherwise, because one
 %                  center can belong to channels of several bandwidths
 %
-%   Errors: p2p:ChannelTable (missing file or column, a value that isn't a
+%   Errors: p2p:ChannelTable (missing file or column, no rows, a value that isn't a
 %   number, a blank ID, or a center and bandwidth listed twice).
 %
 %   Built-ins: ismembertol, readtable.
@@ -38,10 +38,17 @@ missing_cols = setdiff(need, string(io.VariableNames), "stable");
 if ~isempty(missing_cols)
     error("p2p:ChannelTable", "Channel table %s is missing column(s): %s.", channel_table_file, strjoin(missing_cols, ", "));
 end
-io = setvartype(io, need([1 5 6]), "string");
-io = setvartype(io, need(2:4), "double");
+io = setvartype(io, need([1 4 5 6]), "string");
+io = setvartype(io, need(2:3), "double");
 t = readtable(channel_table_file, io);
 ch = [t.freq_mhz, t.bandwidth_mhz];
+if isempty(ch)
+    error("p2p:ChannelTable", "Channel table %s has no channels.", channel_table_file);
+end
+pair = strtrim(t.pair_freq_mhz);
+if any(isnan(str2double(pair)) & ~ismissing(pair) & pair ~= "")
+    error("p2p:ChannelTable", "Channel table %s has a pair_freq_mhz that isn't a number.", channel_table_file);
+end
 if any(~isfinite(ch) | ch <= 0, "all") || any(ismissing(t.channel_id) | strtrim(t.channel_id) == "")
     error("p2p:ChannelTable", "Channel table %s has a blank channel_id, or a frequency or bandwidth that isn't a positive number.", channel_table_file);
 end

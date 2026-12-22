@@ -29,7 +29,8 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %        gmf_freq_mhz is the site's current frequency assignment (its
 %        receive frequency from the original frequencies), which sets
 %        only fdr_dB. gmf_freq_all_mhz (text) lists every assigned receive
-%        frequency, and fdr_freq_mhz is the one that set fdr_dB. With
+%        frequency, and fdr_freq_mhz is the one that set fdr_dB (with a
+%        fixed fdr_dB, it's gmf_freq_mhz). With
 %        channel_table, channel_id and channel_match describe fdr_freq_mhz.
 %   It writes nothing. Pick locations with select_cell_sim_data_rev1 and
 %   write the Rev folder with p2p_write_rev_folder_rev1;

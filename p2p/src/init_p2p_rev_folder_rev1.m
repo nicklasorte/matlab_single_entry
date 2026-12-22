@@ -4,10 +4,11 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %       workbook, rev_folder)
 %   follows init_p2p_example_rev109_github in nicklasorte/p2p_adjacent:
 %     1. Reads the links workbook (read_p2p_links_rev1) and makes one
-%        receive site per link end (p2p_receive_sites_rev1).
+%        receive site per link end (p2p_receive_sites_rev3), with every
+%        frequency the other end transmits (Original Freq1 to Freq4).
 %     2. Computes each site's FDR against the 5G base station OOBE mask
-%        (oobe_eirp_mask_rev1, fdr_mask_from_psd_rev1, fdr_receivers_rev1)
-%        at abs(tx_center_mhz - receive frequency).
+%        (oobe_eirp_mask_rev1, fdr_mask_from_psd_rev1, p2p_channel_fdr_rev1)
+%        at abs(tx_center_mhz - receive frequency), and keeps the lowest.
 %     3. Sets the rev109 receiver values (I/N, noise temperature,
 %        polarization, the ITU-R F.1245 custom pattern, keyhole).
 %     4. Builds cell_sim_data (build_cell_sim_data_rev1).
@@ -65,6 +66,12 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %     tf_itm_dll          0: matlab_itm for part 1 ITM and the area table
 %                         (terrain downloads); 1: SEADLib with C:\USGS
 %                         terrain (Windows)
+%     freq_rule           "lowest_fdr": the assigned frequency with the
+%                         lowest FDR; "first": Original Freq1 only, as
+%                         before 2026-12-22
+%     channel_table       "" (none), or a channel CSV: adds channel_id and
+%                         channel_match, and writes channel_report.csv to
+%                         the Rev folder; it changes no result
 %     tf_array_dist_pl    true
 %     area_engine         "auto" (default): follows tf_itm_dll, so part 0's
 %                         table and part 1 use the same ITM; or
@@ -143,13 +150,13 @@ files = p2p_write_rev_folder_rev1(app, rev_folder, cell_sim_data, run, skipped, 
     tf_array_dist_pl=opts.tf_array_dist_pl, area_engine=opts.area_engine, ...
     area_rx_height_m=opts.area_rx_height_m);
 
-% 7. Receivers by channel match, inside the base stations' band and outside
-% it (counts only)
+% 7. Receivers by channel match, and whether the receive channel overlaps
+% the base stations' band (counts only)
 if opts.channel_table ~= ""
     col = @(name) cell_sim_data(2:end, matches(string(cell_sim_data(1, :)), name));
     t = table(string(col("channel_match")), VariableNames="channel_match");
-    t.in_band = double(abs(cell2mat(col("fdr_freq_mhz")) - opts.tx_center_mhz) <= opts.tx_bw_mhz/2);
-    t = groupsummary(t, ["channel_match", "in_band"]);
+    t.overlaps_band = double(abs(cell2mat(col("fdr_freq_mhz")) - opts.tx_center_mhz) < (opts.tx_bw_mhz + cell2mat(col("rx_bw_mhz")))/2);
+    t = groupsummary(t, ["channel_match", "overlaps_band"]);
     t = renamevars(t, "GroupCount", "receivers");
     writetable(t, fullfile(rev_folder, "channel_report.csv"));
 end

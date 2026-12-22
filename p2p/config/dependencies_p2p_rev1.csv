@@ -1,4 +1,4 @@
 name,url,ref,paths,purpose
-matlab_antenna_patterns,https://github.com/nicklasorte/matlab_antenna_patterns.git,1f43413,src,"Antenna gain patterns (antenna_f1245_rev1, ITU-R F.1245-3; antenna_ap8_annex3_rev1, RR Appendix 8 Annex 3)"
+matlab_antenna_patterns,https://github.com/nicklasorte/matlab_antenna_patterns.git,065a4f0,src,"Antenna gain patterns (antenna_f1245_rev1, ITU-R F.1245-3; antenna_ap8_annex3_rev1, RR Appendix 8 Annex 3; antenna_f699_rev1, ITU-R F.699-9; antenna_suppression_cap_rev1 and antenna_suppression_table_rev1, FCC 101.115 and NTIA Table 5.3.5)"
 census_2020_dataset,https://github.com/nicklasorte/census_2020_dataset.git,ef60cca,data/tiger2023,"Census tract, urban area, and PEA files (TIGER/Line 2023 release) for part 2 and the population step"
 itu_p2108,https://github.com/nicklasorte/itu_p2108.git,e31f779,src,"ITU-R P.2108 clutter loss (p2108_terrestrial_rev1) for tf_clutter == 1; pinned directly instead of matlab_single_entry's ext/itu_p2108 submodule"

@@ -138,6 +138,26 @@ classdef test_part0_rev13 < matlab.unittest.TestCase
             tc.verifyEqual(tc.radial_step(rev), 20, AbsTol=1e-6);
         end
 
+        function manufacturer_fb_end_to_end(tc)
+            % PLAN_antenna_backlobe.md pass condition 8: the pattern is
+            % normalized, so boresight needs exactly required_pathloss and
+            % behind the antenna (140 to 180 degrees) required_pathloss - FB
+            % (the back gain Gmax - FB minus Gmax); the record names it.
+            rev = tc.make_rev("Rev99", struct(Antenna_Pattern_Str='manufacturer_fb', ant_fb_db=60, ...
+                fb_from_deg=140, pattern_base='itu_antenna_f1245'));
+            p2p_run_part0_rev1(1, rev);
+            a = tc.loadv(rev, "azi_required_pathloss", "azi_required_pathloss");
+            rp = tc.loadv(rev, "dpa_threshold", "required_pathloss");
+            rec = tc.loadv(rev, "rx_pattern", "rx_pattern");
+            c = load(fullfile(rev, "cell_sim_data.mat")).cell_sim_data;
+            gs = c{2, strcmp(c(1, :), 'gs_azimuth')};
+            at = @(az) a(find(abs(mod(a(:, 1) - az + 180, 360) - 180) == min(abs(mod(a(:, 1) - az + 180, 360) - 180)), 1), 2);
+            tc.verifyEqual(at(gs), rp, AbsTol=1e-9);
+            tc.verifyEqual(at(gs + 180), rp - 60, AbsTol=1e-9);
+            tc.verifyEqual(rec.used, "manufacturer_fb");
+            tc.verifyFalse(rec.fallback);
+        end
+
         function bound_points_match_factor_points(tc)
             % Test 5. Mode 1 and mode 0 (factor 8) make the same points inside
             % the shorter of the two reaches on each azimuth.

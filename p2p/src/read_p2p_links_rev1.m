@@ -7,6 +7,8 @@ function links = read_p2p_links_rev1(app, file, opts)
 %     - every column the zone pipeline uses is present
 %     - each "Study LINK ID" is present and unique
 %     - the site A and site B coordinates are present and in range
+%   The optional columns A_ and B_Original Freq2 to Freq4 are read as
+%   numbers; text in one is an error.
 %   Missing antenna data or frequencies are not errors here;
 %   p2p_receive_sites_rev1 reports them per receive site.
 %
@@ -29,7 +31,19 @@ arguments
 end
 
 o = detectImportOptions(file, Sheet=opts.sheet, VariableNamingRule="preserve");
+later = reshape(["A_Original Freq"; "B_Original Freq"] + (2:4), 1, []);   % optional, mostly blank
+later = intersect(later, string(o.VariableNames), "stable");
+o = setvartype(o, later, "string");         % detection can read a nearly empty column as text
 links = readtable(file, o);
+for name = later
+    txt = strtrim(links.(name));
+    v = str2double(txt);
+    bad = isnan(v) & ~ismissing(txt) & txt ~= "" & lower(txt) ~= "nan";
+    if any(bad)
+        error("p2p:Links", "%s, sheet ""%s"": %s has a value that isn't a number (link %d).", file, opts.sheet, name, find(bad, 1));
+    end
+    links.(name) = v;
+end
 
 missing = setdiff(p2p_link_columns(), string(links.Properties.VariableNames), "stable");
 if ~isempty(missing)

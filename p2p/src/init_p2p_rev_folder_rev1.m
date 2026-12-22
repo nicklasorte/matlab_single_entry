@@ -116,6 +116,8 @@ arguments
     opts.pattern_base (1, 1) string {mustBeMember(opts.pattern_base, ["itu_antenna_f1245", "itu_antenna_f699"])} = "itu_antenna_f1245"
     opts.fb_table (1, 1) string = ""
     opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140
+    opts.freq_rule (1, 1) string {mustBeMember(opts.freq_rule, ["lowest_fdr", "first"])} = "lowest_fdr"   % passed on (PLAN_channel_fdr.md)
+    opts.channel_table (1, 1) string = ""
     opts.tf_array_dist_pl (1, 1) logical = true
     opts.area_engine (1, 1) string {mustBeMember(opts.area_engine, ["auto", "matlab_itm", "seadlib"])} = "auto"
     opts.area_rx_height_m (1, 1) double = 30
@@ -140,4 +142,15 @@ end
 files = p2p_write_rev_folder_rev1(app, rev_folder, cell_sim_data, run, skipped, ...
     tf_array_dist_pl=opts.tf_array_dist_pl, area_engine=opts.area_engine, ...
     area_rx_height_m=opts.area_rx_height_m);
+
+% 7. Receivers by channel match, inside the base stations' band and outside
+% it (counts only)
+if opts.channel_table ~= ""
+    col = @(name) cell_sim_data(2:end, matches(string(cell_sim_data(1, :)), name));
+    t = table(string(col("channel_match")), VariableNames="channel_match");
+    t.in_band = double(abs(cell2mat(col("fdr_freq_mhz")) - opts.tx_center_mhz) <= opts.tx_bw_mhz/2);
+    t = groupsummary(t, ["channel_match", "in_band"]);
+    t = renamevars(t, "GroupCount", "receivers");
+    writetable(t, fullfile(rev_folder, "channel_report.csv"));
+end
 end

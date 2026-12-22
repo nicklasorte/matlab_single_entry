@@ -134,11 +134,13 @@ wb_sha = file_sha256(s.workbook);
 % built with the old 100 MHz carrier was reused under the 7125-7400 MHz code).
 inputs = struct(workbook_sha256=wb_sha, locations=s.locations, cell_sim_data=s.cell_sim_data, ...
     tf_itm_dll=double(s.tf_itm_dll), pipeline_commit=result.pipeline_commit);
-if isfield(s.cell_sim_data, "fb_table") && s.cell_sim_data.fb_table ~= ""
-    if ~isfile(s.cell_sim_data.fb_table)
-        error("p2pRun:Settings", "F/B table %s not found.", s.cell_sim_data.fb_table);
+for name = table_options().option.'   % the contents, not only the path (red team RT-06, CP-08)
+    if isfield(s.cell_sim_data, name) && s.cell_sim_data.(name) ~= ""
+        if ~isfile(s.cell_sim_data.(name))
+            error("p2pRun:Settings", "%s %s not found.", name, s.cell_sim_data.(name));
+        end
+        inputs.(name + "_sha256") = file_sha256(s.cell_sim_data.(name));
     end
-    inputs.fb_table_sha256 = file_sha256(s.cell_sim_data.fb_table);   % the contents, not only the path (red team RT-06)
 end
 build_or_reuse_rev_folder(s, inputs);
 result.rev_folder = s.rev_folder;
@@ -585,7 +587,8 @@ if size(c, 2) ~= 2 || ~isequal(string(c(1, :)), ["name", "value"])  % detectImpo
 end
 t = table(string(c(2:end, 1)), string(c(2:end, 2)), VariableNames=["name", "value"]);
 wb_sha = "";
-fb_sha = "";
+tab = table_options();
+tab.sha(:) = "";
 for k = 1:height(t)                  % a few dozen rows
     name = t.name(k);
     v = decode_value(t.value(k));
@@ -593,8 +596,8 @@ for k = 1:height(t)                  % a few dozen rows
         s.cell_sim_data.(extractAfter(name, "csd.")) = v;
     elseif name == "workbook_sha256"
         wb_sha = string(v);
-    elseif name == "fb_table_sha256"
-        fb_sha = string(v);
+    elseif ismember(name, tab.option + "_sha256")
+        tab.sha(tab.option + "_sha256" == name) = string(v);
     elseif name == "step5_zone_type"
         s.step5_zone_type = string(v);
     elseif ismember(name, ["step5_reliability", "step5_mitigation_dB"])
@@ -611,12 +614,12 @@ end
 if s.locations == "all"
     s.locations = "all";
 end
-if fb_sha ~= ""                      % the handoff's own copy of the F/B table (red team RT-09)
-    fb_file = string(fullfile(h, "antenna_fb_table.csv"));
-    if ~isfile(fb_file) || file_sha256(fb_file) ~= fb_sha
-        error("p2pRun:Handoff", "The F/B table in %s is missing or isn't the one run_settings.csv was made from (SHA-256 differs).", h);
+for k = find(tab.sha ~= "").'         % the handoff's own copies of the tables (red team RT-09)
+    f = string(fullfile(h, tab.file(k)));
+    if ~isfile(f) || file_sha256(f) ~= tab.sha(k)
+        error("p2pRun:Handoff", "%s in %s is missing or isn't the one run_settings.csv was made from (SHA-256 differs).", tab.file(k), h);
     end
-    s.cell_sim_data.fb_table = fb_file;
+    s.cell_sim_data.(tab.option(k)) = f;
 end
 ref_file = fullfile(h, "reference_summary.csv");
 if ~isfile(ref_file)
@@ -637,12 +640,14 @@ names = ["pipeline_ref"; "workbook_sha256"; "locations"; "tf_itm_dll"; "tf_plot"
 values = [encode_value(pipeline_commit); encode_value(wb_sha); encode_value(s.locations); encode_value(double(s.tf_itm_dll)); ...
     encode_value(logical(s.tf_plot))];
 f = string(fieldnames(s.cell_sim_data));
+tab = table_options();
 for k = 1:numel(f)                   % the cell_sim_data options this run used
     v = s.cell_sim_data.(f(k));
-    if f(k) == "fb_table" && v ~= ""     % the other computer needs the table itself (red team RT-09)
-        copyfile(v, fullfile(h, "antenna_fb_table.csv"));
-        v = "antenna_fb_table.csv";
-        names(end + 1, 1) = "fb_table_sha256"; %#ok<AGROW>
+    j = find(tab.option == f(k));
+    if ~isempty(j) && v ~= ""            % the other computer needs the table itself (red team RT-09)
+        copyfile(v, fullfile(h, tab.file(j)));
+        v = tab.file(j);
+        names(end + 1, 1) = f(k) + "_sha256"; %#ok<AGROW>
         values(end + 1, 1) = encode_value(file_sha256(fullfile(h, v))); %#ok<AGROW>
     end
     names(end + 1, 1) = "csd." + f(k); %#ok<AGROW>
@@ -655,6 +660,11 @@ if ~isempty(step5)                   % step 5 settings and results
 end
 writetable(table(names, values, VariableNames=["name", "value"]), fullfile(h, "run_settings.csv"), QuoteStrings="all");
 writetable(summary, fullfile(h, "reference_summary.csv"));
+end
+
+function t = table_options()
+% cell_sim_data options that name a file, and the file's name in a handoff
+t = table(["fb_table"; "channel_table"], ["antenna_fb_table.csv"; "channel_table.csv"], VariableNames=["option", "file"]);
 end
 
 function t = encode_value(v)

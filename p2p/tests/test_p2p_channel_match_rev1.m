@@ -59,6 +59,10 @@ classdef test_p2p_channel_match_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() p2p_channel_match_rev1(1010, 30, tc.File), "p2p:ChannelTable");
             writelines(erase(L, "bandwidth_mhz,"), tc.File);              % no bandwidth column
             tc.verifyError(@() p2p_channel_match_rev1(1010, 30, tc.File), "p2p:ChannelTable");
+            writelines(L(1), tc.File);                                    % a header only (red team CR-05)
+            tc.verifyError(@() p2p_channel_match_rev1(1010, 30, tc.File), "p2p:ChannelTable");
+            writelines([L; "X3,1300,30,abc,made up,"], tc.File);          % a pair that isn't a number
+            tc.verifyError(@() p2p_channel_match_rev1(1010, 30, tc.File), "p2p:ChannelTable");
             writelines([L; "X3,abc,30,,made up,"], tc.File);            % a frequency that isn't a number
             tc.verifyError(@() p2p_channel_match_rev1(1010, 30, tc.File), "p2p:ChannelTable");
         end

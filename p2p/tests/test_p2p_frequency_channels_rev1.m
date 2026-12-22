@@ -23,6 +23,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
 
     methods (TestMethodSetup)
         function tmp(tc)
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("p2p:LaterFrequencyUsed"));
             tc.Tmp = string(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("p2p:SitesSkipped"));
         end
@@ -129,6 +130,48 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() read_p2p_links_rev1(1, wb), "p2p:Links");
         end
 
+        function bad_frequency_cells_stop_the_read(tc)
+            % Red team CR-01 and CR-02: str2double reads "7300,7400" as
+            % 73007400 and "7300i" as complex; "7300 MHz" in Freq1 was blank
+            for name = ["B_Original Freq1", "B_Original Freq2"]
+                for v = ["7300,7400" "7300,5" "7300i" "-7300" "Inf" "7.3" "7300 MHz" "7300/7400"]
+                    links = tc.links4();
+                    links.(name) = string(links.(name));
+                    links.(name)(1) = v;
+                    wb = test_p2p_links_rev1.write_workbook(tc.Tmp, links, "Revised Table for FCC");
+                    tc.verifyError(@() read_p2p_links_rev1(1, wb), "p2p:Links", name + " = " + v);
+                end
+            end
+            % Numbers stored as text, with spaces, are read; 0 is allowed
+            links = tc.links4();
+            links.("B_Original Freq1") = [" 7600 "; "7500"; "7550.125"; "0"];
+            wb = test_p2p_links_rev1.write_workbook(tc.Tmp, links, "Revised Table for FCC");
+            t = read_p2p_links_rev1(1, wb);
+            tc.verifyEqual(t.("B_Original Freq1"), [7600; 7500; 7550.125; 0]);
+        end
+
+        function blank_first_frequency_is_reported(tc)
+            links = tc.links4(); links.workbook_row = (2:5).';
+            tc.verifyWarning(@() p2p_receive_sites_rev3(1, links), "p2p:LaterFrequencyUsed");   % L4_A
+        end
+
+        function report_counts_overlap(tc)
+            % Red team CR-03: 7410 MHz at 30 MHz spans 7395 to 7425, so it
+            % reaches the band (7125 to 7400) though its center doesn't.
+            % 7415 MHz spans 7400 to 7430: it only touches the edge.
+            links = tc.links4();
+            links = links(1, :);
+            links.("A_Original Freq1") = 7410; links.("B_Original Freq1") = 7415;
+            links.("A_Original Freq2") = NaN; links.("B_Original Freq2") = NaN;
+            wb = test_p2p_links_rev1.write_workbook(tc.Tmp, links, "Revised Table for FCC");
+            f = fullfile(tc.Tmp, "channels.csv");
+            writelines(["channel_id,freq_mhz,bandwidth_mhz,pair_freq_mhz,source_table,source_issue"; "Q7,7300,30,,made up,"], f);
+            rev = fullfile(tc.Tmp, "Rev2");
+            init_p2p_rev_folder_rev1(1, wb, rev, channel_table=f, tf_array_dist_pl=false);
+            r = readtable(fullfile(rev, "channel_report.csv"), TextType="string");
+            tc.verifyEqual([sum(r.receivers(r.overlaps_band == 1)) sum(r.receivers(r.overlaps_band == 0))], [1 1]);
+        end
+
         function channel_table_columns_and_report(tc)
             % A made-up table: 7300 at 30 MHz is Q7; 7465 is a center at 10 MHz only
             wb = test_p2p_links_rev1.write_workbook(tc.Tmp, tc.links4(), "Revised Table for FCC");
@@ -143,7 +186,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(string(tc.value(c, "L2_A", 'channel_match')), "none");
             % Sites by fdr_freq_mhz: L1_A 7300, L1_B 7465, L2_A 7500, L2_B 7200, L4_A 7500, L4_B 7300
             r = readtable(fullfile(rev, "channel_report.csv"), TextType="string");
-            n = @(m, b) sum(r.receivers(r.channel_match == m & r.in_band == b));
+            n = @(m, b) sum(r.receivers(r.channel_match == m & r.overlaps_band == b));
             tc.verifyEqual([n("channel", 1) n("center_only", 0) n("none", 0) n("none", 1)], [2 1 2 1]);
             tc.verifyEqual(sum(r.receivers), 6);
             tc.verifyFalse(any(strcmp(p2p_cell_sim_data_rev1(1, wb), 'channel_id'), "all"));

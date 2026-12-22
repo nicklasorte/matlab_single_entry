@@ -389,16 +389,29 @@ if ~isempty(zero_idx)==1
                     col_ant_pat_str_idx=find(matches(data_header,'Antenna_Pattern_Str'));
                     temp_str_ant_pattern=temp_single_cell_sim_data{col_ant_pat_str_idx};
                     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Antenna Pattern
-                    if matches(temp_str_ant_pattern,'itu_antenna_f1245')
+                    if any(matches(temp_str_ant_pattern,["itu_antenna_f1245","itu_antenna_f699","fcc_101_115_cat_a","ntia_5_3_5","manufacturer_fb"]))   %%%%%%%2026-12-22: every normalized pattern (PLAN_antenna_backlobe.md)
                         disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 214'))
                         %%%%%%%%%%%%ITU-R F.1245
                         col_ant_gain_idx=find(matches(data_header,'rx_ant_gain_mb'));
                         Gmax_dBi=temp_single_cell_sim_data{col_ant_gain_idx};
              
                         %%%%%%%Rev12: antenna_f1245_rev1 with the site's diameter and receive frequency, at the exact angle off gs_azimuth
-                        [custom_antenna_pattern,phi_deg,G_dBi]=part0_f1245_pattern_rev1(app,temp_single_cell_sim_data,data_header,FreqMHz);
+                        [custom_antenna_pattern,rx_pattern]=part0_rx_pattern_rev1(app,temp_single_cell_sim_data,data_header,FreqMHz);   %%%%%%%itu_antenna_f1245 is exactly part0_f1245_pattern_rev1's table
+                        phi_deg=rx_pattern.phi_deg;
+                        G_dBi=rx_pattern.gain_phi_dbi;
+                        for save_try=1:1:10   % bounded: an unattended server must not hang here
+                            try
+                                save(strcat(data_label1,'_rx_pattern.mat'),'rx_pattern')
+                                break
+                            catch save_err
+                                if save_try==10
+                                    rethrow(save_err)
+                                end
+                                pause(0.1)
+                            end
+                        end
                         if abs(max(custom_antenna_pattern(:,2))-Gmax_dBi)>1e-9
-                            error('p2p:Part0Pattern','%s: F.1245 peak %.4f dBi is not rx_ant_gain_mb %.4f dBi.',data_label1,max(custom_antenna_pattern(:,2)),Gmax_dBi)
+                            error('p2p:Part0Pattern','%s: %s peak %.4f dBi is not rx_ant_gain_mb %.4f dBi.',data_label1,temp_str_ant_pattern,max(custom_antenna_pattern(:,2)),Gmax_dBi)
                         end
                         % figure;
                         % hold on
@@ -414,8 +427,8 @@ if ~isempty(zero_idx)==1
                             xlabel('Elevation [Degree]')
                             ylabel('Antenna Gain')
                             grid on;
-                            title({strcat(data_label1,': itu antennaf1245')})
-                            filename1=strcat(data_label1,'_itu_antenna_f1245.png');
+                            title({strcat(data_label1,': ',temp_str_ant_pattern)},'Interpreter','none')
+                            filename1=strcat(data_label1,'_',temp_str_ant_pattern,'.png');
                             for retry_try=1:1:10   % bounded: an unattended server must not hang here
                                 try
                                     saveas(gcf,char(filename1))

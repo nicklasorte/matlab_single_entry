@@ -8,6 +8,10 @@ classdef test_part0_rev13 < matlab.unittest.TestCase
         Tmp
     end
 
+    properties (TestParameter)
+        pname = struct(f699='itu_antenna_f699', fcc='fcc_101_115_cat_a', ntia='ntia_5_3_5');
+    end
+
     methods (TestClassSetup)
         function setup(tc)
             root = fileparts(fileparts(mfilename("fullpath")));
@@ -136,6 +140,47 @@ classdef test_part0_rev13 < matlab.unittest.TestCase
             ss = tc.loadv(rev, "site_spacing", "site_spacing");
             tc.verifyEqual(ss.spacing_km, 20);
             tc.verifyEqual(tc.radial_step(rev), 20, AbsTol=1e-6);
+        end
+
+        function manufacturer_fb_end_to_end(tc)
+            % PLAN_antenna_backlobe.md pass condition 8: the pattern is
+            % normalized, so boresight needs exactly required_pathloss and
+            % behind the antenna (140 to 180 degrees) required_pathloss - FB
+            % (the back gain Gmax - FB minus Gmax); the record names it.
+            rev = tc.make_rev("Rev99", struct(Antenna_Pattern_Str='manufacturer_fb', ant_fb_db=60, ...
+                fb_from_deg=140, pattern_base='itu_antenna_f1245'));
+            p2p_run_part0_rev1(1, rev);
+            a = tc.loadv(rev, "azi_required_pathloss", "azi_required_pathloss");
+            rp = tc.loadv(rev, "dpa_threshold", "required_pathloss");
+            rec = tc.loadv(rev, "rx_pattern", "rx_pattern");
+            c = load(fullfile(rev, "cell_sim_data.mat")).cell_sim_data;
+            gs = c{2, strcmp(c(1, :), 'gs_azimuth')};
+            at = @(az) a(find(abs(mod(a(:, 1) - az + 180, 360) - 180) == min(abs(mod(a(:, 1) - az + 180, 360) - 180)), 1), 2);
+            tc.verifyEqual(at(gs), rp, AbsTol=1e-9);
+            tc.verifyEqual(at(gs + 180), rp - 60, AbsTol=1e-9);
+            tc.verifyEqual(rec.used, "manufacturer_fb");
+            tc.verifyFalse(rec.fallback);
+        end
+
+        function each_new_name_end_to_end(tc, pname)
+            % Red team RT-03: pass condition 8 for every new name, not only
+            % manufacturer_fb. Boresight needs exactly required_pathloss;
+            % behind the antenna required_pathloss + (back gain - Gmax).
+            rev = tc.make_rev("Rev" + (9000 + strlength(pname)), struct(Antenna_Pattern_Str=pname, ...
+                pattern_base='itu_antenna_f1245'));
+            p2p_run_part0_rev1(1, rev);
+            a = tc.loadv(rev, "azi_required_pathloss", "azi_required_pathloss");
+            rp = tc.loadv(rev, "dpa_threshold", "required_pathloss");
+            rec = tc.loadv(rev, "rx_pattern", "rx_pattern");
+            c = load(fullfile(rev, "cell_sim_data.mat")).cell_sim_data;
+            gs = c{2, strcmp(c(1, :), 'gs_azimuth')};
+            gmax = c{2, strcmp(c(1, :), 'rx_ant_gain_mb')};
+            dist = @(az) abs(mod(a(:, 1) - az + 180, 360) - 180);
+            at = @(az) a(find(dist(az) == min(dist(az)), 1), 2);
+            tc.verifyEqual(at(gs), rp, AbsTol=1e-9);
+            tc.verifyEqual(at(gs + 180), rp + rec.back_gain_dbi - gmax, AbsTol=1e-9);
+            tc.verifyTrue(rec.cap_applied || pname == "itu_antenna_f699");
+            tc.verifyEqual(rec.used, string(pname));
         end
 
         function bound_points_match_factor_points(tc)

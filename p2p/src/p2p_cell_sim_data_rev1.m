@@ -5,13 +5,16 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %   receive site (two per link, FDD), as init_p2p_example_rev109_github
 %   (nicklasorte/p2p_adjacent) does:
 %     1. Reads the links (read_p2p_links_rev1) and makes one receive site
-%        per link end (p2p_receive_sites_rev1). Sites with no antenna data
+%        per link end (p2p_receive_sites_rev2, with the antenna
+%        manufacturer and model). With fb_table, joins each site's
+%        front-to-back ratio (p2p_antenna_fb_join_rev1). Sites with no antenna data
 %        or no receive frequency go in skipped, with the reason.
 %     2. Computes each site's FDR against the 5G base station OOBE mask
 %        (oobe_eirp_mask_rev1, fdr_mask_from_psd_rev1, fdr_receivers_rev1)
 %        at abs(tx_center_mhz - receive frequency), or sets it to fdr_dB.
 %     3. Sets the rev109 receiver values (I/N, noise temperature,
-%        polarization, the ITU-R F.1245 custom pattern, keyhole).
+%        polarization, the antenna pattern name (antenna_pattern, default
+%        the ITU-R F.1245 pattern), its base and fb_from_deg, keyhole).
 %     4. Builds cell_sim_data (build_cell_sim_data_rev1), with
 %        dpa_threshold and required_pathloss, and the run inputs in every
 %        row (reliability, confidence, FreqMHz, Tpol, grid_spacing,
@@ -27,7 +30,12 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %
 %   Name-value options: the build options of init_p2p_rev_folder_rev1
 %   (everything except data_label1, tf_array_dist_pl, area_engine, and
-%   area_rx_height_m), with the same defaults.
+%   area_rx_height_m), with the same defaults, and the antenna pattern
+%   options (PLAN_antenna_backlobe.md): antenna_pattern
+%   ("itu_antenna_f1245"; also itu_antenna_f699, fcc_101_115_cat_a,
+%   ntia_5_3_5, manufacturer_fb, itu_antenna_appendix8_annex3),
+%   pattern_base ("itu_antenna_f1245"), fb_table ("": none), fb_from_deg
+%   (140).
 %
 %   Outputs
 %     cell_sim_data  header row plus one row per receive site
@@ -67,11 +75,18 @@ arguments
     opts.tf_clutter (1, 1) double = 0
     opts.max_itm_dist_km (1, 1) double = 500
     opts.tf_itm_dll (1, 1) double {mustBeMember(opts.tf_itm_dll, [0 1])} = 0
+    opts.antenna_pattern (1, 1) string {mustBeMember(opts.antenna_pattern, ["itu_antenna_f1245", "itu_antenna_f699", "fcc_101_115_cat_a", "ntia_5_3_5", "manufacturer_fb", "itu_antenna_appendix8_annex3"])} = "itu_antenna_f1245"   % Antenna_Pattern_Str for every site (PLAN_antenna_backlobe.md)
+    opts.pattern_base (1, 1) string {mustBeMember(opts.pattern_base, ["itu_antenna_f1245", "itu_antenna_f699"])} = "itu_antenna_f1245"      % the pattern the FCC, NTIA, and F/B caps lower (Nick, 2026-12-22)
+    opts.fb_table (1, 1) string = ""                           % sourced F/B CSV; "" adds no ant_fb_db
+    opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140   % F/B is defined at 180 +/- 40 degrees (Nick, 2026-12-22)
 end
 
 % 1. Links to receive sites
 links = read_p2p_links_rev1(app, workbook, sheet=opts.sheet);
-[sites, skipped] = p2p_receive_sites_rev1(app, links);
+[sites, skipped] = p2p_receive_sites_rev2(app, links);   % rev2: antenna manufacturer and model
+if opts.fb_table ~= ""
+    sites = p2p_antenna_fb_join_rev1(sites, opts.fb_table);   % ant_fb_db, ant_fb_source
+end
 % 2. FDR against the base station OOBE mask, or one value for every site
 if isempty(opts.fdr_dB)
     [off, eirp] = oobe_eirp_mask_rev1(app, opts.tx_bw_mhz, opts.tx_center_mhz, opts.cond_pwr_dbm, opts.oobe_seg);
@@ -89,7 +104,9 @@ sites.in_ratio = repmat(opts.in_ratio_db, n, 1);
 sites.Noise_TempK = repmat(opts.noise_temp_k, n, 1);
 sites.X_POL_dB = repmat(opts.x_pol_db, n, 1);
 sites.TF_Custom_Ant_Pattern = ones(n, 1);
-sites.Antenna_Pattern_Str = repmat("itu_antenna_f1245", n, 1);
+sites.Antenna_Pattern_Str = repmat(opts.antenna_pattern, n, 1);
+sites.pattern_base = repmat(opts.pattern_base, n, 1);
+sites.fb_from_deg = repmat(opts.fb_from_deg, n, 1);
 sites.tf_keyhole_ant = ones(n, 1);
 sites.system_name = repmat("7 GHz P2P", n, 1);
 [~, name, ext] = fileparts(workbook);

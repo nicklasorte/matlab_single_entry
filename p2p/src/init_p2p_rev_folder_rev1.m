@@ -112,6 +112,10 @@ arguments
     opts.tf_clutter (1, 1) double = 0
     opts.max_itm_dist_km (1, 1) double = 500
     opts.tf_itm_dll (1, 1) double {mustBeMember(opts.tf_itm_dll, [0 1])} = 0
+    opts.antenna_pattern (1, 1) string {mustBeMember(opts.antenna_pattern, ["itu_antenna_f1245", "itu_antenna_f699", "fcc_101_115_cat_a", "ntia_5_3_5", "manufacturer_fb", "itu_antenna_appendix8_annex3"])} = "itu_antenna_f1245"   % passed to p2p_cell_sim_data_rev1 (PLAN_antenna_backlobe.md)
+    opts.pattern_base (1, 1) string {mustBeMember(opts.pattern_base, ["itu_antenna_f1245", "itu_antenna_f699"])} = "itu_antenna_f1245"
+    opts.fb_table (1, 1) string = ""
+    opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140
     opts.tf_array_dist_pl (1, 1) logical = true
     opts.area_engine (1, 1) string {mustBeMember(opts.area_engine, ["auto", "matlab_itm", "seadlib"])} = "auto"
     opts.area_rx_height_m (1, 1) double = 30

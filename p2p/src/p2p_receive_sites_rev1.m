@@ -1,5 +1,7 @@
 function [sites, skipped] = p2p_receive_sites_rev1(app, links)
 %P2P_RECEIVE_SITES_REV1 One receive site per link end, in cell_sim_data column names.
+%   Superseded by p2p_receive_sites_rev2 (adds the antenna manufacturer and
+%   model), 2026-12-22.
 %   [sites, skipped] = P2P_RECEIVE_SITES_REV1(app, links) turns the links
 %   table from read_p2p_links_rev1 into one row per receive site. Each link
 %   is frequency-division duplex, so it has two receivers:

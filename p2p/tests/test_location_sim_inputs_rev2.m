@@ -25,6 +25,18 @@ classdef test_location_sim_inputs_rev2 < matlab.unittest.TestCase
             tc.verifyEqual(s.grid_spacing, 20);                   % rev1 fields still there
         end
 
+        function site_spacing_defaults(tc)
+            % PLAN_sim_size.md 2026-12-22: 15 steps across the area-mode
+            % distance, 0.25 km floor; the row wins; both must be positive
+            s = location_sim_inputs_rev2(1, {'S1'}, {'data_label1'}, tc.rev_inputs());
+            tc.verifyEqual([s.steps_per_distance s.min_spacing_km], [15 0.25]);
+            hdr = {'data_label1'; 'steps_per_distance'; 'min_spacing_km'};
+            s = location_sim_inputs_rev2(1, {'S1', 10, 0.5}, hdr, tc.rev_inputs());
+            tc.verifyEqual([s.steps_per_distance s.min_spacing_km], [10 0.5]);
+            tc.verifyError(@() location_sim_inputs_rev2(1, {'S1', 0, 0.5}, hdr, tc.rev_inputs()), "p2p:SimInputs");
+            tc.verifyError(@() location_sim_inputs_rev2(1, {'S1', 10, 0}, hdr, tc.rev_inputs()), "p2p:SimInputs");
+        end
+
         function row_values_win(tc)
             hdr = {'data_label1'; 'sizing_mode'; 'bound_margin_db'; 'bound_height_factor'};
             s = location_sim_inputs_rev2(1, {'S1', 1, 12, 3}, hdr, tc.rev_inputs());

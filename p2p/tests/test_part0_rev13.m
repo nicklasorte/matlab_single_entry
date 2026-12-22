@@ -52,6 +52,17 @@ classdef test_part0_rev13 < matlab.unittest.TestCase
             az = azimuth(pp(1), pp(2), pts(:, 1), pts(:, 2), ell);
             d = distance(pp(1), pp(2), pts(:, 1), pts(:, 2), ell);
         end
+        function step = radial_step(rev)
+            % Spacing between points on the radial with the most points
+            pp = test_part0_rev13.loadv(rev, "base_protection_pts", "base_protection_pts");
+            b = test_part0_rev13.loadv(rev, "sim_array_list_bs", "sim_array_list_bs");
+            [az, d] = test_part0_rev13.az_dist(pp, b);
+            [u, ~, g] = uniquetol(mod(az, 360), 1e-6, DataScale=1);
+            [~, top] = max(accumarray(g, 1));
+            dd = sort(d(g == top));
+            step = median(diff(dd));
+            assert(numel(u) > 1 && numel(dd) > 2, "too few points on a radial");
+        end
         function r = reach_at(keyhole, az)
             % Reach of the keyhole row nearest each azimuth (wrap-aware)
             off = abs(mod(az(:) - keyhole(:, 1).' + 180, 360) - 180);
@@ -96,6 +107,35 @@ classdef test_part0_rev13 < matlab.unittest.TestCase
             cell_sim_data = cs; save(fullfile(rev, "cell_sim_data.mat"), "cell_sim_data");
             p2p_run_part0_rev1(1, rev);                 % the row changed, so part 0 recomputes (RT-03)
             tc.verifyEqual(tc.loadv(rev, "base_protection_pts", "base_protection_pts"), pp);
+        end
+
+        function site_spacing_from_area_mode(tc)
+            % PLAN_sim_size.md 2026-12-22, test 3. The fixture runs at 20 km
+            % with factor 2, so the area-mode distance on each azimuth is
+            % reach / 2. The site's spacing is min(20, max(0.25, d_max/15)),
+            % saved in _site_spacing.mat, and the grid uses it: points on a
+            % radial are that far apart.
+            rev = tc.make_rev("Rev97", struct());
+            p2p_run_part0_rev1(1, rev);
+            k = tc.loadv(rev, "wider_keyhole", "wider_keyhole");
+            ss = tc.loadv(rev, "site_spacing", "site_spacing");
+            d_max = max(k(:, 3)) / 2;
+            tc.assertLessThan(d_max, 300, "the synthetic site needs d_max under 15 x 20 km for this test");
+            tc.verifyEqual(ss.d_max_km, d_max, AbsTol=1e-9);
+            tc.verifyEqual(ss.run_spacing_km, 20);
+            tc.verifyEqual([ss.steps_per_distance ss.min_spacing_km], [15 0.25]);
+            tc.verifyEqual(ss.spacing_km, max(0.25, d_max / 15), AbsTol=1e-12);
+            tc.verifyEqual(tc.radial_step(rev), ss.spacing_km, AbsTol=1e-6);
+        end
+
+        function site_spacing_floor_keeps_run_spacing(tc)
+            % PLAN_sim_size.md 2026-12-22, test 2. A floor at the run
+            % spacing (min_spacing_km = 20) keeps today's 20 km grid.
+            rev = tc.make_rev("Rev98", struct(min_spacing_km=20));
+            p2p_run_part0_rev1(1, rev);
+            ss = tc.loadv(rev, "site_spacing", "site_spacing");
+            tc.verifyEqual(ss.spacing_km, 20);
+            tc.verifyEqual(tc.radial_step(rev), 20, AbsTol=1e-6);
         end
 
         function bound_points_match_factor_points(tc)

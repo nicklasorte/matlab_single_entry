@@ -89,6 +89,18 @@ classdef test_init_p2p_rev_folder_rev1 < matlab.unittest.TestCase
             tc.verifyGreaterThan(max(abs(g(d_old, 'fdr_dB') - g(d_exp, 'fdr_dB'))), 1);
         end
 
+        function default_scale_factor_is_7(tc)
+            % PLAN_sim_size.md 2026-12-22 (Nick: factor 7): both builders put
+            % sim_scale_factor 7 in every row when it isn't given
+            tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture(["p2p:SitesSkipped", "single_entry:OOBEOverlap"]));
+            g = @(c, name) cell2mat(c(2:end, strcmp(c(1, :), name)));
+            c = init_p2p_rev_folder_rev1(1, tc.Workbook, fullfile(tmp, "Rev12"), tf_array_dist_pl=false);
+            tc.verifyEqual(unique(g(c, 'sim_scale_factor')), 7);
+            d = p2p_cell_sim_data_rev1(1, tc.Workbook);
+            tc.verifyEqual(unique(g(d, 'sim_scale_factor')), 7);
+        end
+
         function co_channel_fdr(tc)
             % fdr_dB=0: every site gets 0 dB, and required path loss rises by
             % the mask FDR it replaces (within the ceil rounding).

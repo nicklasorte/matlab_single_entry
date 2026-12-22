@@ -35,6 +35,17 @@ classdef test_part2_helpers_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(p2_nearest_azimuth_rev1(az, [359.6; 0.4; 300; 358.9]), [1; 1; 4; 5]);
         end
 
+        function nearest_azimuth_near_duplicates(tc)
+            % Red team RT-06 (2026-12-21): a 0.1 degree table plus a 45.3
+            % row typed separately, 7e-15 from the table's own 45.3 row.
+            % Treated as one azimuth (first row wins), no error: query 45.31
+            % gets the first 45.3 row (454, 1-based), query 45.36 the 45.4
+            % row.
+            az = [(0:0.1:359.9).'; 45.3];
+            tc.assumeTrue(abs(az(454) - az(end)) > 0 && abs(az(454) - az(end)) < 1e-12);
+            tc.verifyEqual(p2_nearest_azimuth_rev1(az, [45.31; 45.36]), [454; 455]);
+        end
+
         function nearest_azimuth_repeats_and_ties(tc)
             % Part 0's non-custom table repeats an azimuth (P2-06): the first
             % row wins. A tie goes to the lower azimuth, as nearestpoint_app

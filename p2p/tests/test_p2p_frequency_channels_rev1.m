@@ -154,6 +154,10 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             links = tc.links4(); links.workbook_row = (2:5).';
             warning("on", "p2p:LaterFrequencyUsed");      % the setup silences it; its fixture restores the state
             tc.verifyWarning(@() p2p_receive_sites_rev3(1, links), "p2p:LaterFrequencyUsed");   % L4_A
+            % A one-way link (the far end transmits on 0 MHz only) isn't counted
+            links = links([1 2 4], :); links.("B_Original Freq2") = [NaN; NaN; NaN];
+            [~, skipped] = tc.verifyWarningFree(@() p2p_receive_sites_rev3(1, links));   % p2p:SitesSkipped is silenced
+            tc.verifyEqual(skipped.reason, "no receive frequency");
         end
 
         function report_counts_overlap(tc)

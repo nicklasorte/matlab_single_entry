@@ -104,7 +104,7 @@ if opts.freq_rule == "lowest_fdr"   % a blank Original Freq1: use the first late
     sites.rx_freq_mhz(k) = sites.rx_freq_all_mhz(sub2ind(size(sites.rx_freq_all_mhz), k, c(k)));
     sites.freq_mhz = sites.rx_freq_mhz;
 end
-later = isfinite(sites.rx_freq_mhz) & isnan(sites.rx_freq_all_mhz(:, 1));   % red team CR-02
+later = sites.rx_freq_mhz > 0 & isnan(sites.rx_freq_all_mhz(:, 1));   % red team CR-02
 if any(later)
     warning("p2p:LaterFrequencyUsed", "%d receive sites have no Original Freq1 from the other end and use a later frequency.", nnz(later));
 end

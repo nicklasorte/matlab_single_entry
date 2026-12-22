@@ -61,13 +61,18 @@ classdef test_part0_appendix8_pattern_rev1 < matlab.unittest.TestCase
             tc.verifyFalse(contains(code, "itu_antenna_appendix8_annex3_rev2("));
         end
 
-        function library_pinned_at_1f43413(tc)
+        function library_pinned_with_f699(tc)
+            % The pin moved from 1f43413 (D/lambda-based Appendix 8) to 065a4f0,
+            % which builds on it and adds F.699-9 and the suppression caps
+            % (PLAN_antenna_backlobe.md, 2026-12-22)
             root = fileparts(fileparts(mfilename("fullpath")));
             txt = readlines(fullfile(root, "config", "dependencies_p2p_rev1.csv"));
             row = txt(startsWith(txt, "matlab_antenna_patterns,"));
             tc.verifyNumElements(row, 1);
             f = split(row, ",");
-            tc.verifyEqual(f(3), "1f43413");
+            tc.verifyEqual(f(3), "065a4f0");
+            tc.verifyNotEmpty(which("antenna_f699_rev1"));
+            tc.verifyNotEmpty(which("antenna_ap8_annex3_rev1"));
         end
     end
 end

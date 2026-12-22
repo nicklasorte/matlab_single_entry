@@ -770,7 +770,7 @@ if ~isempty(zero_idx)==1
                 end
                 probe_points=p2p_probe_points_rev1(app,wider_keyhole,base_protection_pts,anchor_deg=probe_anchor,max_dist_km=sim_inputs.max_itm_dist_km,tx_height_m=tx_height_m);
                 probe_idx=[false(size(grid_points,1),1);true(size(probe_points,1),1)];
-                grid_points=[grid_points;probe_points];
+                grid_points=[grid_points;probe_points]; %#ok<AGROW> rebuilt for each location, not grown across the loop
 
                 [num_tx,~]=size(grid_points)
                 sim_array_list_bs=horzcat(grid_points,NaN(num_tx,2));

@@ -215,14 +215,18 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
         end
 
         function east_radial_measured_on_wgs84(tc)
-            % RT-01: reach 99.9 km everywhere, 10 km grid. The 90 degree
-            % radial's last point is 90 km out on WGS84 (89.78 km on a
-            % sphere); limit min(0.9*99.9, 99.9 - 10) = 89.9 km, so all
+            % RT-01: reach 99.9 km everywhere, 10 km grid. The radial
+            % nearest due east (the grid thins radials to about one per grid
+            % step of arc) ends 90 km out on WGS84, about 89.8 km on a
+            % sphere; limit min(0.9*99.9, 99.9 - 10) = 89.9 km, so all
             % points kept on it fails.
             rx = [38.5 -100 10];
             table = [(0:359).', zeros(360, 1), repmat(99.9, 360, 1)];
             [bs, d, az] = test_p2_boundary_check_rev1.real_grid(rx, table, 10, 0);
-            on = abs(az - 90) < 1e-6;
+            ends = unique(round(az(abs(d - 90) < 1e-6), 6));
+            [~, i] = min(abs(ends - 90));
+            tc.assumeLessThan(abs(ends(i) - 90), 10);
+            on = abs(az - ends(i)) < 1e-6;
             tc.assumeEqual(max(d(on)), 90, AbsTol=1e-6);
             b = p2_boundary_check_rev1(bs, rx, -10 + 20*on, 0, table, 10);
             tc.verifyEqual(b.status, "insufficient");

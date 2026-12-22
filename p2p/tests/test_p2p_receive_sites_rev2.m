@@ -15,6 +15,7 @@ classdef test_p2p_receive_sites_rev2 < matlab.unittest.TestCase
         function model_from_the_receive_end(tc)
             % The receiver at site A uses the A antenna; at site B, the B antenna
             links = test_p2p_links_rev1.synthetic_links();
+            links.workbook_row = (2:5).';   % read_p2p_links_rev1 adds it
             links.A_ANT_MF = ["MakerA"; "MakerA"; ""; "MakerC"];
             links.A_ANT_MODEL = ["A-1"; "A-2"; ""; "A-4"];
             links.B_ANT_MF = ["MakerB"; "MakerB"; ""; "MakerC"];
@@ -28,6 +29,7 @@ classdef test_p2p_receive_sites_rev2 < matlab.unittest.TestCase
         function columns_optional(tc)
             % RP-02: a workbook without the columns gives blank model and manufacturer
             links = test_p2p_links_rev1.synthetic_links();
+            links.workbook_row = (2:5).';   % read_p2p_links_rev1 adds it
             s = p2p_receive_sites_rev2(1, links);
             tc.verifyEqual(unique(s.ant_model), "");
             tc.verifyEqual(unique(s.ant_manufacturer), "");
@@ -35,6 +37,7 @@ classdef test_p2p_receive_sites_rev2 < matlab.unittest.TestCase
 
         function same_as_rev1_otherwise(tc)
             links = test_p2p_links_rev1.synthetic_links();
+            links.workbook_row = (2:5).';   % read_p2p_links_rev1 adds it
             [s1, k1] = p2p_receive_sites_rev1(1, links);
             [s2, k2] = p2p_receive_sites_rev2(1, links);
             tc.verifyEqual(s2(:, s1.Properties.VariableNames), s1);

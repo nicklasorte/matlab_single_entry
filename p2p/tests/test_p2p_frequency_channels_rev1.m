@@ -152,6 +152,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
 
         function blank_first_frequency_is_reported(tc)
             links = tc.links4(); links.workbook_row = (2:5).';
+            warning("on", "p2p:LaterFrequencyUsed");      % the setup silences it; its fixture restores the state
             tc.verifyWarning(@() p2p_receive_sites_rev3(1, links), "p2p:LaterFrequencyUsed");   % L4_A
         end
 

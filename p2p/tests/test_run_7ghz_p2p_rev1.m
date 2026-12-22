@@ -143,6 +143,29 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(r.pipeline_commit, extractBefore(newer, 8));
         end
 
+        function rev_folder_refused_at_another_commit(tc)
+            % Red team RT-03 (2026-12-21): a Rev folder built at one pipeline
+            % commit isn't reused at another, even with the same workbook
+            % and settings: its cell_sim_data came from the other commit's
+            % defaults (for example the old 100 MHz carrier at 7350 MHz).
+            remote = fullfile(tc.Tmp, "remote");
+            gitclone(tc.Repo, remote);
+            fid = fopen(fullfile(remote, "NEWER.txt"), "w"); fprintf(fid, "newer\n"); fclose(fid);
+            g = gitrepo(remote);
+            add(g, fullfile(remote, "NEWER.txt"));
+            commit(g, Message="A newer commit");
+            newer = test_run_7ghz_p2p_rev1.head(remote);
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            rev = fullfile(tc.Tmp, "Rev5");
+            code = fullfile(tc.Tmp, "code");
+            tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", ...
+                "pipeline_url", remote, "code_folder", code);                          % built at tc.Head
+            tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", ...
+                "pipeline_url", remote, "code_folder", code);                          % same commit: reused
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", ...
+                "pipeline_url", remote, "code_folder", code, "pipeline_ref", newer), "p2pRun:RevFolderInputs");
+        end
+
         function rev_folder_built_reused_or_refused(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             rev = fullfile(tc.Tmp, "Rev3");

@@ -67,6 +67,28 @@ classdef test_init_p2p_rev_folder_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(s.tf_itm_dll, 0);   % matlab_itm is the default
         end
 
+        function defaults_are_the_7125_7400_band(tc)
+            % Red team RT-02 (2026-12-21): the defaults of both builders equal
+            % an explicit call for base stations on all of 7125-7400 MHz:
+            % 275 MHz at 7262.5 MHz, 37.5 + 10log10(275/100) = 41.893 dBm.
+            % FDR and bs_eirp_reductions must match exactly.
+            tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture(["p2p:SitesSkipped", "single_entry:OOBEOverlap"]));
+            band = {"tx_bw_mhz", 275, "tx_center_mhz", 7262.5, "cond_pwr_dbm", 37.5 + 10*log10(275/100)};
+            g = @(c, name) cell2mat(c(2:end, strcmp(c(1, :), name)));
+            c_def = init_p2p_rev_folder_rev1(1, tc.Workbook, fullfile(tmp, "Rev10"), tf_array_dist_pl=false);
+            c_exp = init_p2p_rev_folder_rev1(1, tc.Workbook, fullfile(tmp, "Rev11"), band{:}, tf_array_dist_pl=false);
+            tc.verifyEqual(g(c_def, 'fdr_dB'), g(c_exp, 'fdr_dB'), "init_p2p_rev_folder_rev1 FDR");
+            tc.verifyEqual(g(c_def, 'bs_eirp_reductions'), g(c_exp, 'bs_eirp_reductions'), "init_p2p_rev_folder_rev1 EIRP");
+            d_def = p2p_cell_sim_data_rev1(1, tc.Workbook);
+            d_exp = p2p_cell_sim_data_rev1(1, tc.Workbook, band{:});
+            tc.verifyEqual(g(d_def, 'fdr_dB'), g(d_exp, 'fdr_dB'), "p2p_cell_sim_data_rev1 FDR");
+            tc.verifyEqual(g(d_def, 'bs_eirp_reductions'), g(d_exp, 'bs_eirp_reductions'), "p2p_cell_sim_data_rev1 EIRP");
+            % And the explicit call isn't the old carrier (100 MHz at 7350 MHz, 37.5 dBm)
+            d_old = p2p_cell_sim_data_rev1(1, tc.Workbook, tx_bw_mhz=100, tx_center_mhz=7350, cond_pwr_dbm=37.5);
+            tc.verifyGreaterThan(max(abs(g(d_old, 'fdr_dB') - g(d_exp, 'fdr_dB'))), 1);
+        end
+
         function co_channel_fdr(tc)
             % fdr_dB=0: every site gets 0 dB, and required path loss rises by
             % the mask FDR it replaces (within the ceil rounding).

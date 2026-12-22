@@ -15,6 +15,36 @@ classdef test_fdr_receivers_rev1 < matlab.unittest.TestCase
         Slopes = {"tx_slope_db_dec", -60, "rx_slope_db_dec", -60}
     end
 
+    methods (Static)
+        function [off, eirp] = loop_mask(bw, center, cond_pwr, seg)
+            % Reference for the mask, written from its help text: offsets
+            % 0:1:2.5*bw plus each boundary (edge, segment starts and ends)
+            % inside [center, center + 2.5*bw) and 0.1 MHz past it, to 1e-9
+            % MHz; in band at offset <= bw/2; else the last segment with
+            % start < f <= end; plus the array gain with the default array.
+            df_max = 2.5 * bw;
+            b = [center + bw/2; seg(:, 1); seg(:, 2)];
+            b = b(isfinite(b) & b >= center & b < center + df_max);
+            b = round(b - center, 9);
+            off = unique([(0:1:df_max).'; b; round(b + 0.1, 9)]);
+            eirp = NaN(size(off));
+            for i = 1:numel(off)
+                if off(i) <= round(bw/2, 9)
+                    p = cond_pwr + 10*log10(128) - 10*log10(bw);
+                else
+                    p = NaN;
+                    for k = 1:size(seg, 1)
+                        if off(i) > round(seg(k, 1) - center, 9) && off(i) <= round(seg(k, 2) - center, 9)
+                            p = seg(k, 3);
+                        end
+                    end
+                end
+                rho = interp1([0 0.5 1.0 1.5 2.5], [1 1 0.125 0.063 0], off(i)/bw, "linear", 0);
+                eirp(i) = p + 6.4 + 10*log10(6) + 10*log10(1 + rho*63);
+            end
+        end
+    end
+
     methods (TestClassSetup)
         function add_paths(tc)
             root = fileparts(fileparts(mfilename("fullpath")));
@@ -93,6 +123,55 @@ classdef test_fdr_receivers_rev1 < matlab.unittest.TestCase
             f100 = tc.fdr_carrier(100, 7350, seg, 50, 50 + 25);
             f275 = tc.fdr_carrier(275, 7262.5, seg, 50, 137.5 + 25);
             tc.verifyEqual(f275 - f100, 10*log10(2.75), AbsTol=0.01);
+        end
+
+        function decimal_edges_stay_in_band(tc)
+            % Red team RT-01 (2026-12-21): (center + bw/2) - center isn't
+            % always bw/2 in floating point, and the edge point fell out of
+            % band or into no segment. Each case: the point on the edge
+            % (offset bw/2) carries the in-band level.
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("single_entry:OOBEOverlap"));
+            cases = {275.2, 7262.4, [7400 7420 -13; 7420 7440 -30; 7430 Inf -40]   % 7124.8-7400 MHz
+                     100.2, 7349.9, [7400 7420 -13; 7420 Inf -30]                  % 7299.8-7400 MHz
+                     75.18, 7387.51, [7387.51 + 75.18/2, Inf, -13]};               % edge typed as a sum
+            for k = 1:size(cases, 1)
+                [bw, c, seg] = cases{k, :};
+                [off, eirp] = oobe_eirp_mask_rev1(1, bw, c, 37.5, seg);
+                at = abs(off - bw/2) < 1e-6;
+                tc.verifyEqual(nnz(at), 1, sprintf("%g MHz at %g MHz: one point on the edge", bw, c));
+                tc.verifyEqual(eirp(at), eirp(1), sprintf("%g MHz at %g MHz: edge in band", bw, c), AbsTol=1e-9);
+            end
+        end
+
+        function decimal_edge_keeps_the_ramp(tc)
+            % RT-01, silent case: 100.2 MHz at 7300.1 MHz, OOBE from the edge
+            % (7350.2 MHz). The step goes from the edge point (offset 50.1, in
+            % band) to 0.1 MHz past it (offset 50.2, out of band), as on the
+            % binary-exact grid, not to a point 1e-12 MHz away.
+            [off, eirp] = oobe_eirp_mask_rev1(1, 100.2, 7300.1, 37.5, [7350.2 Inf -13]);
+            tc.verifyGreaterThan(min(diff(off)), 0.05, "no near-duplicate points");
+            k = find(abs(off - 50.1) < 1e-6);
+            tc.assertNumElements(k, 1);
+            tc.verifyEqual(eirp(k), eirp(1), AbsTol=1e-9);
+            tc.verifyEqual(off(k + 1), 50.2, AbsTol=1e-6);
+            tc.verifyLessThan(eirp(k + 1), eirp(1) - 40);
+        end
+
+        function matches_a_per_segment_loop(tc)
+            % The mask against a plain loop over segments (later row wins),
+            % same snapped grid, for random widths, centers, and segments.
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("single_entry:OOBEOverlap"));
+            s = RandStream("mrg32k3a", Seed=7);
+            for k = 1:40
+                bw = round(5 + 295*rand(s), 1);
+                c = round(7125 + 275*rand(s), 1);
+                e = c + bw/2;
+                seg = [e, e + 20, -13; e + 20, e + 40, -30; e + 30 + round(10*rand(s), 1), Inf, -40];
+                [off, eirp] = oobe_eirp_mask_rev1(1, bw, c, 37.5, seg);
+                [off_ref, eirp_ref] = test_fdr_receivers_rev1.loop_mask(bw, c, 37.5, seg);
+                tc.verifyEqual(off, off_ref, sprintf("case %d offsets", k), AbsTol=1e-12);
+                tc.verifyEqual(eirp, eirp_ref, sprintf("case %d EIRP", k), AbsTol=1e-12);
+            end
         end
 
         function uncovered_offset_errors(tc)

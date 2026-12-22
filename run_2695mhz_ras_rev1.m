@@ -347,12 +347,8 @@ need = [fullfile(repo, "ext", "matlab_itm", "itm_pathloss_rev1.m"), fullfile(rep
 if all(isfile(need))
     return
 end
-try
-    r = gitrepo(repo);
-    updateSubmodules(r);
-catch err
-    error("rasRun:Pipeline", "matlab_single_entry's submodules are missing and couldn't be downloaded (%s). Delete %s and run again.", err.message, repo);
-end
+% gitrepo has no submodule update in R2025b; gitclone fetches them
+error("rasRun:Pipeline", "%s is incomplete (its submodules are missing), usually from a download that stopped. Delete that folder and run again.", repo);
 end
 
 function r = fetch_or_reclone(r, url, repo)

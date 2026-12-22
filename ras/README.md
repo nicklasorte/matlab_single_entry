@@ -1,0 +1,104 @@
+# Radio astronomy single entry zones
+
+DRAFT//PRE-DECISIONAL.
+
+This folder holds a pipeline that turns an Excel workbook of radio telescope
+sites and protection levels into single entry zones: the places where one
+tower alone would exceed the protection level at the telescope. One file runs
+all of it: [`run_2695mhz_ras_rev1.m`](../run_2695mhz_ras_rev1.m) at the top of
+this repo. It doesn't add up many towers; that's a separate analysis.
+
+## Run it
+
+You need:
+
+- MATLAB R2025b or later with the Mapping and Statistics and Machine
+  Learning toolboxes. Parallel Computing Toolbox is needed only when
+  `workers` is more than 0.
+- Internet access to github.com, and to the USGS terrain server on first use.
+- The input workbook, from whoever asked you to run the analysis. It isn't
+  in this repo.
+
+Steps:
+
+1. Download [`run_2695mhz_ras_rev1.m`](../run_2695mhz_ras_rev1.m). You don't
+   need to clone this repo.
+1. Open it in MATLAB and set the values under **Settings**:
+   - `workbook`: the input workbook, or leave it empty to pick the file when
+     you run.
+   - `rev_folder`: an empty folder named `Rev<number>`, for example
+     `C:\ras\Rev1`.
+   - `workers`: the number of parallel workers for path loss, or `0`.
+1. Press **Run**. A run that stops picks up where it left off when you run it
+   again.
+
+To make a blank workbook, run `run_2695mhz_ras_rev1("template", "inputs.xlsx")`.
+
+To send a run to someone else, set `make_handoff` to an empty folder. They set
+`handoff_folder` to it, and the runner uses your code commit and tells them
+whether their results match yours.
+
+## The workbook
+
+The `README` sheet in the workbook lists every input, its unit, and its
+allowed range.
+
+| Sheet | Holds |
+| --- | --- |
+| `Run` | Frequency, bandwidth, tower height and EIRP, time percentages, grid spacing, and search radius |
+| `Locations` | One row per site, with `run` set to yes or no |
+| `Points` | Optional: one row per antenna for an array site |
+| `Levels` | Protection levels as spectral power flux density, dB(W/(m²·Hz)), and an optional offset in dB below each one |
+| `Places` | Optional: towns or tower locations where you want the allowed power |
+
+Tower height, EIRP, levels, and sites have no default. The runner checks every
+cell first and lists each problem by sheet and cell.
+
+## Results
+
+Results go in `<rev_folder>_results`:
+
+| File | Holds |
+| --- | --- |
+| `results_summary.csv` | Zone size and population for each site, level, mitigation, and time percentage |
+| `places.csv` | Allowed EIRP and ERP at each row of `Places` |
+| `<site>_allowed_power.csv` | Allowed EIRP and ERP at every grid point |
+| `kml/` | Zones for Google Earth, convex and radial (concave) |
+
+## How it calculates
+
+1. **Threshold.** The level in dB(W/(m²·Hz)) becomes received power in the run
+   bandwidth at 0 dBi, as in Recommendation ITU-R RA.769.
+1. **Grid.** Towers sit along radials every degree, `grid_spacing_km` apart,
+   out to `max_radius_km`, with fewer radials close in. Array sites use a
+   square grid. With `land_only`, towers in the sea are dropped.
+1. **Path loss.** ITM (Longley-Rice) point to point from
+   [matlab_itm](https://github.com/nicklasorte/matlab_itm), with USGS terrain.
+1. **Zone.** A grid point is in the zone when EIRP minus path loss plus
+   telescope gain is at or above the threshold.
+
+Things to know when you read the results:
+
+- **Search radius.** `reached_radius_limit` is true when a zone reaches the
+  edge of the search area. The real zone may be larger; raise `max_radius_km`.
+- **Rounding.** Zones round the required path loss up to a whole dB, as the
+  rest of this repo does. The allowed power files use the exact threshold.
+- **One path loss run covers every level**, because a higher level shifts the
+  margin the same way mitigation does.
+
+## Keep the results private
+
+The workbook and results are study data. Don't commit them to this or any
+public repo.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `src/` | Workbook reader and template, thresholds, land filter, and result files |
+| `setup_ras_rev1.m` | Sets the path, using `p2p/setup_p2p_rev1` |
+| `tests/` | Tests with made-up sites (`runtests("tests")` from this folder) |
+
+The grid, path loss, and zones run the 7 GHz pipeline's parts in
+[`p2p/src/`](../p2p/src) unchanged. Error identifiers start with `ras:`
+(pipeline) and `rasRun:` (runner).

@@ -23,6 +23,14 @@ it: it downloads this repo and the other code it needs. See
 [p2p/README.md](p2p/README.md) for the steps, the requirements, and how to
 recreate someone else's run from a handoff folder.
 
+## Radio astronomy zones
+
+To run single entry zones around radio astronomy sites from an Excel
+workbook, download the one file
+[`run_2695mhz_ras_rev1.m`](run_2695mhz_ras_rev1.m), set its settings, and run
+it. See [ras/README.md](ras/README.md) for the steps, the workbook, and how
+to read the results.
+
 ## Get it
 
 ```text

@@ -315,12 +315,13 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             L = itm_area_rev1(35, 15, d, 0, 2695, 10, confidence=50, location=50, climate=7, tx_siting=1, rx_siting=0, ...
                 epsilon=15, sigma=0.005, N_0=301, polarization=1, mdvar=2, validity="off");
             tc.verifyEqual(got.max_radius_km, 1.2*d(find(L(:) >= need, 1)), AbsTol=1.2);
-            tc.verifyGreaterThan(got.max_radius_km, 100);
+            tc.verifyGreaterThan(got.max_radius_km, typed.Run.max_radius_km);
             [~, run] = ras_cell_sim_data_rev1(1, in);
             tc.verifyEqual(run.max_itm_dist_km, got.max_radius_km);
             tc.verifyEqual(run.array_dist_pl(end, 1), got.max_radius_km);
             % Never past the limit, and never across 180 degrees
             v.Run.bs_eirp_dbm = 140;
+            v.Levels.spfd_dbw_m2_hz(:) = [-250; -260];
             in = read_ras_workbook_rev1(1, make_ras_template_rev1(fullfile(tc.Tmp, "b.xlsx"), v));
             tc.verifyEqual(ras_resolve_inputs_rev1(1, in).Run.max_radius_km, 1900);
             v.Locations.longitude(1) = 179;

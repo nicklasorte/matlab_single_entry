@@ -337,6 +337,23 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             tc.verifyTrue(logical(s.buffer_exceeded(1)));
         end
 
+        function boundary_check_recorded(tc)
+            % Points are searched out to 30 km on each radial (1 km grid) and
+            % the margin is 84 - 3r dB with path loss 54 dB lower. Miti 0
+            % keeps r <= 28 km: 28/30 = 0.933, past the limit
+            % min(0.9*30, 30 - 1) = 27 km, so insufficient. Miti 10 keeps
+            % r <= 24 km: 24/30 = 0.8, passes. Part 0's reach (100 km) plays
+            % no part with one receive point: the extent is what was searched.
+            [rev, csd] = tc.make_rev(tc.loc("L1", "offsets", -54));
+            tc.run_part2(rev, csd);
+            z = load(tc.out(rev, "L1", "zones")).zones;
+            tc.verifyEqual(z.boundary_status.', ["insufficient" "pass"]);
+            tc.verifyEqual(z.boundary_worst_ratio.', [28/30 24/30], AbsTol=1e-9);
+            tc.verifyTrue(isfile(tc.out(rev, "L1", "marker")), "the location still completes");
+            s = readtable(tc.out(rev, "L1", "summary"), TextType="string");
+            tc.verifyTrue(logical(s.boundary_insufficient(1)));
+        end
+
         function no_cd_and_lock_bounded(tc)
             [rev, csd] = tc.make_rev(tc.loc("L1"));
             here = pwd;

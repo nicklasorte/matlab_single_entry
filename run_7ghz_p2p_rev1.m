@@ -433,7 +433,7 @@ function T = results_summary(rev_folder)
 d = dir(fullfile(rev_folder, "*", "*_zones.mat"));
 parts = cell(numel(d), 1);
 keep = ["mitigation_dB", "reliability", "n_kept", "max_knn_km", "max_margin_db", "pop_convex", "pop_radial", ...
-    "buffer_exceeded_convex", "buffer_exceeded_radial"];
+    "buffer_exceeded_convex", "buffer_exceeded_radial", "boundary_status", "boundary_worst_ratio"];
 for k = 1:numel(d)                   % one file per site
     z = load(fullfile(d(k).folder, d(k).name), "zones").zones;
     [~, label] = fileparts(d(k).folder);

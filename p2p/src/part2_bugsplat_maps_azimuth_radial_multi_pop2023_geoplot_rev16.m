@@ -15,6 +15,10 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %     p2_zones_rev1         kept points (margin - mitigation >= 0, exact),
 %                           max knn distance, convex and radial zones, the
 %                           small-zone fallback, the 90% buffer check
+%     p2_boundary_check_rev1  whether the kept points reach past 90% of
+%                           how far part 0 searched, or within one grid
+%                           step of it, on any azimuth (insufficient
+%                           boundary; point-based, 2026-12-21)
 %     p2_zone_checks_rev1   self-intersection, contains every receive point
 %     p2_zone_population_rev1  tracts whose center is in the zone (edges in)
 %
@@ -35,14 +39,18 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %         radial geo IDs and population); a row with no kept point stays
 %         empty. Also part2_digest.
 %     <label>_ITM_<sim>_zones.mat        zones, a table, one row per
-%         mitigation and reliability (see PLAN_part2.md), and part2_digest
+%         mitigation and reliability (see PLAN_part2.md), with the
+%         boundary check's boundary_status ("none", "pass", or
+%         "insufficient"), boundary_worst_ratio, and boundary_bins (its
+%         per-azimuth table); and part2_digest
 %     <label>_ITM_<sim>_contour_pop_status.mat  marker (comp_list,
 %         part2_digest), saved last
 %     Zones_<label>_ITM_<sim>.png        with tf_plot 1
 %   Run level, in rev_folder: cell_ITM_<sim>_contour_pop_status.mat, 1 for
 %   each location whose marker is on disk, saved only while holding
 %   TF_checkout_ITM_<sim>_contour_pop_status.mat (exclusive create, the
-%   lock part 1 rev17 takes); part2_summary_ITM_<sim>.csv.
+%   lock part 1 rev17 takes); part2_summary_ITM_<sim>.csv (with
+%   boundary_insufficient per location).
 %
 %   Restarts and several servers
 %     - A location is skipped when tf_recalculate is 0 and its marker, its
@@ -144,6 +152,7 @@ status = repmat("failed", numel(labels), 1);
 n_zones = zeros(numel(labels), 1);
 buffer_any = false(numel(labels), 1);
 checks_any = false(numel(labels), 1);
+boundary_any = false(numel(labels), 1);
 message = strings(numel(labels), 1);
 failed = strings(0, 1);
 for k = order
@@ -151,7 +160,7 @@ for k = order
     folder = fullfile(rev_folder, label);
     p2p_trace_rev1(app, "location " + label);
     try
-        [status(k), n_zones(k), buffer_any(k), checks_any(k)] = run_location(app, folder, label, sim_number, ...
+        [status(k), n_zones(k), buffer_any(k), checks_any(k), boundary_any(k)] = run_location(app, folder, label, sim_number, ...
             cell_sim_data([1, k + 1], :), census, census_sha, code_sha, tf_recalculate, opts);
     catch err
         failed(end + 1, 1) = label + " (" + err.identifier + ")"; %#ok<AGROW>
@@ -174,8 +183,8 @@ end
 
 % Run summary (this server's view) and the status file from the markers
 p2p_trace_rev1(app, numel(labels) + " locations tried, " + numel(failed) + " failed");
-summary = table(labels, status, n_zones, buffer_any, checks_any, message, VariableNames= ...
-    ["data_label1", "status", "n_zones", "buffer_exceeded", "check_failed", "message"]);
+summary = table(labels, status, n_zones, buffer_any, checks_any, boundary_any, message, VariableNames= ...
+    ["data_label1", "status", "n_zones", "buffer_exceeded", "check_failed", "boundary_insufficient", "message"]);
 write_summary(fullfile(rev_folder, "part2_summary_ITM_" + sim_number + ".csv"), summary);
 save_status(rev_folder, sim_number, labels, opts.lock_wait_s);
 server_status_rev3(app, tf_server_status)
@@ -185,7 +194,7 @@ end
 end
 
 % ------------------------------------------------------------------------
-function [status, n_zones, buffer_any, checks_any] = run_location(app, folder, label, sim_number, csd_rows, ...
+function [status, n_zones, buffer_any, checks_any, boundary_any] = run_location(app, folder, label, sim_number, csd_rows, ...
     census, census_sha, code_sha, tf_recalc, opts)
 if ~isfolder(folder)
     error("p2p:Part2Inputs", "%s has a cell_sim_data row but no folder.", label);
@@ -213,13 +222,14 @@ if ~isequaln(load_bounded(sim_inputs_file, "part0_row"), row)
     error("p2p:Part2Inputs", "%s: the cell_sim_data row changed after part 0; run parts 0 and 1 again.", label);
 end
 row_inputs = location_sim_inputs_rev2(app, row, csd_rows(1, :).', struct());
-for n = ["reliability", "mitigation_dB", "tf_clutter"]
+for n = ["reliability", "mitigation_dB", "tf_clutter", "grid_spacing"]
     if ~isfield(row_inputs, n) || isempty(row_inputs.(n))
         error("p2p:Part2Inputs", "%s: the row has no %s.", label, n);
     end
 end
 rels = double(row_inputs.reliability(:).');
 mitis = double(row_inputs.mitigation_dB(:).');
+grid_km = double(row_inputs.grid_spacing);
 tf_clutter = double(row_inputs.tf_clutter);
 if ~isscalar(tf_clutter) || ~ismember(tf_clutter, [0 1])
     error("p2p:Part2Inputs", "%s: tf_clutter must be 0 or 1.", label);
@@ -268,6 +278,7 @@ if tf_recalc == 0 && carries(marker, digest) && carries(cb_file, digest) && carr
     n_zones = height(z);
     buffer_any = any(z.buffer_exceeded_convex | z.buffer_exceeded_radial);
     checks_any = any(z.n_kept > 0 & ~(z.convex_simple & z.convex_contains_rx & z.radial_simple & z.radial_contains_rx));
+    boundary_any = any(z.boundary_status == "insufficient");
     return
 end
 delete_if(marker);
@@ -287,6 +298,7 @@ for ri = 1:K                     % K reliabilities by M mitigations, each a zone
         z = p2_zones_rev1(bs, rx_pts, r.margin_db(:, ri), r.margin_pp_db(:, :, ri), mitis(mi), azi);
         cc = p2_zone_checks_rev1(z.convex, rx_pts);
         cr = p2_zone_checks_rev1(z.radial, rx_pts);
+        bc = p2_boundary_check_rev1(bs, rx_pts, r.margin_db(:, ri), mitis(mi), azi, grid_km);
         [pop_c, geo_c] = p2_zone_population_rev1(z.convex, census(:, 2), census(:, 3), census(:, 4), census(:, 1));
         [pop_r, geo_r] = p2_zone_population_rev1(z.radial, census(:, 2), census(:, 3), census(:, 4), census(:, 1));
         if z.n_kept > 0          % rev15: a row with nothing kept stays empty (P2-12)
@@ -295,15 +307,22 @@ for ri = 1:K                     % K reliabilities by M mitigations, each a zone
         end
         rows{(ri - 1)*M + mi} = {mitis(mi), rels(ri), z.n_kept, nan_if_empty(z.max_knn_km), nan_if_empty(z.max_margin_db), ...
             {z.convex}, {z.radial}, z.convex_from_radial, z.buffer_exceeded_convex, z.buffer_exceeded_radial, ...
-            cc.simple, cc.contains_rx, cr.simple, cr.contains_rx, pop_c, pop_r, {geo_c}, {geo_r}};
+            cc.simple, cc.contains_rx, cr.simple, cr.contains_rx, pop_c, pop_r, {geo_c}, {geo_r}, ...
+            bc.status, bc.worst_ratio, {bc.bins}};
     end
 end
 zones = cell2table(vertcat(rows{:}), VariableNames=["mitigation_dB", "reliability", "n_kept", "max_knn_km", ...
     "max_margin_db", "convex", "radial", "convex_from_radial", "buffer_exceeded_convex", "buffer_exceeded_radial", ...
     "convex_simple", "convex_contains_rx", "radial_simple", "radial_contains_rx", "pop_convex", "pop_radial", ...
-    "geoids_convex", "geoids_radial"]);
+    "geoids_convex", "geoids_radial", "boundary_status", "boundary_worst_ratio", "boundary_bins"]);
+zones.boundary_status = string(zones.boundary_status);
 buffer_any = any(zones.buffer_exceeded_convex | zones.buffer_exceeded_radial);
 checks_any = any(zones.n_kept > 0 & ~(zones.convex_simple & zones.convex_contains_rx & zones.radial_simple & zones.radial_contains_rx));
+boundary_any = any(zones.boundary_status == "insufficient");
+if boundary_any
+    disp_progress(app, "Part2: " + label + " warning: kept points reach the edge of the searched area " + ...
+        "(insufficient boundary, worst ratio " + sprintf("%.2f", max(zones.boundary_worst_ratio)) + ").");
+end
 if buffer_any
     disp_progress(app, "Part2: " + label + " warning: a zone reaches past 90% of the simulated reach (insufficient buffer).");
 end
@@ -452,13 +471,14 @@ end
 % ------------------------------------------------------------------------
 function h = code_sha256()
 % SHA-256 of this file and the helpers, so a code change recomputes zones
-names = ["p2_nearest_azimuth_rev1", "p2_margin_rev1", "p2_zones_rev1", "p2_zone_checks_rev1", "p2_zone_population_rev1"];
+names = ["p2_nearest_azimuth_rev1", "p2_margin_rev1", "p2_zones_rev1", "p2_zone_checks_rev1", "p2_zone_population_rev1", ...
+    "p2_boundary_check_rev1"];
 files = [string(mfilename("fullpath")) + ".m", arrayfun(@(n) string(which(n)), names)];
 if any(files == "")
     error("p2p:Part2Inputs", "A part 2 helper isn't on the path.");
 end
 md = java.security.MessageDigest.getInstance("SHA-256");
-for f = files                    % six files
+for f = files                    % seven files
     md.update(read_bytes(f));
 end
 h = hex(md.digest());

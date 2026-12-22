@@ -715,7 +715,7 @@ if ~isempty(zero_idx)==1
                     steps_per_distance=sim_inputs.steps_per_distance,min_spacing_km=sim_inputs.min_spacing_km), ...
                     'run_spacing_km',grid_spacing,'d_max_km',site_d_max_km, ...
                     'steps_per_distance',sim_inputs.steps_per_distance,'min_spacing_km',sim_inputs.min_spacing_km);
-                disp_TextArea_PastText(app,strcat('Part0 Grid Points: site spacing ',num2str(site_spacing.spacing_km),' km (run ',num2str(grid_spacing),' km)'))
+                disp_TextArea_PastText(app,['Part0 Grid Points: site spacing ',num2str(site_spacing.spacing_km),' km (run ',num2str(grid_spacing),' km)'])   %%%%%%%[] keeps the spaces strcat trims
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 361'))
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 361'))
 

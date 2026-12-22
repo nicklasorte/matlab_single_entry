@@ -162,6 +162,12 @@ elseif ~startsWith(g.LastCommit.ID, ref)
     end
 end
 g = gitrepo(repo);
-updateSubmodules(g);
+% MATLAB has no submodule update (R2025b), so a move to a commit with other
+% submodule commits shows up as a changed file here
+need = [fullfile(repo, "ext", "matlab_itm", "itm_pathloss_rev1.m"), fullfile(repo, "ext", "FDR_itu_337", "src", "fdr_sm337_vec_rev1.m")];
+if ~all(isfile(need)) || ~isempty(g.ModifiedFiles)
+    error("p2pApp:Download", "The linked code in %s (ext) doesn't match commit %s. Delete that folder and run this again.", ...
+        repo, extractBefore(string(g.LastCommit.ID), 8));
+end
 commit = string(g.LastCommit.ID);
 end

@@ -14,7 +14,8 @@ function probes = p2p_probe_points_rev1(app, wider_keyhole, base_protection_pts,
 %   boresight opts.anchor_deg and 1 and 2 degrees either side, when given),
 %   probes sit at opts.factors times that azimuth's reach, read as the grid
 %   reads it (hybrid_radial_reach_rev1: the nearest wider_keyhole row, ties
-%   to the larger reach), placed on WGS84 (reckon) as the grid is. Probes
+%   to the larger reach; computed by p2_nearest_reach_rev1), placed on
+%   WGS84 (reckon) as the grid is. Probes
 %   are left out where the reach is 0, past opts.max_dist_km (ITM's
 %   limit), and outside the US + 50 km clip when the receive point is
 %   inside it (the grid clips there; sites outside the lower 48 aren't
@@ -35,9 +36,10 @@ function probes = p2p_probe_points_rev1(app, wider_keyhole, base_protection_pts,
 %   Output: probes, M by 3 [lat lon tx_height_m], receive point by receive
 %   point, azimuth by azimuth, inner factor first.
 %
-%   Built-ins: reckon and wgs84Ellipsoid, isinterior (on
-%   hybrid_crop_poly_rev1's crop, as the grid tests the clip), unique,
-%   repmat, kron.
+%   Built-ins: reckon and wgs84Ellipsoid (one call for every receive
+%   point), isinterior (on hybrid_crop_poly_rev1's crop, as the grid tests
+%   the clip; one call), uniquetol, repelem, repmat, kron. The reach comes
+%   from p2_nearest_reach_rev1 (the grid's rule).
 %
 %   DRAFT//PRE-DECISIONAL.
 
@@ -57,7 +59,7 @@ if ~isempty(opts.anchor_deg) && isfinite(opts.anchor_deg)
     az = [az; mod(opts.anchor_deg + (-2:2).', 360)];
 end
 az = uniquetol(mod(az, 360), 1e-9, DataScale=1);
-reach = hybrid_radial_reach_rev1(wider_keyhole, az);
+reach = p2_nearest_reach_rev1(wider_keyhole, az);
 use = reach > 0;
 az = az(use);
 reach = reach(use);
@@ -71,24 +73,23 @@ clip = opts.clip_poly;
 if isempty(clip)
     clip = load("ds_poly_us_cont_50km.mat", "ds_poly_us_cont_50km").ds_poly_us_cont_50km;
 end
+% Every receive point's ring in one reckon call, receive point by receive point
 P = size(base_protection_pts, 1);
-lat = cell(P, 1);
-lon = cell(P, 1);
-for p = 1:P                      % a few receive points
-    [la, lo] = reckon(base_protection_pts(p, 1), base_protection_pts(p, 2), dist, azr, wgs84Ellipsoid("km"));
-    if ~(isstring(clip) && clip == "none") && ~isempty(la)
-        rx_in = isinterior(hybrid_crop_poly_rev1(clip, base_protection_pts(p, 1), base_protection_pts(p, 2)), ...
-            base_protection_pts(p, 2), base_protection_pts(p, 1));
-        if rx_in
-            in = isinterior(hybrid_crop_poly_rev1(clip, la, lo), lo, la);
-            la = la(in);
-            lo = lo(in);
-        end
+M = numel(dist);
+owner = repelem((1:P).', M, 1);
+[lat, lon] = reckon(base_protection_pts(owner, 1), base_protection_pts(owner, 2), ...
+    repmat(dist, P, 1), repmat(azr, P, 1), wgs84Ellipsoid("km"));
+if ~(isstring(clip) && clip == "none") && M > 0
+    % The grid's rule: clip where the receive point is inside the clip polygon
+    rx_in = isinterior(hybrid_crop_poly_rev1(clip, base_protection_pts(:, 1), base_protection_pts(:, 2)), ...
+        base_protection_pts(:, 2), base_protection_pts(:, 1));
+    test = rx_in(owner);
+    keep = true(numel(lat), 1);
+    if any(test)
+        keep(test) = isinterior(hybrid_crop_poly_rev1(clip, lat(test), lon(test)), lon(test), lat(test));
     end
-    lat{p} = la;
-    lon{p} = lo;
+    lat = lat(keep);
+    lon = lon(keep);
 end
-lat = vertcat(lat{:});
-lon = vertcat(lon{:});
 probes = [lat, lon, repmat(opts.tx_height_m, numel(lat), 1)];
 end

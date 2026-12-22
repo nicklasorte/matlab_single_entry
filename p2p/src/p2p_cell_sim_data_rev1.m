@@ -43,9 +43,9 @@ arguments
     app
     workbook (1, 1) string {mustBeFile}
     opts.sheet (1, 1) string = "Revised Table for FCC"
-    opts.tx_bw_mhz (1, 1) double = 100
-    opts.tx_center_mhz (1, 1) double = 7350
-    opts.cond_pwr_dbm (1, 1) double = 37.5
+    opts.tx_bw_mhz (1, 1) double = 275                % base stations on all of 7125-7400 MHz (Nick, 2026-12-21)
+    opts.tx_center_mhz (1, 1) double = 7262.5
+    opts.cond_pwr_dbm (1, 1) double = 37.5 + 10*log10(275/100)   % 37.5 dBm per 100 MHz, same PSD
     opts.oobe_seg (:, 3) double = [7400 7420 -13; 7420 7440 -30; 7430 Inf -40]
     opts.tx_eirp_dbm_mhz (1, 1) double = 42.5
     opts.fdr_dB double {mustBeScalarOrEmpty, mustBeFinite} = []

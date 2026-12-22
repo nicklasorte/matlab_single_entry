@@ -35,14 +35,18 @@ classdef test_init_p2p_rev_folder_rev1 < matlab.unittest.TestCase
             s = load(fullfile(rev, "cell_sim_data.mat"));
             tc.verifyEqual(s.cell_sim_data, c);
             g = @(name) c(2:end, strcmp(c(1, :), name));
-            tc.verifyEqual(unique(cell2mat(g('bs_eirp_reductions'))), 62.5, AbsTol=1e-12);  % 42.5 + 10log10(100)
+            % 42.5 + 10log10(275) = 66.8933: the default emission is all of 7125-7400 MHz
+            tc.verifyEqual(unique(cell2mat(g('bs_eirp_reductions'))), 42.5 + 10*log10(275), AbsTol=1e-12);
             tc.verifyTrue(all(strcmp(g('Antenna_Pattern_Str'), 'itu_antenna_f1245')));
             tc.verifyTrue(all(cell2mat(g('fdr_dB')) > 0));
-            % Same 30 MHz receiver, farther from 7350 MHz, more FDR:
-            % L1_A receives 7450 MHz (100 MHz away), L1_B 7150 MHz (200 MHz away).
+            % Same 30 MHz receiver: L1_B receives 7150 MHz, inside 7125-7400 MHz,
+            % so it is co-channel, FDR = 10log10(275/30) = 9.62 dB (SM.337 eq. 6,
+            % within 1 dB); L1_A receives 7450 MHz, 50 MHz past the 7400 MHz edge,
+            % and gets more.
             lab = string(g('data_label1'));
             fdr = cell2mat(g('fdr_dB'));
-            tc.verifyGreaterThan(fdr(lab == "L1_B"), fdr(lab == "L1_A"));
+            tc.verifyEqual(fdr(lab == "L1_B"), 10*log10(275/30), AbsTol=1);
+            tc.verifyGreaterThan(fdr(lab == "L1_A"), fdr(lab == "L1_B") + 20);
             csv = readtable(fullfile(rev, "skipped_sites.csv"), TextType="string");
             tc.verifyEqual(csv.data_label1, ["L3_A"; "L4_A"; "L3_B"]);
             % No subfolders: check_rev_folders (lib) would take one for a location

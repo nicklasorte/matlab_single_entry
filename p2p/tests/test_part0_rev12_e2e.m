@@ -67,11 +67,12 @@ classdef test_part0_rev12_e2e < matlab.unittest.TestCase
             [rev, c] = tc.make_rev("Rev81", ["R1_A", "R2_A"]);
             hdr = string(c(1, :));
             r = find(string(c(:, 1)) == "R2_A");
-            c{r, hdr == "grid_spacing"} = 30;          % R2_A's own values; R1_A keeps 20, 62.5
+            c{r, hdr == "grid_spacing"} = 30;          % R2_A's own values; R1_A keeps 20 and the default EIRP
             c{r, hdr == "bs_eirp_reductions"} = 52.5;
             cell_sim_data = c; save(fullfile(rev, "cell_sim_data.mat"), "cell_sim_data");
             p2p_run_part0_rev1(1, rev);
-            want = struct(R1_A=[20 62.5], R2_A=[30 52.5]);
+            % default EIRP: 42.5 + 10log10(275) = 66.8933 dBm (base stations on 7125-7400 MHz)
+            want = struct(R1_A=[20, 42.5 + 10*log10(275)], R2_A=[30 52.5]);
             for lab = ["R1_A", "R2_A"]
                 s = load(fullfile(rev, lab, lab + "_sim_inputs.mat"));
                 tc.verifyEqual([s.sim_inputs.grid_spacing s.sim_inputs.bs_eirp_reductions], want.(lab), lab);

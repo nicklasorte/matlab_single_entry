@@ -24,13 +24,18 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %   The generic_bugsplat_rev2_0 app, or
 %   wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev17, then runs it.
 %
-%   Name-value options (defaults are the rev109 values):
+%   Name-value options (defaults are the rev109 values, except the base
+%   station band, which is all of 7125-7400 MHz):
 %     sheet               "Revised Table for FCC"
 %     data_label1         [] (all sites), or the labels to keep, for
 %                         example "LINK_A" for a single-point test
-%     tx_bw_mhz           100, carrier bandwidth
-%     tx_center_mhz       7350, carrier center
-%     cond_pwr_dbm        37.5, conducted power per transceiver
+%     tx_bw_mhz           275, emission bandwidth: base stations on all of
+%                         7125-7400 MHz as one emission (Nick, 2026-12-21;
+%                         rev109 used one 100 MHz carrier at 7350 MHz)
+%     tx_center_mhz       7262.5, emission center
+%     cond_pwr_dbm        37.5 + 10log10(275/100) = 41.89, conducted power
+%                         per transceiver: rev109's 37.5 dBm per 100 MHz,
+%                         so the PSD and the EIRP per MHz are unchanged
 %     oobe_seg            [7400 7420 -13; 7420 7440 -30; 7430 Inf -40]
 %                         (rev109: the third segment starts at edge + 30,
 %                         inside the second; the later one wins)
@@ -83,9 +88,9 @@ arguments
     rev_folder (1, 1) string
     opts.sheet (1, 1) string = "Revised Table for FCC"
     opts.data_label1 string = string.empty
-    opts.tx_bw_mhz (1, 1) double = 100
-    opts.tx_center_mhz (1, 1) double = 7350
-    opts.cond_pwr_dbm (1, 1) double = 37.5
+    opts.tx_bw_mhz (1, 1) double = 275                % base stations on all of 7125-7400 MHz (Nick, 2026-12-21)
+    opts.tx_center_mhz (1, 1) double = 7262.5
+    opts.cond_pwr_dbm (1, 1) double = 37.5 + 10*log10(275/100)   % 37.5 dBm per 100 MHz, same PSD
     opts.oobe_seg (:, 3) double = [7400 7420 -13; 7420 7440 -30; 7430 Inf -40]
     opts.tx_eirp_dbm_mhz (1, 1) double = 42.5
     opts.fdr_dB double {mustBeScalarOrEmpty, mustBeFinite} = []

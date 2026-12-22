@@ -22,7 +22,8 @@ Reviewers ran the code in MATLAB R2025b with made-up sites.
 Nine of 14 seeded errors survived the first tests. The tests
 `independent_numbers` and `land_only_and_far_grid` now compute path loss,
 clutter, allowed power, zone counts, and the radius flag again outside the
-pipeline, for an array site with gain, its own EIRP, and its own spacing.
+pipeline, for an array site with gain, its own EIRP, and its own spacing. Seven errors seeded again after the fixes,
+including the part 0 restart fix, were all caught.
 
 ## Plan review: radial grid option
 

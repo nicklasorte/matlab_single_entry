@@ -72,7 +72,7 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             south = b.bins.azimuth_deg >= 150 & b.bins.azimuth_deg <= 210;
             tc.assertGreaterThan(nnz(south), 0);
             tc.verifyLessThan(max(b.bins.searched_km(south)), 0.7*200, "the clip cuts the southern radials");
-            tc.verifyEqual(b.bins.kept_km(south), b.bins.searched_km(south), AbsTol=1e-6, "kept to the clip");
+            tc.verifyEqual(b.bins.kept_km(south), b.bins.searched_km(south), "kept to the clip", AbsTol=1e-6);
         end
 
         function kept_point_at_95_percent_fails_on_its_azimuth_only(tc)

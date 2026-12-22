@@ -63,9 +63,11 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
         function L = loc(tc, label, varargin)
             % Name-value: row fields, or offsets (1 by K, dB added per
             % reliability), clutter_db, reach_km, part1 (false: no part 1
-            % marker), clutter_digest (a different digest in the clutter file)
+            % marker), clutter_digest (a different digest in the clutter file),
+            % probe_pl (path loss of a probe ring 45 km out on every 5
+            % degrees, written with a probe_idx file; empty: no probes)
             L = struct(label=string(label), row=tc.defaults(), offsets=[], clutter_db=0, reach_km=100, ...
-                part1=true, clutter_digest="", empty_grid=false);
+                part1=true, clutter_digest="", empty_grid=false, probe_pl=[]);
             for k = 1:2:numel(varargin)
                 if isfield(L, varargin{k})
                     L.(varargin{k}) = varargin{k + 1};
@@ -110,6 +112,13 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             if L.empty_grid                  % no sim points (area inside 1 km)
                 bs = zeros(0, 3); r = zeros(0, 1);
             end
+            n_grid = size(bs, 1);
+            if ~isempty(L.probe_pl)          % a probe ring past the reach (RT-07)
+                [pla, plo] = reckon(tc.Rx(1), tc.Rx(2), km2deg(45), (0:5:355).');
+                bs = [bs; pla plo repmat(25, 72, 1)];
+                probe_idx = [false(n_grid, 1); true(72, 1)]; %#ok<NASGU>
+                save(fullfile(f, L.label + "_probe_idx.mat"), "probe_idx");
+            end
             sim_array_list_bs = [bs, repmat(62.5, size(bs, 1), 1), (1:size(bs, 1)).']; %#ok<NASGU>
             save(fullfile(f, L.label + "_sim_array_list_bs.mat"), "sim_array_list_bs");
             base_protection_pts = tc.Rx; %#ok<NASGU>
@@ -120,9 +129,9 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             save(fullfile(f, L.label + "_file_" + sim + "_grid_points_status.mat"), "comp_list");
             % Part 1
             digest = "d_" + L.label;
-            pathloss = 120 + 3*r + L.offsets; %#ok<NASGU>
-            prop_mode = ones(numel(r), 1); %#ok<NASGU>
-            clutter_loss = repmat(L.clutter_db, numel(r), numel(L.offsets)); %#ok<NASGU>
+            pathloss = [120 + 3*r; repmat(L.probe_pl, size(bs, 1) - n_grid, 1)] + L.offsets; %#ok<NASGU>
+            prop_mode = ones(size(bs, 1), 1); %#ok<NASGU>
+            clutter_loss = repmat(L.clutter_db, size(bs, 1), numel(L.offsets)); %#ok<NASGU>
             part1_digest = digest; %#ok<NASGU>
             save(fullfile(f, "ITM_pathloss_1_" + sim + "_" + L.label + ".mat"), "pathloss", "part1_digest");
             save(fullfile(f, "ITM_prop_mode_1_" + sim + "_" + L.label + ".mat"), "prop_mode", "part1_digest");
@@ -347,10 +356,41 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             tc.run_part2(rev, csd);
             z = load(tc.out(rev, "L1", "zones")).zones;
             tc.verifyEqual(z.boundary_status.', ["insufficient" "pass"]);
-            tc.verifyEqual(z.boundary_worst_ratio.', [28/30 24/30], AbsTol=1e-9);
+            % The fixture lays points on a sphere and the check measures on
+            % WGS84 (part 0's grid), so the ratios match to about 0.3%
+            tc.verifyEqual(z.boundary_worst_ratio.', [28/30 24/30], AbsTol=0.01);
             tc.verifyTrue(isfile(tc.out(rev, "L1", "marker")), "the location still completes");
             s = readtable(tc.out(rev, "L1", "summary"), TextType="string");
             tc.verifyTrue(logical(s.boundary_insufficient(1)));
+        end
+
+        function probes_flag_and_stay_out_of_zones(tc)
+            % RT-07: three sites with the same grid (reach 30 km, margin
+            % 30 - 3r). L1 has a probe ring 45 km out with path loss 140 dB
+            % (margin 10 dB: kept at miti 0 and 10); L2 has no probes; L3's
+            % probes have 170 dB (margin -20 dB, not kept). Grid points kept
+            % to 10 km (miti 0) and 6 km (miti 10): 1/3 and 0.2 of the
+            % reach. L1's zones and populations equal L2's (probes stay out),
+            % but L1 is insufficient on both rows with 72 probes kept; L2 and
+            % L3 pass.
+            locs = [tc.loc("L1", "reach_km", 30, "probe_pl", 140), tc.loc("L2", "reach_km", 30), ...
+                tc.loc("L3", "reach_km", 30, "probe_pl", 170)];
+            [rev, csd] = tc.make_rev(locs);
+            tc.run_part2(rev, csd);
+            z1 = load(tc.out(rev, "L1", "zones")).zones;
+            z2 = load(tc.out(rev, "L2", "zones")).zones;
+            z3 = load(tc.out(rev, "L3", "zones")).zones;
+            tc.verifyEqual(z1.n_kept, z2.n_kept);
+            tc.verifyEqual(z1.max_knn_km, z2.max_knn_km);
+            tc.verifyEqual(z1.pop_radial, z2.pop_radial);
+            tc.verifyEqual(z1.pop_convex, z2.pop_convex);
+            tc.verifyEqual(z1.boundary_status.', ["insufficient" "insufficient"]);
+            tc.verifyEqual(z1.boundary_probes_kept.', [72 72]);
+            tc.verifyEqual(z1.boundary_worst_ratio.', [10/30 6/30], AbsTol=0.01);   % fixture points are spherical
+            tc.verifyEqual(z2.boundary_status.', ["pass" "pass"]);
+            tc.verifyEqual(z2.boundary_probes_kept.', [0 0]);
+            tc.verifyEqual(z3.boundary_status.', ["pass" "pass"]);
+            tc.verifyEqual(z3.boundary_probes_kept.', [0 0]);
         end
 
         function no_cd_and_lock_bounded(tc)

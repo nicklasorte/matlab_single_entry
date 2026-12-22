@@ -1,7 +1,8 @@
 classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
     %TEST_P2_BOUNDARY_CHECK_REV1 Did part 0 search far enough where the link exceeds?
-    %   Synthetic sites only. Distances are spherical (km2deg and deg2km),
-    %   as in the function, so the hand values below are exact.
+    %   Synthetic sites only. Points are placed and measured on WGS84
+    %   (reckon and distance with wgs84Ellipsoid("km")), as part 0's grid and
+    %   the function are, so the hand values below are exact.
     %   DRAFT//PRE-DECISIONAL.
 
     methods (TestClassSetup)
@@ -30,8 +31,19 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
                 d = [d; dk]; %#ok<AGROW>
                 a = [a; repmat(az(k), numel(dk), 1)]; %#ok<AGROW>
             end
-            [la, lo] = reckon(rx(1), rx(2), km2deg(d), a);
+            [la, lo] = reckon(rx(1), rx(2), d, a, wgs84Ellipsoid("km"));
             bs = [la lo repmat(25, numel(d), 1)];
+        end
+    end
+
+    methods (Static)
+        function [bs, d, az] = real_grid(rx, table, grid_km, anchor_deg)
+            % Part 0's own radial grid for a keyhole table; the simulation
+            % area is the polygon of the table's reach, as part 0 builds it
+            [la, lo] = reckon(rx(1), rx(2), table(:, 3), table(:, 1), wgs84Ellipsoid("km"));
+            bs = grid_points_hybrid_rev1(1, table, rx, grid_km, [la lo; la(1) lo(1)], 25, ...
+                anchor_azimuth_deg=anchor_deg, layout="radial");
+            [d, az] = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
         end
     end
 
@@ -64,7 +76,7 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             keyhole = [(0:359).', zeros(360, 1), repmat(200, 360, 1)];
             [la, lo] = scircle1(rx(1), rx(2), km2deg(200), [], [], [], 721);
             bs = grid_points_hybrid_rev1(1, keyhole, rx, 10, [la lo], 25, anchor_azimuth_deg=0, layout="radial");
-            d = deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2)));
+            d = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
             margin = -10 + 20*(d <= 150);
             b = p2_boundary_check_rev1(bs, rx, margin, 0, keyhole, 10);
             tc.verifyEqual(b.status, "pass");
@@ -144,8 +156,8 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             % reach on that azimuth, 50 km here. Kept 48 km from receive point
             % 1: limit min(45, 45) = 45 km, ratio 48/50 = 0.96, fails.
             rx = [40 -100 10; 40 -98.825 10];
-            [la, lo] = reckon(rx(1, 1), rx(1, 2), km2deg([20; 48]), [270; 270]);
-            [lb, lob] = reckon(rx(2, 1), rx(2, 2), km2deg([20; 30]), [90; 90]);
+            [la, lo] = reckon(rx(1, 1), rx(1, 2), [20; 48], [270; 270], wgs84Ellipsoid("km"));
+            [lb, lob] = reckon(rx(2, 1), rx(2, 2), [20; 30], [90; 90], wgs84Ellipsoid("km"));
             bs = [la lo; lb lob];
             bs(:, 3) = 25;
             margin = [5; 5; 5; -5];
@@ -181,10 +193,113 @@ classdef test_p2_boundary_check_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(p2_boundary_check_rev1(bs, rx, margin, 5, azi, 5).status, "none");
         end
 
+        function sharp_reach_step_uses_the_grids_row(tc)
+            % RT-01 (red team 2026-12-21): integer-degree table, reach 100 km
+            % on row 45 and 200 km on row 46. The radial at 45.347 degrees
+            % takes row 45's reach (the nearest row), so its points run to
+            % 100 km (10 km grid). All of them kept: the zone runs to the end
+            % of the search. Against row 45's reach, the limit is
+            % min(0.9*100, 100 - 10) = 90 km and 100 km fails. (Linear
+            % interpolation read 134.7 km, a 121.2 km limit, and passed.)
+            rx = [40 -100 10];
+            reach = repmat(100, 360, 1);
+            reach(47) = 200;                                    % row 46 degrees
+            table = [(0:359).', zeros(360, 1), reach];
+            [bs, d, az] = test_p2_boundary_check_rev1.real_grid(rx, table, 10, 45.347);
+            on = abs(az - 45.347) < 1e-6;
+            tc.assumeEqual(max(d(on)), 100, AbsTol=1e-6);
+            b = p2_boundary_check_rev1(bs, rx, -10 + 20*on, 0, table, 10);
+            tc.verifyEqual(b.status, "insufficient");
+            tc.verifyEqual(b.bins.reach_km, 100);
+            tc.verifyEqual(b.bins.limit_km, 90, AbsTol=1e-9);
+        end
+
+        function east_radial_measured_on_wgs84(tc)
+            % RT-01: reach 99.9 km everywhere, 10 km grid. The 90 degree
+            % radial's last point is 90 km out on WGS84 (89.78 km on a
+            % sphere); limit min(0.9*99.9, 99.9 - 10) = 89.9 km, so all
+            % points kept on it fails.
+            rx = [38.5 -100 10];
+            table = [(0:359).', zeros(360, 1), repmat(99.9, 360, 1)];
+            [bs, d, az] = test_p2_boundary_check_rev1.real_grid(rx, table, 10, 0);
+            on = abs(az - 90) < 1e-6;
+            tc.assumeEqual(max(d(on)), 90, AbsTol=1e-6);
+            b = p2_boundary_check_rev1(bs, rx, -10 + 20*on, 0, table, 10);
+            tc.verifyEqual(b.status, "insufficient");
+            tc.verifyEqual(b.worst_ratio, 90/99.9, AbsTol=1e-9);
+        end
+
+        function nearest_row_wraps_at_360(tc)
+            % RT-04: integer-degree table, reach 100 km on row 0 and 50 km
+            % elsewhere. The radial at 359.6 degrees is 0.4 degrees from row
+            % 0, so its reach is 100 km. Kept to 60 km: 60/100 = 0.6, passes.
+            % (Row 359's 50 km would give a 40 km limit and a false alarm.)
+            rx = [40 -100 10];
+            reach = repmat(50, 360, 1);
+            reach(1) = 100;
+            table = [(0:359).', zeros(360, 1), reach];
+            [bs, d, az] = test_p2_boundary_check_rev1.real_grid(rx, table, 10, 359.6);
+            on = abs(mod(az, 360) - 359.6) < 1e-6;
+            tc.assumeGreaterThanOrEqual(max(d(on)), 60 - 1e-6);
+            b = p2_boundary_check_rev1(bs, rx, -10 + 20*(on & d <= 60 + 1e-6), 0, table, 10);
+            tc.verifyEqual(b.status, "pass");
+            tc.verifyEqual(b.bins.reach_km, 100);
+            tc.verifyEqual(b.worst_ratio, 0.6, AbsTol=1e-9);
+        end
+
+        function near_duplicate_table_azimuths(tc)
+            % RT-06: a 0.1 degree table plus a 45.3 degree row 7e-15 from the
+            % table's own 45.3 row. Reach 100 km; one point kept 50 km out on
+            % 45 degrees: 0.5, passes (no error).
+            rx = [40 -100 10];
+            az = sort([(0:0.1:359.9).'; 45.3]);
+            table = [az, zeros(size(az)), repmat(100, size(az))];
+            [la, lo] = reckon(rx(1), rx(2), 50, 45, wgs84Ellipsoid("km"));
+            b = p2_boundary_check_rev1([la lo 25], rx, 5, 0, table, 10);
+            tc.verifyEqual(b.status, "pass");
+            tc.verifyEqual(b.worst_ratio, 0.5, AbsTol=1e-9);
+        end
+
+        function kept_probe_is_insufficient(tc)
+            % RT-07: grid points out to 100 km pass (kept to 50 km, 0.5), but
+            % one probe past the reach (110 km on 20 degrees) is kept: the
+            % zone continues outside the search, insufficient. Probes stay
+            % out of the edge bins and the worst ratio.
+            rx = [40 -100 10];
+            [bs, d, a] = test_p2_boundary_check_rev1.radials(rx, 0:359, 100, 10);
+            [pa, po] = reckon(rx(1), rx(2), 110, (0:5:355).', wgs84Ellipsoid("km"));
+            probe = [false(size(d)); true(72, 1)];
+            margin = [-10 + 20*(d <= 50 & a <= 45); -10 + 20*((0:5:355).' == 20)];
+            table = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
+            b = p2_boundary_check_rev1([bs; pa po repmat(25, 72, 1)], rx, margin, 0, table, 10, probe=probe);
+            tc.verifyEqual(b.status, "insufficient");
+            tc.verifyEqual(b.probes_kept, 1);
+            tc.verifyEqual(b.probes_checked, 72);
+            tc.verifyEqual(b.worst_ratio, 0.5, AbsTol=1e-9);
+            tc.verifyFalse(any(b.bins.insufficient));
+        end
+
+        function probes_not_kept_pass(tc)
+            rx = [40 -100 10];
+            [bs, d, a] = test_p2_boundary_check_rev1.radials(rx, 0:359, 100, 10);
+            [pa, po] = reckon(rx(1), rx(2), 110, (0:5:355).', wgs84Ellipsoid("km"));
+            probe = [false(size(d)); true(72, 1)];
+            margin = [-10 + 20*(d <= 50 & a <= 45); -10*ones(72, 1)];
+            table = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
+            b = p2_boundary_check_rev1([bs; pa po repmat(25, 72, 1)], rx, margin, 0, table, 10, probe=probe);
+            tc.verifyEqual(b.status, "pass");
+            tc.verifyEqual(b.probes_kept, 0);
+            % only probes kept, no grid point: still insufficient
+            b = p2_boundary_check_rev1([bs; pa po repmat(25, 72, 1)], rx, [-10*ones(size(d)); 5*ones(72, 1)], 0, table, 10, probe=probe);
+            tc.verifyEqual(b.status, "insufficient");
+            tc.verifyTrue(isnan(b.worst_ratio));
+        end
+
         function size_mismatch_errors(tc)
             rx = [40 -100 10];
             azi = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
             tc.verifyError(@() p2_boundary_check_rev1(zeros(4, 3), rx, zeros(3, 1), 0, azi, 10), "p2p:BoundaryCheck");
+            tc.verifyError(@() p2_boundary_check_rev1(zeros(4, 3), rx, zeros(4, 1), 0, azi, 10, probe=false(3, 1)), "p2p:BoundaryCheck");
         end
     end
 end

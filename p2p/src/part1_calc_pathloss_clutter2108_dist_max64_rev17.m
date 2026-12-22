@@ -89,8 +89,9 @@ function part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, paral
 %       one location: each skips a chunk file that already exists, and a
 %       chunk file is never replaced, so nothing is lost or overwritten.
 %
-%   Progress: one waitbar stays open for the whole call and counts folders
-%   (p2p_folder_waitbar_rev1).
+%   Progress: two waitbars (p2p_waitbar_rev1). "Multi-Folder Pathloss" stays
+%   open for the whole call and counts folders; "Single-Folder ITM" counts
+%   the chunks of the folder being computed.
 %
 %   Inputs
 %     app                 app handle, or 1 for none
@@ -179,8 +180,8 @@ p2p_trace_rev1(app, numel(labels) + " locations, parallel_flag " + parallel_flag
 order = randperm(process_rand_stream_rev1(), numel(labels));   % folder_idx order, unique per process (RT-03)
 failed = strings(0, 1);
 before = tf_recalc_pathloss == 0 & isfile(fullfile(rev_folder, labels, labels + "_ITM_" + sim_number + "_dll_status.mat"));
-bar = p2p_folder_waitbar_rev1("start", "Multi-Folder Pathloss", numel(labels), nnz(before));   % one bar for all of part 1 (Nick, 2026-12-22)
-close_bar = onCleanup(@() p2p_folder_waitbar_rev1("close", bar));                 % also on an error or Ctrl+C
+bar = p2p_waitbar_rev1("start", "Multi-Folder Pathloss", numel(labels), nnz(before));   % one bar for all of part 1 (Nick, 2026-12-22)
+close_bar = onCleanup(@() p2p_waitbar_rev1("close", bar));                 % also on an error or Ctrl+C
 for k = order
     label = labels(k);
     folder = fullfile(rev_folder, label);
@@ -200,7 +201,7 @@ for k = order
         disp_progress(app, "Part1: " + label + " failed: " + err.message);
     end
     if ~before(k)
-        p2p_folder_waitbar_rev1("tick", bar, numel(failed));   % finished by any server, or failed: ticked off
+        p2p_waitbar_rev1("tick", bar, numel(failed));   % finished by any server, or failed: ticked off
     end
     server_status_rev3(app, tf_server_status)
 end
@@ -359,8 +360,12 @@ for point_idx = randperm(process_rand_stream_rev1(), num_rx)
         save_atomic(files(3), "clutter_loss", zeros(0, K), digest);
         continue
     end
+    bar_label = label;                   % the single-folder ITM bar
+    if num_rx > 1
+        bar_label = label + ", receive point " + point_idx + " of " + num_rx;
+    end
     [res, info] = pathloss_chunk_cache_rev1(app, bs, repmat(rx, num_bs, 1), sig, folder, compute_fn=fn, ...
-        parallel=(parallel_flag == 1 && tf_itm_dll == 0), cache_name="rx_" + point_idx, stop_fn=stop_fn);
+        parallel=(parallel_flag == 1 && tf_itm_dll == 0), cache_name="rx_" + point_idx, stop_fn=stop_fn, progress_label=bar_label);
     if info.stopped
         n_skipped = n_skipped + 1;          % another server finished this point
         continue

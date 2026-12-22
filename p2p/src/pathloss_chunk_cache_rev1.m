@@ -43,6 +43,8 @@ function [result, info] = pathloss_chunk_cache_rev1(app, tx, rx, sig, cache_dir,
 %                 (another server finished this receive point), the
 %                 remaining chunks are skipped and info.stopped is true
 %                 (rev14's tf_stop_subchunk). Empty: never stop.
+%     progress_label  not "": show a "Single-Folder ITM" waitbar with this
+%                 label, ticked after each chunk (p2p_waitbar_rev1)
 %
 %   Putting the chunks together (PLAN_part1_rev17.md, milestone 2):
 %     1. Load this call's chunk files by name (24 to 64 loads).
@@ -81,6 +83,7 @@ arguments
     opts.parallel (1, 1) logical = false
     opts.cache_name (1, 1) string = ""
     opts.stop_fn = []
+    opts.progress_label (1, 1) string = ""
 end
 n_rows = size(tx, 1);
 if size(rx, 1) ~= n_rows
@@ -184,17 +187,28 @@ if ~isempty(todo)
     wrote = false(numel(order), 1);
     skip = false(numel(order), 1);
     p2p_trace_rev1(app, numel(order) + " chunks to compute, parallel " + opts.parallel);
+    bar = [];
+    if opts.progress_label ~= ""
+        bar = p2p_waitbar_rev1("start", "Single-Folder ITM", numel(chunk_idx), numel(chunk_idx) - numel(order), ...
+            "unit", "chunks", "detail", opts.progress_label, "slot", 2);
+    end
+    close_bar = onCleanup(@() p2p_waitbar_rev1("close", bar));
     if opts.parallel
+        q = parallel.pool.DataQueue;                       % workers report each chunk to the client
+        afterEach(q, @(~) p2p_waitbar_rev1("tick", bar, 0));
         parfor c = 1:numel(order)
             k = order(c);
             [wrote(c), skip(c)] = compute_chunk(fn, stop_fn, files{k}, ukeys(need{k}, :), rx, n_rel, sig_json); %#ok<PFBNS> small cells
+            send(q, c);
         end
     else
         for c = 1:numel(order)
             k = order(c);
             [wrote(c), skip(c)] = compute_chunk(fn, stop_fn, files{k}, ukeys(need{k}, :), rx, n_rel, sig_json);
+            p2p_waitbar_rev1("tick", bar, 0);
         end
     end
+    clear close_bar
     n_written = nnz(wrote);
     p2p_trace_rev1(app, n_written + " chunks written");
     stopped = any(skip);

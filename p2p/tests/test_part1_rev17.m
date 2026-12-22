@@ -198,16 +198,22 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             log = string(fullfile(tc.Tmp, "bar_log.txt"));
             folder = fullfile(tc.Tmp, "stub_bar"); mkdir(folder);
             writelines([
-                "function h = p2p_folder_waitbar_rev1(action, varargin)"
-                "h = [];"
+                "function h = p2p_waitbar_rev1(action, varargin)"
+                "h = ""itm""; if action == ""start"" && varargin{1} == ""Multi-Folder Pathloss"", h = ""multi""; end"
+                "if action ~= ""start"", h = varargin{1}; end"
                 "last = """"; if action == ""start"", last = varargin{2} + "" "" + varargin{3}; elseif action == ""tick"", last = string(varargin{2}); end"
-                "writelines(action + "" "" + last, getenv(""P2P_BAR_LOG""), WriteMode=""append"");"
-                "end"], fullfile(folder, "p2p_folder_waitbar_rev1.m"));
+                "writelines(h + "" "" + action + "" "" + last, getenv(""P2P_BAR_LOG""), WriteMode=""append"");"
+                "end"], fullfile(folder, "p2p_waitbar_rev1.m"));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(folder));
             tc.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture("P2P_BAR_LOG", log));
             rehash path
             tc.verifyError(@() tc.run_part1(rev, csd, 0, 0), "p2p:Part1Failed");
-            L = strtrim(readlines(log, EmptyLineRule="skip"));
+            all_calls = strtrim(readlines(log, EmptyLineRule="skip"));
+            tc.verifyEqual([all_calls(1), all_calls(end)], ["multi start 3 0", "multi close"]);   % the outer bar
+            tc.verifyEqual(all_calls(startsWith(all_calls, "itm")), ...                            % LocA and LocB: 5 paths, 5 chunks
+                repmat(["itm start 5 0"; repmat("itm tick 0", 5, 1); "itm close"], 2, 1));
+            bar_calls = @(t) erase(t(startsWith(t, "multi")), "multi ");
+            L = bar_calls(all_calls);
             tc.verifyEqual(L(1), "start 3 0");
             tc.verifyEqual(L(end), "close");                   % closed on an error too
             tc.verifyEqual(nnz(startsWith(L, "tick")), 3);
@@ -217,11 +223,11 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             % the time estimate covers it alone (as rev14 counted folders)
             delete(log);
             tc.verifyError(@() tc.run_part1(rev, csd, 0, 0), "p2p:Part1Failed");
-            tc.verifyEqual(strtrim(readlines(log, EmptyLineRule="skip")), ["start 3 2"; "tick 1"; "close"]);
+            tc.verifyEqual(bar_calls(strtrim(readlines(log, EmptyLineRule="skip"))), ["start 3 2"; "tick 1"; "close"]);
             % tf_recalc_pathloss = 1 computes every folder again
             delete(log);
             tc.verifyError(@() tc.run_part1(rev, csd, 1, 0), "p2p:Part1Failed");
-            L = strtrim(readlines(log, EmptyLineRule="skip"));
+            L = bar_calls(strtrim(readlines(log, EmptyLineRule="skip")));
             tc.verifyEqual([L(1); string(nnz(startsWith(L, "tick")))], ["start 3 0"; "3"]);
         end
 

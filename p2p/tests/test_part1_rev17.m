@@ -188,6 +188,33 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function folder_waitbar_covers_the_whole_part(tc)
+            % One bar for the whole call, one tick per folder, failed and
+            % already finished folders included (Nick, 2026-12-22). A stub
+            % bar on the path writes down each call.
+            tc.stub();
+            locs = [tc.loc("LocA"), tc.loc("LocB"), tc.loc("LocC", "make_folder", false)];   % LocC fails
+            [rev, csd] = tc.make_rev(locs);
+            log = string(fullfile(tc.Tmp, "bar_log.txt"));
+            folder = fullfile(tc.Tmp, "stub_bar"); mkdir(folder);
+            writelines([
+                "function h = p2p_folder_waitbar_rev1(action, varargin)"
+                "h = [];"
+                "last = """"; if action ~= ""close"", last = string(varargin{end}); end"
+                "writelines(action + "" "" + last, getenv(""P2P_BAR_LOG""), WriteMode=""append"");"
+                "end"], fullfile(folder, "p2p_folder_waitbar_rev1.m"));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(folder));
+            tc.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture("P2P_BAR_LOG", log));
+            rehash path
+            tc.verifyError(@() tc.run_part1(rev, csd, 0, 0), "p2p:Part1Failed");
+            L = strtrim(readlines(log, EmptyLineRule="skip"));
+            tc.verifyEqual(L(1), "start 3");
+            tc.verifyEqual(L(end), "close");                   % closed on an error too
+            tc.verifyEqual(nnz(startsWith(L, "tick")), 3);
+            tc.verifyEqual(L(end - 1), "tick 1");              % one failed folder
+            tc.verifyEqual(numel(L), 5);
+        end
+
         % ---- inputs from the row ------------------------------------------
         function inputs_from_row_no_leakage(tc)
             % L1: 7125 MHz, 50 %, receive antenna 30 m, no clutter.

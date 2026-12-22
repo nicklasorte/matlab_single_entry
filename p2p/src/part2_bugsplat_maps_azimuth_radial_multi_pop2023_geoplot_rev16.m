@@ -26,7 +26,9 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %   Inputs per location (absolute paths, no cd)
 %     The row's reliability, mitigation_dB, and tf_clutter
 %     (location_sim_inputs_rev2), and the row must equal part 0's part0_row.
-%     Part 0: _base_protection_pts, _sim_array_list_bs, _azi_required_pathloss.
+%     Part 0: _base_protection_pts, _sim_array_list_bs, _azi_required_pathloss,
+%     and _site_spacing when part 0 saved it (the grid's spacing, used by
+%     the boundary check; otherwise the row's grid_spacing).
 %     Part 1: its marker and inputs record must exist; every
 %     ITM_pathloss_<k>, ITM_prop_mode_<k>, and (tf_clutter 1)
 %     P2108_clutter_loss_<k> file must carry the record's part1_digest.
@@ -240,6 +242,14 @@ end
 rx_pts = double(load_bounded(fullfile(folder, label + "_base_protection_pts.mat"), "base_protection_pts"));
 bs = double(load_bounded(fullfile(folder, label + "_sim_array_list_bs.mat"), "sim_array_list_bs"));
 azi = double(load_bounded(fullfile(folder, label + "_azi_required_pathloss.mat"), "azi_required_pathloss"));
+% Part 0's site grid spacing (2026-12-22, PLAN_sim_size.md): the boundary
+% check's one-step rule uses the spacing the grid used. Rev folders built
+% before it have no file and keep the row's grid_spacing.
+spacing_file = fullfile(folder, label + "_site_spacing.mat");
+if isfile(spacing_file)
+    ss = load_bounded(spacing_file, "site_spacing");
+    grid_km = double(ss.spacing_km);
+end
 rx_pts = rx_pts(:, 1:min(3, end));
 bs = bs(:, 1:3);
 P = size(rx_pts, 1);

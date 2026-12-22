@@ -89,6 +89,9 @@ function part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, paral
 %       one location: each skips a chunk file that already exists, and a
 %       chunk file is never replaced, so nothing is lost or overwritten.
 %
+%   Progress: one waitbar stays open for the whole call and counts folders
+%   (p2p_folder_waitbar_rev1).
+%
 %   Inputs
 %     app                 app handle, or 1 for none
 %     rev_folder          Rev folder path, ending in Rev<number>
@@ -175,6 +178,8 @@ end
 p2p_trace_rev1(app, numel(labels) + " locations, parallel_flag " + parallel_flag);
 order = randperm(process_rand_stream_rev1(), numel(labels));   % folder_idx order, unique per process (RT-03)
 failed = strings(0, 1);
+bar = p2p_folder_waitbar_rev1("start", "Multi-Folder Pathloss", numel(labels));   % one bar for all of part 1 (Nick, 2026-12-22)
+close_bar = onCleanup(@() p2p_folder_waitbar_rev1("close", bar));                 % also on an error or Ctrl+C
 for k = order
     label = labels(k);
     folder = fullfile(rev_folder, label);
@@ -193,8 +198,10 @@ for k = order
         end
         disp_progress(app, "Part1: " + label + " failed: " + err.message);
     end
+    p2p_folder_waitbar_rev1("tick", bar, numel(failed));   % finished, skipped, or failed: the folder is ticked off
     server_status_rev3(app, tf_server_status)
 end
+clear close_bar
 
 % Compatibility status file: 1 for each location whose marker is on disk.
 % Built from the markers, not this server's own list, so a server that

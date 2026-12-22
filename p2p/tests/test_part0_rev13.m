@@ -75,7 +75,15 @@ classdef test_part0_rev13 < matlab.unittest.TestCase
             tc.verifyEqual(rb.bound_margin_db, 20);
             b = tc.loadv(rev, "sim_array_list_bs", "sim_array_list_bs");
             [az, d] = tc.az_dist(pp, b);
-            tc.verifyLessThanOrEqual(d, tc.reach_at(k, az) * 1.01, "a point lies past the bound");
+            % The grid stays inside the bound; the probe rows (red team
+            % RT-07) are past it on purpose, at 1.1 to 1.5 times it
+            probe = logical(tc.loadv(rev, "probe_idx", "probe_idx"));
+            tc.assertNumElements(probe, size(b, 1));
+            tc.verifyGreaterThan(nnz(probe), 0, "part 0 adds a probe ring");
+            tc.verifyLessThanOrEqual(d(~probe), tc.reach_at(k, az(~probe)) * 1.01, "a grid point lies past the bound");
+            ratio = d(probe) ./ tc.reach_at(k, az(probe));
+            tc.verifyGreaterThan(ratio, 1.05);
+            tc.verifyLessThan(ratio, 1.55);
             s = tc.loadv(rev, "sim_inputs", "sim_inputs");
             tc.verifyEqual(s.sizing_mode, 1);
         end

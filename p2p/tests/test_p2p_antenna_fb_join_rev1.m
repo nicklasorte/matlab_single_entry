@@ -83,7 +83,7 @@ classdef test_p2p_antenna_fb_join_rev1 < matlab.unittest.TestCase
             links.B_ANT_MODEL = ["m2"; "M1"; ""; "M1"];
             wb = test_p2p_links_rev1.write_workbook(tc.Tmp, links, "Revised Table for FCC");
             f = tc.write_table(tc.fb_rows(), "fb_cell.csv");
-            c = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0, antenna_pattern="manufacturer_fb", fb_table=f);
+            c = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0, max_rx_freq_mhz=Inf, antenna_pattern="manufacturer_fb", fb_table=f);
             col = @(n) c(2:end, strcmp(c(1, :), n));
             lab = string(col('data_label1'));
             fb = cell2mat(col('ant_fb_db'));
@@ -93,7 +93,7 @@ classdef test_p2p_antenna_fb_join_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(unique(string(col('Antenna_Pattern_Str'))), "manufacturer_fb");
             tc.verifyEqual(unique(string(col('pattern_base'))), "itu_antenna_f1245");
             tc.verifyEqual(unique(cell2mat(col('fb_from_deg'))), 140);
-            c0 = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0);
+            c0 = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0, max_rx_freq_mhz=Inf);
             tc.verifyEqual(unique(string(c0(2:end, strcmp(c0(1, :), 'Antenna_Pattern_Str')))), "itu_antenna_f1245");
             % Red team RT-01 and RT-08: bad options stop the build, not part 0 on the servers
             rf = fullfile(tc.Tmp, "RevBad");
@@ -106,7 +106,7 @@ classdef test_p2p_antenna_fb_join_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() p2p_cell_sim_data_rev1(1, wb, pattern_base="itu_antenna_appendix8_annex3"), "MATLAB:validators:mustBeMember");
             tc.verifyError(@() init_p2p_rev_folder_rev1(1, wb, rf, pattern_base="fcc_101_115_cat_a"), "MATLAB:validators:mustBeMember");
             tc.verifyFalse(isfolder(rf));
-            c5 = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0, antenna_pattern="itu_antenna_appendix8_annex3", fb_from_deg=5);
+            c5 = p2p_cell_sim_data_rev1(1, wb, fdr_dB=0, max_rx_freq_mhz=Inf, antenna_pattern="itu_antenna_appendix8_annex3", fb_from_deg=5);
             tc.verifyEqual(unique(cell2mat(c5(2:end, strcmp(c5(1, :), 'fb_from_deg')))), 5);
         end
 

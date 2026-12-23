@@ -65,7 +65,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             % L1_A: 7600 MHz is out of the band; 7300 MHz is in it:
             % FDR = 10 log10(275/30) = 9.62 dB
             wb = test_p2p_links_rev1.write_workbook(tc.Tmp, tc.links4(), "Revised Table for FCC");
-            c = p2p_cell_sim_data_rev1(1, wb);
+            c = p2p_cell_sim_data_rev1(1, wb, max_rx_freq_mhz=Inf);
             tc.verifyEqual(tc.value(c, "L1_A", 'fdr_dB'), 9.62, AbsTol=0.1);
             tc.verifyEqual(tc.value(c, "L1_A", 'fdr_freq_mhz'), 7300);
             tc.verifyEqual(tc.value(c, "L1_A", 'gmf_freq_mhz'), 7600);      % still Original Freq1
@@ -75,7 +75,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(tc.value(c, "L4_A", 'fdr_freq_mhz'), 7500);
             tc.verifyFalse(any(strcmp(c(1, :), 'rx_freq_all_mhz')));
             % Never above the Original Freq1 FDR
-            c1 = p2p_cell_sim_data_rev1(1, wb, freq_rule="first");
+            c1 = p2p_cell_sim_data_rev1(1, wb, max_rx_freq_mhz=Inf, freq_rule="first");
             for l = ["L1_A" "L1_B" "L2_A" "L2_B" "L4_B"]
                 tc.verifyLessThanOrEqual(tc.value(c, l, 'fdr_dB'), tc.value(c1, l, 'fdr_dB'));
             end
@@ -91,8 +91,8 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             % A workbook without the Freq2 columns: both rules give the same
             % values in every column (the plan's pass conditions 3 and 6)
             wb = test_p2p_links_rev1.write_workbook(tc.Tmp, test_p2p_links_rev1.synthetic_links(), "Revised Table for FCC");
-            a = p2p_cell_sim_data_rev1(1, wb);
-            b = p2p_cell_sim_data_rev1(1, wb, freq_rule="first");
+            a = p2p_cell_sim_data_rev1(1, wb, max_rx_freq_mhz=Inf);
+            b = p2p_cell_sim_data_rev1(1, wb, max_rx_freq_mhz=Inf, freq_rule="first");
             tc.verifyEqual(a, b);
         end
 
@@ -101,13 +101,13 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             links = tc.links4();
             links.("B_Original Freq1")(1) = 7300; links.("B_Original Freq2")(1) = 7250;
             wb = test_p2p_links_rev1.write_workbook(tc.Tmp, links, "Revised Table for FCC");
-            c = p2p_cell_sim_data_rev1(1, wb);
+            c = p2p_cell_sim_data_rev1(1, wb, max_rx_freq_mhz=Inf);
             tc.verifyEqual(tc.value(c, "L1_A", 'fdr_freq_mhz'), 7300);
         end
 
         function fixed_fdr(tc)
             wb = test_p2p_links_rev1.write_workbook(tc.Tmp, tc.links4(), "Revised Table for FCC");
-            c = p2p_cell_sim_data_rev1(1, wb, fdr_dB=5);
+            c = p2p_cell_sim_data_rev1(1, wb, max_rx_freq_mhz=Inf, fdr_dB=5);
             tc.verifyEqual(tc.value(c, "L1_A", 'fdr_dB'), 5);
             tc.verifyEqual(tc.value(c, "L1_A", 'fdr_freq_mhz'), 7600);
         end
@@ -172,7 +172,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             f = fullfile(tc.Tmp, "channels.csv");
             writelines(["channel_id,freq_mhz,bandwidth_mhz,pair_freq_mhz,source_table,source_issue"; "Q7,7300,30,,made up,"], f);
             rev = fullfile(tc.Tmp, "Rev2");
-            init_p2p_rev_folder_rev1(1, wb, rev, channel_table=f, tf_array_dist_pl=false);
+            init_p2p_rev_folder_rev1(1, wb, rev, max_rx_freq_mhz=Inf, channel_table=f, tf_array_dist_pl=false);
             r = readtable(fullfile(rev, "channel_report.csv"), TextType="string");
             tc.verifyEqual([sum(r.receivers(r.overlaps_band == 1)) sum(r.receivers(r.overlaps_band == 0))], [1 1]);
         end
@@ -184,7 +184,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             writelines(["channel_id,freq_mhz,bandwidth_mhz,pair_freq_mhz,source_table,source_issue"; ...
                 "Q7,7300,30,,made up,"; "Q8,7465,10,,made up,"], f);
             rev = fullfile(tc.Tmp, "Rev1");
-            c = init_p2p_rev_folder_rev1(1, wb, rev, channel_table=f, tf_array_dist_pl=false);
+            c = init_p2p_rev_folder_rev1(1, wb, rev, max_rx_freq_mhz=Inf, channel_table=f, tf_array_dist_pl=false);
             tc.verifyEqual(string(tc.value(c, "L1_A", 'channel_id')), "Q7");
             tc.verifyEqual(string(tc.value(c, "L1_A", 'channel_match')), "channel");
             tc.verifyEqual(string(tc.value(c, "L1_B", 'channel_match')), "center_only");
@@ -194,7 +194,7 @@ classdef test_p2p_frequency_channels_rev1 < matlab.unittest.TestCase
             n = @(m, b) sum(r.receivers(r.channel_match == m & r.overlaps_band == b));
             tc.verifyEqual([n("channel", 1) n("center_only", 0) n("none", 0) n("none", 1)], [2 1 2 1]);
             tc.verifyEqual(sum(r.receivers), 6);
-            tc.verifyFalse(any(strcmp(p2p_cell_sim_data_rev1(1, wb), 'channel_id'), "all"));
+            tc.verifyFalse(any(strcmp(p2p_cell_sim_data_rev1(1, wb, max_rx_freq_mhz=Inf), 'channel_id'), "all"));
         end
     end
 end

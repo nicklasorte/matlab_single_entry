@@ -41,12 +41,12 @@ classdef test_select_cell_sim_data_rev1 < matlab.unittest.TestCase
         function build_select_write_matches_init(tc)
             % The split steps give the same Rev folder as init with data_label1
             tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
-            [all_sites, skipped, run] = p2p_cell_sim_data_rev1(1, tc.Workbook, grid_spacing=20, fdr_dB=0);
+            [all_sites, skipped, run] = p2p_cell_sim_data_rev1(1, tc.Workbook, grid_spacing=20, fdr_dB=0, max_rx_freq_mhz=Inf);
             tc.verifyEqual(size(all_sites, 1) - 1, 5);          % every site the synthetic links give
             one = select_cell_sim_data_rev1(1, all_sites, "L1_A");
             p2p_write_rev_folder_rev1(1, fullfile(tmp, "Rev3"), one, run, skipped, tf_array_dist_pl=false);
             c_init = init_p2p_rev_folder_rev1(1, tc.Workbook, fullfile(tmp, "Rev4"), data_label1="L1_A", ...
-                grid_spacing=20, fdr_dB=0, tf_array_dist_pl=false);
+                grid_spacing=20, fdr_dB=0, max_rx_freq_mhz=Inf, tf_array_dist_pl=false);
             split = load(fullfile(tmp, "Rev3", "cell_sim_data.mat")).cell_sim_data;
             tc.verifyEqual(split, c_init);
             tc.verifyEqual(readtable(fullfile(tmp, "Rev3", "skipped_sites.csv")), ...

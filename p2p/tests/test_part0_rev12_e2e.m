@@ -38,7 +38,7 @@ classdef test_part0_rev12_e2e < matlab.unittest.TestCase
             links.A_RAD_BW = [30; 30];
             links.B_RAD_BW = [30; 30];
             links.("A_Original Freq1") = [7150; 7200];
-            links.("B_Original Freq1") = [7450; 7500];
+            links.("B_Original Freq1") = [7450; 7440];
             links.A_ANT_GAIN = [40.8; 38.0];
             links.B_ANT_GAIN = [40.8; 38.0];
             links.A_ANT_DIA = [1.8; 1.2];

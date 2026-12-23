@@ -28,7 +28,7 @@ classdef test_init_p2p_rev_folder_rev1 < matlab.unittest.TestCase
         function builds_all_sites(tc)
             rev = fullfile(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "Rev3");
             [c, skipped, files] = tc.verifyWarning(@() init_p2p_rev_folder_rev1(1, tc.Workbook, rev, ...
-                tf_array_dist_pl=false), "p2p:SitesSkipped");
+                max_rx_freq_mhz=Inf, tf_array_dist_pl=false), "p2p:SitesSkipped");
             tc.verifyEqual(size(c, 1) - 1, 5);
             tc.verifyEqual(height(skipped), 3);
             tc.verifyTrue(all(isfile(files)));

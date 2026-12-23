@@ -238,6 +238,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             rf = fullfile(rev, dir(fullfile(rev, "run_record_*.csv")).name);
             rec = split(erase(readlines(rf, EmptyLineRule="skip"), '"'), ",", 2);   % red team CR-06
             tc.verifyEqual(rec(rec(:, 1) == "freq_rule", 2), "lowest_fdr");
+            tc.verifyEqual(rec(rec(:, 1) == "max_rx_freq_mhz", 2), "7450");
             tc.verifyEqual(strlength(rec(rec(:, 1) == "channel_table_sha256", 2)), 64);
             writelines(replace(lines, "Q1", "Q2"), f);
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "rev_folder", ...

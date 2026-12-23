@@ -39,9 +39,10 @@ function part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, paral
 %     sight); they never reach ITM, so ITM's distance warning doesn't fire.
 %     The rule is in the cache settings.
 %
-%   Checks on every result, from the cache or not: finite; not 999 dB or
-%     more; mode not 999 or 333 (both engines, red team RT-09); not more
-%     than 6 dB below free space on the slant range.
+%   Checks on every result, from the cache or not: finite; not 9999 dB
+%     or more (the error level: SEADLib's 999, 1000, and Inf are set to it by
+%     seadlib_error_level_rev1; Nick, 2026-12-23); mode not 999 or 333 (both
+%     engines, red team RT-09); not more than 6 dB below free space on the slant range.
 %
 %   Clutter (tf_clutter 1; 0 is none, other values stop the location):
 %     ITU-R P.2108 sec. 3.2 from itu_p2108 (pinned in
@@ -469,9 +470,10 @@ restore = onCleanup(@() cd(old));
 [pl, pm] = ITMP2P_mechanism_rev4_embed_height(app, bs, rx, used.reliability, used.confidence, ...
     used.FreqMHz, used.Tpol, 0);
 clear restore
-bad = any(~isfinite(pl) | pl >= 999, 2) | pm(:, 1) == 999 | pm(:, 1) == 333;
+pl = seadlib_error_level_rev1(pl, double(pm));
+bad = any(pl >= 9999, 2);
 if any(bad)
-    error("p2p:ItmEngine", "SEADLib failed on %d of %d paths (999/1000 dB or mode 999/333).", nnz(bad), numel(bad));
+    error("p2p:ItmEngine", "SEADLib failed on %d of %d paths (9999 dB).", nnz(bad), numel(bad));
 end
 end
 
@@ -483,9 +485,11 @@ end
 if any(~isfinite(pathloss(:)))
     error("p2p:ItmEngine", "%s: non-finite path loss.", label);
 end
-bad = any(pathloss >= 999, 2) | ismember(prop_mode(:, 1), [999 333]);   % CLAUDE.md: never accept these, either engine
+% Never accept the error level or an error mode, from either engine. A real
+% loss can pass 1000 dB behind steep terrain (Nick, 2026-12-23: 9999)
+bad = any(pathloss >= 9999, 2) | ismember(prop_mode(:, 1), [999 333]);
 if any(bad)
-    error("p2p:ItmEngine", "%s: %d paths returned 999/1000 dB or mode 999/333.", label, nnz(bad));
+    error("p2p:ItmEngine", "%s: %d paths returned 9999 dB or more, or mode 999/333.", label, nnz(bad));
 end
 % Free-space loss on the slant range; ITM can be up to 6 dB below it (two-ray)
 d_km = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));

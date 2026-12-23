@@ -306,14 +306,24 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
 
         % ---- result checks (stub ITM) -------------------------------------
         function sentinels_rejected_on_matlab_itm(tc)
-            % Test 5 (RT-09): 1000 dB, 999 dB, and mode 333 for one path each stop the location
-            for c = {{"sentinel_loss", 1000}, {"sentinel_loss", 999}, {"sentinel_mode", 333}}
+            % Test 5 (RT-09; Nick, 2026-12-23): 9999 dB, more, and mode 999 or 333 for one path each stop the location
+            for c = {{"sentinel_loss", 9999}, {"sentinel_loss", 12000}, {"sentinel_mode", 333}, {"sentinel_mode", 999}}
                 tc.reset_count();
                 tc.stub("sentinel_lat", tc.Bs(3, 1), c{1}{:});
                 [rev, csd] = tc.make_rev(tc.loc("L1"), name="Rev" + randi(1e6));
                 tc.verifyEqual(tc.failure_id(rev, csd, "L1"), "p2p:ItmEngine");
                 tc.verifyFalse(isfile(fullfile(rev, "L1", "ITM_pathloss_1_" + tc.sim_of(rev) + "_L1.mat")), "path loss saved");
             end
+        end
+
+        function real_loss_over_1000_db_is_kept(tc)
+            % Nick, 2026-12-23: a troposcatter path behind steep terrain came
+            % back at about 1017 dB from matlab_itm; only 9999 dB is an error
+            tc.stub("sentinel_lat", tc.Bs(3, 1), "sentinel_loss", 1016.6, "sentinel_mode", 10);
+            [rev, csd] = tc.make_rev(tc.loc("L1"));
+            tc.run_part1(rev, csd, 0, 0);
+            pl = tc.loadvar(rev, "L1", "ITM_pathloss", "pathloss");
+            tc.verifyEqual(pl(3), 1016.6);
         end
 
         function free_space_floor(tc)
@@ -464,7 +474,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             [rev, csd] = tc.make_rev(tc.loc("L1"));
             part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 1, 0, 0);
             pl = tc.loadvar(rev, "L1", "ITM_pathloss", "pathloss");
-            tc.verifyTrue(all(isfinite(pl) & pl < 999));
+            tc.verifyTrue(all(isfinite(pl) & pl < 9999));
         end
 
         function clutter_under_250_m(tc)

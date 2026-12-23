@@ -478,7 +478,9 @@ With `tf_itm_dll` set to 1:
   and `data_N050.mat`. The build packages the DLL and both `.mat` files;
   servers need the USGS terrain at `C:\USGS\`.
 - **Its silent failure values are caught.** SEADLib returns 1000 dB, or
-  1 or 999 dB for infinite loss, without an error. The part 1 revision
+  1 or 999 dB for infinite loss, without an error. In the P2P pipeline,
+  `seadlib_error_level_rev1` sets those to 9999 dB, and part 1 rejects any
+  loss of 9999 dB or more from either engine (Nick, 2026-12-23). The part 1 revision
   keeps `fix_inf_pathloss_rev1`'s handling for these and also counts them
   per folder in the summary, so a run that leans on them is visible.
 - **The app checks before it claims a folder.** On a non-Windows server,

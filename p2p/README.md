@@ -51,7 +51,10 @@ folder before you run.
    [`config/dependencies_p2p_rev1.csv`](config/dependencies_p2p_rev1.csv)
    (`setup_p2p_rev1`), and tells you when any of them has newer commits.
 1. Reads the workbook, builds `cell_sim_data` (one row per link end), and
-   writes the Rev folder. A Rev folder built from a different workbook or
+   writes the Rev folder. A receiver that only receives above 7450 MHz isn't run:
+   it's listed in `skipped_sites.csv` in the Rev folder. A receiver with
+   frequencies on both sides of 7450 MHz runs on those at or below it. The
+   option is `max_rx_freq_mhz` (`Inf` for no limit). A Rev folder built from a different workbook or
    different settings is refused.
 1. Writes a run record (MATLAB release, every repo commit, the workbook's
    SHA-256, and the settings), then runs part 0 (simulation points and

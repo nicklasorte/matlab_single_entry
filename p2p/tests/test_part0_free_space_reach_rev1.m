@@ -72,7 +72,7 @@ classdef test_part0_free_space_reach_rev1 < matlab.unittest.TestCase
             tmp = string(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             wb = test_p2p_links_rev1.write_workbook(tmp, test_part0_rev12_e2e.links(), "Revised Table for FCC");
             for cut = [0 1]
-                [c, skipped, run] = p2p_cell_sim_data_rev1(1, wb, grid_spacing=20, sim_scale_factor=7, fdr_dB=0, tf_fspl_cut=cut);
+                [c, skipped, run] = p2p_cell_sim_data_rev1(1, wb, grid_spacing=20, sim_scale_factor=7, fdr_dB=15, tf_fspl_cut=cut);   % 200 dB on boresight, 148 behind
                 c = select_cell_sim_data_rev1(1, c, "R1_A");
                 rev = fullfile(tmp, "Rev" + (90 + cut));
                 p2p_write_rev_folder_rev1(1, rev, c, run, skipped);

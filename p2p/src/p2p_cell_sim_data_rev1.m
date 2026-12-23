@@ -93,6 +93,8 @@ arguments
     opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140   % F/B is defined at 180 +/- 40 degrees (Nick, 2026-12-22)
     opts.freq_rule (1, 1) string {mustBeMember(opts.freq_rule, ["lowest_fdr", "first"])} = "lowest_fdr"   % every assigned frequency (Nick, 2026-12-22)
     opts.max_rx_freq_mhz (1, 1) double {mustBePositive} = 7450   % receivers only above this aren't run (Nick, 2026-12-23); Inf runs all
+    opts.tf_fspl_cut (1, 1) double {mustBeMember(opts.tf_fspl_cut, [0 1])} = 1   % part 0 stops each azimuth at the free-space distance (Nick, 2026-12-23)
+    opts.fspl_allowance_db double {mustBeScalarOrEmpty, mustBeNonnegative} = []   % [] is 1 dB, or 6 dB when a reliability is under 50%
     opts.channel_table (1, 1) string = ""                      % channel CSV; "" adds no channel columns
 end
 
@@ -131,6 +133,16 @@ end
 
 % 3. Receiver values from rev109
 n = height(sites);
+if isempty(opts.fspl_allowance_db)
+    % ITM's loss for small time percentages can be further below free space;
+    % part 1 rejects anything more than 6 dB below it
+    opts.fspl_allowance_db = 1;
+    if min(opts.reliability) < 50
+        opts.fspl_allowance_db = 6;
+    end
+end
+sites.tf_fspl_cut = repmat(opts.tf_fspl_cut, n, 1);
+sites.fspl_allowance_db = repmat(opts.fspl_allowance_db, n, 1);
 sites.in_ratio = repmat(opts.in_ratio_db, n, 1);
 sites.Noise_TempK = repmat(opts.noise_temp_k, n, 1);
 sites.X_POL_dB = repmat(opts.x_pol_db, n, 1);

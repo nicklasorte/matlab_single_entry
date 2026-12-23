@@ -72,6 +72,10 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %     max_rx_freq_mhz     7450: a site that receives only above this isn't
 %                         run, and frequencies above it are left out for
 %                         the others (Nick, 2026-12-23); Inf: no limit
+%     tf_fspl_cut         1: part 0 stops each azimuth's search where
+%                         free-space loss equals the required path loss plus
+%                         fspl_allowance_db (Nick, 2026-12-23); 0: off
+%     fspl_allowance_db   []: 1 dB, or 6 dB when a reliability is under 50%
 %     channel_table       "" (none), or a channel CSV: adds channel_id and
 %                         channel_match, and writes channel_report.csv to
 %                         the Rev folder; it changes no result
@@ -128,6 +132,8 @@ arguments
     opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140
     opts.freq_rule (1, 1) string {mustBeMember(opts.freq_rule, ["lowest_fdr", "first"])} = "lowest_fdr"   % passed on (PLAN_channel_fdr.md)
     opts.max_rx_freq_mhz (1, 1) double {mustBePositive} = 7450   % receivers only above this aren't run (Nick, 2026-12-23); Inf runs all
+    opts.tf_fspl_cut (1, 1) double {mustBeMember(opts.tf_fspl_cut, [0 1])} = 1   % part 0 stops each azimuth at the free-space distance (Nick, 2026-12-23)
+    opts.fspl_allowance_db double {mustBeScalarOrEmpty, mustBeNonnegative} = []   % [] is 1 dB, or 6 dB when a reliability is under 50%
     opts.channel_table (1, 1) string = ""
     opts.tf_array_dist_pl (1, 1) logical = true
     opts.area_engine (1, 1) string {mustBeMember(opts.area_engine, ["auto", "matlab_itm", "seadlib"])} = "auto"

@@ -6,7 +6,8 @@ function z = p2_zones_rev1(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_tab
 %     margin_db     N by 1: margin at each sim point, largest over receive points
 %     margin_pp_db  N by P: margin from each receive point (same reliability)
 %     miti_dB       mitigation (dB)
-%     azi_table     part 0's azimuth table; column 3 is the reach (km)
+%     azi_table     part 0's azimuth table; column 3 is the reach (km), and
+%                   column 4, if there, the reach before the free-space cut
 %   Fields of z (rev15's method, PLAN_part2.md):
 %     n_kept          sim points with margin minus mitigation >= 0, exact (P2-08)
 %     max_knn_km      farthest kept point from its nearest receive point, km
@@ -104,11 +105,17 @@ end
 
 function check = buffer_polygon(rx, azi_table)
 % geo_buffer_azi_rev1 at 90% of the reach (rev15, part2:438-452)
+reach = 0.9 * azi_table(:, 3);
+if size(azi_table, 2) >= 4             % cut at the free-space distance: searched completely, so the cut isn't an edge
+    cut = azi_table(:, 3) < azi_table(:, 4);
+    reach = 0.9 * azi_table(:, 4);
+    reach(cut) = max(reach(cut), azi_table(cut, 3) + 1);   % zones round distances up to a whole km
+end
 P = size(rx, 1);
 lat = cell(P, 1);
 lon = cell(P, 1);
 for p = 1:P
-    [lat{p}, lon{p}] = reckon(rx(p, 1), rx(p, 2), km2deg(0.9 * azi_table(:, 3)), azi_table(:, 1));
+    [lat{p}, lon{p}] = reckon(rx(p, 1), rx(p, 2), km2deg(reach), azi_table(:, 1));
 end
 lat = vertcat(lat{:});
 lon = vertcat(lon{:});

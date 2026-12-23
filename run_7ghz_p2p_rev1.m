@@ -436,6 +436,8 @@ names(end + 1) = "freq_rule";        % red team CR-06
 values(end + 1) = option_used(s, "freq_rule");
 names(end + 1) = "max_rx_freq_mhz";
 values(end + 1) = option_used(s, "max_rx_freq_mhz");
+names(end + 1) = "tf_fspl_cut";
+values(end + 1) = option_used(s, "tf_fspl_cut");
 for name = (table_options().option + "_sha256").'
     if isfield(inputs, name)
         names(end + 1) = name; %#ok<AGROW>

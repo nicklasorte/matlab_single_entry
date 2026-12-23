@@ -36,13 +36,20 @@ function b = p2_boundary_check_rev1(bs, rx_pts, margin_db, miti_dB, azi_table, g
 %   reach, detached from the receiver, is outside what it can see (red
 %   team RT-07); the reach's scale factor (sim_scale_factor) covers that.
 %
+%   Free-space cut (2026-12-23): with a fourth column in azi_table (the
+%   reach before part0_free_space_reach_rev1), an azimuth whose reach was cut
+%   was searched completely: nothing past the cut can exceed. Its points are
+%   never past the limit, and reach_km, limit_km, and ratio use the reach
+%   before the cut, so they compare with a run without it.
+%
 %   Inputs
 %     bs               N by 2 or more: sim points [lat lon ...]
 %     rx_pts           P by 2 or more: receive points [lat lon ...]
 %     margin_db        N by 1: margin at each sim point (dB)
 %     miti_dB          mitigation (dB)
 %     azi_table        part 0's azimuth table: column 1 azimuth (degrees),
-%                      column 3 reach (km)
+%                      column 3 reach (km), and column 4, if part 0 cut the
+%                      reach at the free-space distance, the reach before it
 %     grid_spacing_km  part 0's grid spacing (km)
 %   Options
 %     edge_fraction    0.9 (rev15's 90% buffer check)
@@ -111,7 +118,15 @@ key = (p_near - 1)*nb + mod(round(az_near / opts.bin_deg), nb) + 1;
 reach = p2_nearest_reach_rev1(azi_table, az_near);
 limit = min(opts.edge_fraction * reach, reach - grid_spacing_km);
 ratio = d_near ./ reach;
-bad = keep & d_near > limit;
+cut = false(N, 1);
+if size(azi_table, 2) >= 4
+    full = p2_nearest_reach_rev1(azi_table(:, [1 2 4]), az_near);
+    cut = reach < full;
+    reach = full;
+    limit = min(opts.edge_fraction * reach, reach - grid_spacing_km);
+    ratio = d_near ./ reach;
+end
+bad = keep & ~cut & d_near > limit;
 
 % One row per bin: its kept point with the largest ratio
 kk = find(keep);

@@ -12,6 +12,11 @@ function part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_hei
 %   points (radial or square) are made inside it. A requirement the table
 %   doesn't reach stops with p2p:ReachBound instead of pausing (red team
 %   RT-18, which also compared the wrong column). part0_rev = 'rev13'.
+%     tf_fspl_cut 1 (default 0; P2P sets 1): with either mode, each
+%       azimuth's reach stops where free-space loss equals the required path
+%       loss plus fspl_allowance_db (part0_free_space_reach_rev1; Nick,
+%       2026-12-23). The table and wider_keyhole then have a fourth column,
+%       the reach without the cut. No terrain is used.
 %   <data_label1>_base_protection_pts.mat is rewritten from the row every
 %   time a location is computed (red team RT-08; rev12 wrote it only when
 %   missing).
@@ -731,6 +736,11 @@ if ~isempty(zero_idx)==1
                     site_d_max_km=max(array_dist_pl(nn_am,1));
                 else
                     site_d_max_km=max(azi_required_pathloss(:,3));   %%%%%%%mode 1 past the table: the bound
+                end
+                %%%%%%%2026-12-23 (PLAN_post_run_analysis.md, O6): stop each azimuth at the free-space distance. After the
+                %%%%%%%site's spacing is set, so the grid steps are the same with and without the cut
+                if sim_inputs.tf_fspl_cut==1
+                    azi_required_pathloss=part0_free_space_reach_rev1(azi_required_pathloss,FreqMHz,sim_inputs.fspl_allowance_db);
                 end
                 site_spacing=struct('spacing_km',p2p_site_grid_spacing_rev1(grid_spacing,site_d_max_km, ...
                     steps_per_distance=sim_inputs.steps_per_distance,min_spacing_km=sim_inputs.min_spacing_km), ...

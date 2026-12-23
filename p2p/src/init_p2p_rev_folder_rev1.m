@@ -69,6 +69,9 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %     freq_rule           "lowest_fdr": the assigned frequency with the
 %                         lowest FDR; "first": Original Freq1 only, as
 %                         before 2026-12-22
+%     max_rx_freq_mhz     7450: a site that receives only above this isn't
+%                         run, and frequencies above it are left out for
+%                         the others (Nick, 2026-12-23); Inf: no limit
 %     channel_table       "" (none), or a channel CSV: adds channel_id and
 %                         channel_match, and writes channel_report.csv to
 %                         the Rev folder; it changes no result
@@ -82,7 +85,7 @@ function [cell_sim_data, skipped, files] = init_p2p_rev_folder_rev1(app, workboo
 %   Outputs: cell_sim_data (as saved), skipped (sites left out, with the
 %   reason), files (paths written).
 %
-%   Errors: p2p:Init (a requested data_label1 isn't a site), and the
+%   Errors: p2p:Init (a requested data_label1 isn't a site, or is left out), and the
 %   errors of the functions above.
 %
 %   Needs matlab_single_entry on the path (p2p/setup_p2p_rev1).
@@ -124,6 +127,7 @@ arguments
     opts.fb_table (1, 1) string = ""
     opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140
     opts.freq_rule (1, 1) string {mustBeMember(opts.freq_rule, ["lowest_fdr", "first"])} = "lowest_fdr"   % passed on (PLAN_channel_fdr.md)
+    opts.max_rx_freq_mhz (1, 1) double {mustBePositive} = 7450   % receivers only above this aren't run (Nick, 2026-12-23); Inf runs all
     opts.channel_table (1, 1) string = ""
     opts.tf_array_dist_pl (1, 1) logical = true
     opts.area_engine (1, 1) string {mustBeMember(opts.area_engine, ["auto", "matlab_itm", "seadlib"])} = "auto"
@@ -139,6 +143,11 @@ build_args = namedargs2cell(build);
 if ~isempty(opts.data_label1)
     labels = string(cell_sim_data(2:end, matches(string(cell_sim_data(1, :)), "data_label1")));
     unknown = setdiff(opts.data_label1, labels);
+    [left_out, k] = ismember(unknown, skipped.data_label1);
+    if any(left_out)
+        error("p2p:Init", "These sites aren't run: %s.", ...
+            strjoin(unknown(left_out(:)) + " (" + reshape(skipped.reason(k(left_out)), size(unknown(left_out(:)))) + ")", ", "));
+    end
     if ~isempty(unknown)
         error("p2p:Init", "Not a receive site in the workbook: %s.", strjoin(unknown, ", "));
     end

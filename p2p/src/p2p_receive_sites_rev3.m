@@ -31,6 +31,11 @@ function [sites, skipped] = p2p_receive_sites_rev3(app, links, opts)
 %   freq_mhz is Original Freq1, or the first later frequency when Freq1 is
 %   blank. Option freq_rule = "first" (default "lowest_fdr") leaves such a
 %   site out, as rev2 does.
+%   Option max_rx_freq_mhz (default Inf: no limit; p2p_cell_sim_data_rev1
+%   passes 7450): receive frequencies above it are blanked before anything
+%   else, so a site runs on its frequencies at or below the limit and a site
+%   with none is left out (Nick, 2026-12-23). rx_freq_all_mhz then lists
+%   only the frequencies that are kept.
 %   gs_azimuth is the geodesic bearing (WGS84) from the site to the other
 %   end of the link, in degrees clockwise from north, 0 to 360.
 %
@@ -39,8 +44,11 @@ function [sites, skipped] = p2p_receive_sites_rev3(app, links, opts)
 %     "no antenna data"       gain, diameter, or antenna height missing
 %     "no receive frequency"  the other end has no transmit frequency (with
 %                            freq_rule "first": its Original Freq1 is missing or 0)
+%     "receive frequency above <limit> MHz"  every receive frequency (with
+%                            freq_rule "first": Original Freq1) is above
+%                            max_rx_freq_mhz
 %   with one warning, p2p:SitesSkipped. Sites that use a later frequency
-%   because Original Freq1 is blank are counted in the warning
+%   because Original Freq1 is blank or above the limit are counted in the warning
 %   p2p:LaterFrequencyUsed.
 %
 %   Built-ins: azimuth, wgs84Ellipsoid (Mapping Toolbox).
@@ -51,6 +59,7 @@ arguments
     app %#ok<INUSA> app keeps the shared call signature
     links table
     opts.freq_rule (1, 1) string {mustBeMember(opts.freq_rule, ["lowest_fdr", "first"])} = "lowest_fdr"
+    opts.max_rx_freq_mhz (1, 1) double {mustBePositive} = Inf
 end
 
 ell = wgs84Ellipsoid("m");
@@ -98,6 +107,12 @@ for k = 1:2
 end
 sites = vertcat(parts{:});
 
+% Receive frequencies above the limit don't count (Nick, 2026-12-23)
+above = sites.rx_freq_all_mhz > opts.max_rx_freq_mhz;
+sites.rx_freq_all_mhz(above) = NaN;
+sites.rx_freq_mhz(sites.rx_freq_mhz > opts.max_rx_freq_mhz) = NaN;
+sites.freq_mhz = sites.rx_freq_mhz;
+
 if opts.freq_rule == "lowest_fdr"   % a blank Original Freq1: use the first later frequency
     [has, c] = max(isfinite(sites.rx_freq_all_mhz), [], 2);
     k = find(has);
@@ -106,12 +121,17 @@ if opts.freq_rule == "lowest_fdr"   % a blank Original Freq1: use the first late
 end
 later = sites.rx_freq_mhz > 0 & isnan(sites.rx_freq_all_mhz(:, 1));   % red team CR-02
 if any(later)
-    warning("p2p:LaterFrequencyUsed", "%d receive sites have no Original Freq1 from the other end and use a later frequency.", nnz(later));
+    warning("p2p:LaterFrequencyUsed", "%d receive sites use a later frequency, because the other end's Original Freq1 is blank or above the limit.", nnz(later));
 end
 no_ant = ~isfinite(sites.rx_ant_gain_mb) | ~isfinite(sites.ant_diamter_m) | ~isfinite(sites.rx_height);
 no_freq = ~isfinite(sites.rx_freq_mhz) | sites.rx_freq_mhz <= 0;
 reason = strings(height(sites), 1);
 reason(no_freq) = "no receive frequency";
+too_high = no_freq & any(above, 2);
+if opts.freq_rule == "first"
+    too_high = no_freq & above(:, 1);
+end
+reason(too_high) = sprintf("receive frequency above %g MHz", opts.max_rx_freq_mhz);
 reason(no_ant) = "no antenna data";
 drop = no_ant | no_freq;
 skipped = sites(drop, ["data_label1", "study_link_id", "link_site", "workbook_row"]);
@@ -119,8 +139,8 @@ skipped.reason = reason(drop);
 sites = sites(~drop, :);
 if any(drop)
     warning("p2p:SitesSkipped", ...
-        "%d of %d receive sites left out: %d with no antenna data, %d with no receive frequency (see skipped).", ...
-        nnz(drop), numel(drop), nnz(no_ant), nnz(no_freq & ~no_ant));
+        "%d of %d receive sites left out: %d with no antenna data, %d with no receive frequency, %d that receive only above %g MHz (see skipped).", ...
+        nnz(drop), numel(drop), nnz(no_ant), nnz(no_freq & ~too_high & ~no_ant), nnz(too_high & ~no_ant), opts.max_rx_freq_mhz);
 end
 end
 

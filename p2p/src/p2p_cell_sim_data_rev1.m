@@ -8,7 +8,10 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %        per link end (p2p_receive_sites_rev3, with every assigned frequency and the antenna
 %        manufacturer and model). With fb_table, joins each site's
 %        front-to-back ratio (p2p_antenna_fb_join_rev1). Sites with no antenna data
-%        or no receive frequency go in skipped, with the reason.
+%        or no receive frequency go in skipped, with the reason, and so
+%        do sites that receive only above max_rx_freq_mhz (7450 by default;
+%        Nick, 2026-12-23: the baseline). A site with frequencies on both
+%        sides of the limit runs on those at or below it.
 %     2. Computes each site's FDR against the 5G base station OOBE mask
 %        (oobe_eirp_mask_rev1, fdr_mask_from_psd_rev1, fdr_receivers_rev1)
 %        at abs(tx_center_mhz - receive frequency), for every frequency
@@ -44,7 +47,7 @@ function [cell_sim_data, skipped, run] = p2p_cell_sim_data_rev1(app, workbook, o
 %   ntia_5_3_5, manufacturer_fb, itu_antenna_appendix8_annex3),
 %   pattern_base ("itu_antenna_f1245"), fb_table ("": none), fb_from_deg
 %   (140); and the frequency options (PLAN_channel_fdr.md): freq_rule
-%   ("lowest_fdr"; also "first") and channel_table ("": no channel columns).
+%   ("lowest_fdr"; also "first"), max_rx_freq_mhz (7450; Inf: no limit), and channel_table ("": no channel columns).
 %
 %   Outputs
 %     cell_sim_data  header row plus one row per receive site
@@ -89,12 +92,13 @@ arguments
     opts.fb_table (1, 1) string = ""                           % sourced F/B CSV; "" adds no ant_fb_db
     opts.fb_from_deg (1, 1) double {mustBeInRange(opts.fb_from_deg, 5, 180, "exclude-upper")} = 140   % F/B is defined at 180 +/- 40 degrees (Nick, 2026-12-22)
     opts.freq_rule (1, 1) string {mustBeMember(opts.freq_rule, ["lowest_fdr", "first"])} = "lowest_fdr"   % every assigned frequency (Nick, 2026-12-22)
+    opts.max_rx_freq_mhz (1, 1) double {mustBePositive} = 7450   % receivers only above this aren't run (Nick, 2026-12-23); Inf runs all
     opts.channel_table (1, 1) string = ""                      % channel CSV; "" adds no channel columns
 end
 
 % 1. Links to receive sites
 links = read_p2p_links_rev1(app, workbook, sheet=opts.sheet);
-[sites, skipped] = p2p_receive_sites_rev3(app, links, freq_rule=opts.freq_rule);   % rev3: every assigned frequency
+[sites, skipped] = p2p_receive_sites_rev3(app, links, freq_rule=opts.freq_rule, max_rx_freq_mhz=opts.max_rx_freq_mhz);   % rev3: every assigned frequency up to the limit
 if opts.fb_table ~= ""
     sites = p2p_antenna_fb_join_rev1(sites, opts.fb_table);   % ant_fb_db, ant_fb_source
 end

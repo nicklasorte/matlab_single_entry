@@ -26,6 +26,10 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        KML files for each combination, convex hull and concave (part 2's
 %        radial zone), with one polygon per site location named by its GMF serial
 %        (p2p_zone_kml_rev1), in kml_folder (default <rev_folder>_kml).
+%     9. Optional, when tf_part5 is true: part 5 (part5_zone_visuals_rev1),
+%        which stacks every zone with its main beam to north, compares front
+%        and back distances, and lists receivers to check, in part5_folder
+%        (default <rev_folder>_part5).
 %
 %   To recreate someone else's run, set handoff_folder to the folder they
 %   sent: their links workbook, run_settings.csv (the exact code commit and
@@ -77,6 +81,9 @@ s.step5_folder        = "";             % "" puts the tables in <rev_folder>_ste
 s.kml_reliability     = [];             % percent, for example 50
 s.kml_mitigation_dB   = [];             % dB, for example 0
 s.kml_folder          = "";             % "" puts the files in <rev_folder>_kml
+% Part 5 (optional): stacked zones, front and back distances, and error checks
+s.tf_part5            = false;
+s.part5_folder        = "";             % "" puts the results in <rev_folder>_part5
 % ----------------------------------------------------------------------------
 
 s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
@@ -85,7 +92,7 @@ s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
 s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    step5=table(), step5_match=missing, kml=table(), pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, kml=table(), part5=table(), pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
@@ -193,6 +200,12 @@ if ~isempty(s.kml_reliability)
     result.kml = write_zone_kml(s);
     fprintf("Zone KML files: %s\n", s.kml_folder);
 end
+% 9. Part 5 (optional)
+if s.tf_part5
+    csd = load(fullfile(s.rev_folder, "cell_sim_data.mat"), "cell_sim_data").cell_sim_data;
+    out = part5_zone_visuals_rev1([], s.rev_folder, csd, workbook=s.workbook, out_folder=s.part5_folder);
+    result.part5 = out.summary;
+end
 if s.make_handoff ~= ""
     write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5, inputs);
     fprintf("Handoff written to %s\n", s.make_handoff);
@@ -239,7 +252,12 @@ s.code_folder = full_path(s.code_folder);
 % The parts treat every subfolder of the Rev folder as a site
 s = check_step5(s);
 s = check_kml(s);
-for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder"]
+s.tf_part5 = logical(s.tf_part5);
+if s.part5_folder == ""
+    s.part5_folder = s.rev_folder + "_part5";
+end
+s.part5_folder = full_path(s.part5_folder);
+for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder", "part5_folder"]
     if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
         error("p2pRun:Settings", "%s can't be inside rev_folder: every subfolder of a Rev folder is treated as a site.", f);
     end

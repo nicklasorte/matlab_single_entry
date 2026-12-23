@@ -334,6 +334,8 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "step5_zone_type", "convex", ...
                 "step5_reliability", 50, "step5_mitigation_dB", 0, "step5_folder", fullfile(rev, "s5")), "p2pRun:Settings");
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "kml_reliability", 50), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "tf_part5", true, ...
+                "part5_folder", fullfile(rev, "p5")), "p2pRun:Settings");
             tc.verifyFalse(isfolder(rev));
             % Valid step 5 settings pass the check (an unknown setting would also raise p2pRun:Settings)
             r = tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "code", "step5_zone_type", "convex", ...
@@ -349,7 +351,11 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             hand = fullfile(tc.Tmp, "handoff");
             r = tc.run_runner("workbook", wb, "rev_folder", rev, "make_handoff", hand, ...
                 "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10], ...
-                "kml_reliability", 50, "kml_mitigation_dB", 10);
+                "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true);
+            % Part 5: the one site, its people counted once, next to the Rev folder
+            tc.verifyEqual(r.part5.receivers, 1);
+            tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part5", "V1_stack.png")));
+            tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part5", "V7_people_by_angle.png")));
             % Zone KML files: convex hull and concave (radial), one polygon per
             % GMF serial; the one site run here is R1_A, serial "DOI 100001"
             tc.verifyEqual(height(r.kml), 2);

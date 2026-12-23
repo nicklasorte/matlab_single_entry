@@ -1,0 +1,84 @@
+function m = p5_site_shape_rev1(rx, bs, margin_db, azi_table, boresight_deg)
+%P5_SITE_SHAPE_REV1 One receiver's zone, turned so its main beam points north.
+%   m = P5_SITE_SHAPE_REV1(rx, bs, margin_db, azi_table, boresight_deg)
+%     rx             [lat lon ...] of the receiver
+%     bs             N by 2 or more: sim points [lat lon ...]
+%     margin_db      N by 1: margin minus mitigation (dB); 0 or more exceeds
+%     azi_table      part 0's azimuth table (column 1 azimuth, column 3 reach, km)
+%     boresight_deg  the antenna's azimuth (gs_azimuth)
+%   Returns a struct:
+%     by_deg_km      1 by 360: farthest exceeding point at 0, 1, ..., 359
+%                    degrees clockwise from the main beam (km); 0 where the
+%                    points don't exceed, NaN where there are no points
+%                    Part 0 thins its lines near the receiver: away from the
+%                    main beam, only every 10th degree starts at the receiver.
+%                    So a 0 in one direction can mean no points close in; read
+%                    it in windows that hold a full line, never one degree at
+%                    a time.
+%     by_step_km     1 by 36: the largest in 10-degree windows centered 0, 10,
+%                    ..., 350 degrees from the main beam (5 below to 4 above),
+%                    each with one full line
+%     front_km       the largest within 3 degrees of the main beam
+%     back_km        the largest within 3 degrees of straight behind, the same
+%                    width. A wider window finds longer distances by itself
+%                    (red team ZV-01, 2026-12-23), so don't compare
+%                    back_wide_km with front_km.
+%     back_wide_km   the largest from 140 to 220 degrees
+%     state          one value per grid cell: 1 exceeds, 0 doesn't, NaN not
+%                    simulated. A cell takes the nearest sim point within 6 km.
+%                    A cell past the reach on its azimuth is 0: part 0 stops
+%                    where nothing farther is expected to exceed.
+%     area_km2       cells that exceed, times 16 km2
+%   g = P5_SITE_SHAPE_REV1() returns the grid: x (km, right of the main beam),
+%   y (km, along the main beam), n (cells on a side), and cell_km. Cells are
+%   4 km wide, centered on multiples of 4, out to 400 km.
+%
+%   Errors: p2p:Part5Inputs.
+%
+%   Built-ins: distance (wgs84Ellipsoid), accumarray, knnsearch. mapping
+%   functions that rotate (rotatem) work on a sphere, so the turn is a
+%   subtraction of azimuths.
+%
+%   DRAFT//PRE-DECISIONAL.
+
+persistent g
+if isempty(g)
+    [x, y] = meshgrid(-400:4:400);
+    g = struct(x=x(:), y=y(:), n=size(x, 1), cell_km=4);
+end
+if nargin == 0
+    m = g;
+    return
+end
+max_gap_km = 1.5 * g.cell_km;
+margin_db = double(margin_db(:));
+if numel(margin_db) ~= size(bs, 1) || any(isnan(margin_db)) || ~isfinite(boresight_deg)
+    error("p2p:Part5Inputs", "Each of the %d sim points needs a margin that isn't NaN (%d given), and the boresight must be finite.", ...
+        size(bs, 1), numel(margin_db));
+end
+exceeds = margin_db >= 0;
+[d, az] = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
+off = mod(az - boresight_deg, 360);
+
+m.by_deg_km = accumarray(mod(round(off), 360) + 1, d .* exceeds, [360 1], @max, NaN).';
+m.by_step_km = max(reshape(circshift(m.by_deg_km, 5), 10, 36), [], 1);
+m.front_km = window_max(m.by_deg_km, 0, 3);
+m.back_km = window_max(m.by_deg_km, 180, 3);
+m.back_wide_km = window_max(m.by_deg_km, 180, 40);
+
+cell_d = hypot(g.x, g.y);
+cell_az = mod(atan2d(g.x, g.y) + boresight_deg, 360);
+m.state = NaN(numel(g.x), 1);
+if ~isempty(d)
+    [k, gap] = knnsearch([d.*sind(off), d.*cosd(off)], [g.x, g.y]);
+    near = gap <= max_gap_km;
+    m.state(near) = exceeds(k(near));
+end
+m.state(cell_d > p2_nearest_reach_rev1(azi_table, cell_az)) = 0;
+m.area_km2 = nnz(m.state == 1) * g.cell_km^2;
+end
+
+function v = window_max(by_deg, center, half)
+% max leaves out NaN (azimuths with no points) and gives NaN when all are
+v = max(by_deg(mod(center + (-half:half), 360) + 1));
+end

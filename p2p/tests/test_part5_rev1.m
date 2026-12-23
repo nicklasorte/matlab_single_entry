@@ -1,0 +1,385 @@
+classdef test_part5_rev1 < matlab.unittest.TestCase
+    %TEST_PART5_REV1 Part 5: stacked zones, front and back distances, and error checks.
+    %   Synthetic sites only: no terrain, no ITM, no link data.
+    %   Run with: runtests('test_part5_rev1')
+
+    properties (Constant)
+        Rx = [38.5 -98.5]
+    end
+
+    properties
+        Tmp
+    end
+
+    methods (TestClassSetup)
+        function paths(tc)
+            root = fileparts(fileparts(mfilename("fullpath")));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+            [~, folders] = setup_p2p_rev1(add_paths=false);
+            for p = folders.'
+                tc.applyFixture(matlab.unittest.fixtures.PathFixture(p));
+            end
+        end
+    end
+
+    methods (TestMethodSetup)
+        function temp(tc)
+            tc.Tmp = string(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+        end
+    end
+
+    methods
+        function [bs, d, az] = polar_points(tc, r_max)
+            % 360 radials, 1 km steps, on WGS84
+            [az, d] = meshgrid(0:359, 1:r_max);
+            az = az(:);
+            d = d(:);
+            [la, lo] = reckon(tc.Rx(1), tc.Rx(2), d, az, wgs84Ellipsoid("km"));
+            bs = [la, lo];
+        end
+
+        function i = cell_at(~, g, x_km, y_km)
+            % Index of the grid cell centered at x (east), y (north)
+            i = find(abs(g.x - x_km) < 1e-9 & abs(g.y - y_km) < 1e-9);
+        end
+
+        function csd = rev(tc, sites)
+            % Rev77 with part 0's and part 1's files. Path loss is
+            % 100 + r dB at r km; the required loss is `req` dB, so a point
+            % exceeds when r <= req - 100. sites: label, boresight, req, clip
+            % (azimuth range left out of the points), finished
+            hdr = {'data_label1', 'latitude', 'longitude', 'rx_height', 'gs_azimuth', 'Ground_Elevation_m', ...
+                'ant_diamter_m', 'fdr_freq_mhz', 'far_lat', 'far_lon', 'study_link_id', 'link_site', ...
+                'reliability', 'mitigation_dB', 'grid_spacing', 'FreqMHz', 'tf_clutter'};
+            csd = hdr;
+            root = fullfile(tc.Tmp, "Rev77");
+            mkdir(root);
+            for k = 1:numel(sites)
+                s = sites(k);
+                f = fullfile(root, s.label);
+                mkdir(f);
+                csd(end + 1, :) = {char(s.label), tc.Rx(1), tc.Rx(2), 30, s.boresight, 100*k, k, 7300 + 60*(k > 1), ...
+                    tc.Rx(1), tc.Rx(2) + 1, char("L" + k), 'A', 50, 0, 1, 7125, 0}; %#ok<AGROW>
+                [bs, d, az] = tc.polar_points(60);
+                keep = ~(az >= s.clip(1) & az <= s.clip(2));
+                sim_array_list_bs = [bs(keep, :), repmat([25 62.5 1], nnz(keep), 1)];
+                base_protection_pts = [tc.Rx 30];
+                azi_required_pathloss = [(0:359).', repmat(s.req, 360, 1), repmat(60, 360, 1)];
+                save(fullfile(f, s.label + "_sim_array_list_bs.mat"), "sim_array_list_bs");
+                save(fullfile(f, s.label + "_base_protection_pts.mat"), "base_protection_pts");
+                save(fullfile(f, s.label + "_azi_required_pathloss.mat"), "azi_required_pathloss");
+                pathloss = 100 + d(keep);
+                prop_mode = zeros(nnz(keep), 1);
+                part1_digest = "d" + k;
+                part1_inputs = struct(digest=part1_digest);
+                save(fullfile(f, "ITM_pathloss_1_77_" + s.label + ".mat"), "pathloss", "part1_digest");
+                save(fullfile(f, "ITM_prop_mode_1_77_" + s.label + ".mat"), "prop_mode", "part1_digest");
+                save(fullfile(f, s.label + "_ITM_77_part1_inputs.mat"), "part1_inputs");
+                if s.finished
+                    comp_list = NaN;
+                    save(fullfile(f, s.label + "_ITM_77_dll_status.mat"), "comp_list");
+                end
+            end
+        end
+
+        function T = flag_table(~)
+            % Eight receivers, nothing wrong with any of them
+            n = 8;
+            T = table("R" + (1:n).', (1:n).', repmat(50, n, 1), repmat(40, n, 1), repmat("pass", n, 1), false(n, 1), ...
+                repmat("tested", n, 1), zeros(n, 1), zeros(n, 1), zeros(n, 1), zeros(n, 1), zeros(n, 1), ...
+                VariableNames=["data_label1", "place", "front_km", "back_km", "boundary_status", "clip_cut", ...
+                "link_status", "link_excess_db", "link_excess_shifted_db", "ground_diff_m", "azimuth_diff_deg", "length_diff_km"]);
+        end
+
+        function w = workbook(tc, edit)
+            % Two links: P1 runs due east on the equator, P2 due north
+            [lat_n, lon_n] = reckon(0, 10, 30, 0, wgs84Ellipsoid("km"));
+            [lat_e, lon_e] = reckon(0, 10, 20, 90, wgs84Ellipsoid("km"));
+            per = @(s) s + ["LAT_WGS84", "LON_WGS84", "RAD_BW", "Original Freq1", "ANT_GAIN", "ANT_DIA", "ANT_HT", ...
+                "ANT_3DBBW", "SITE_GND_HT", "AZI"];
+            A = [0 10 30 7300 40 2 40 1.2 100 90; 0 10 30 7310 40 2 40 1.2 100 0];
+            B = [lat_e lon_e 30 7400 40 2 50 1.2 200 270; lat_n lon_n 30 7410 40 2 60 1.2 200 180];
+            t = [table(["P1"; "P2"], VariableNames="Study LINK ID"), ...
+                array2table([A, B, [20; 30]], VariableNames=[per("A_"), per("B_"), "LENGTH"])];
+            if nargin > 1
+                t = edit(t);
+            end
+            w = fullfile(tc.Tmp, "links_" + string(java.util.UUID.randomUUID()) + ".xlsx");
+            writetable(t, w, Sheet="Revised Table for FCC");
+        end
+    end
+
+    methods (Static)
+        function g = grid()
+            g = p5_site_shape_rev1();
+        end
+
+        function L = loss(tx, rx, varargin)
+            % Free space plus `extra` for a path that starts within 40 m of
+            % the point 0 N, 10 E at a height of 45 m or less
+            d = distance(tx(:, 1), tx(:, 2), rx(:, 1), rx(:, 2), wgs84Ellipsoid("km"));
+            L = 32.4478 + 20*log10(d) + 20*log10(7125);
+            if nargin > 2
+                e = varargin{1};
+                near = @(p) distance(p(:, 1), p(:, 2), 0, 10, wgs84Ellipsoid("km")) < 0.04 & p(:, 3) <= 45;
+                L = L + e*(near(tx) | near(rx));
+            end
+        end
+    end
+
+    methods (Test)
+        function lopsided_zone_turns_to_the_correct_side(tc)
+            % Exceeds within 100 km at true azimuths 70 to 100, for an antenna
+            % at 70: offsets 0 to 30, so east of north and not west.
+            [bs, d, az] = tc.polar_points(120);
+            margin = -ones(size(d));
+            margin(az >= 70 & az <= 100 & d <= 100) = 1;
+            reach = [(0:359).', zeros(360, 1), repmat(120, 360, 1)];
+            m = p5_site_shape_rev1(tc.Rx, bs, margin, reach, 70);
+            tc.verifyEqual(m.by_deg_km(1), 100, AbsTol=1e-6);        % offset 0
+            tc.verifyEqual(m.by_deg_km(31), 100, AbsTol=1e-6);       % offset 30
+            tc.verifyEqual(m.by_deg_km(32), 0);                      % offset 31
+            tc.verifyEqual(m.by_deg_km(360), 0);                     % offset 359
+            g = tc.grid();
+            tc.verifyEqual(m.state(tc.cell_at(g, 20, 80)), 1);       % 14 degrees east of north, 82 km
+            tc.verifyEqual(m.state(tc.cell_at(g, -20, 80)), 0);      % the mirror image
+            tc.verifyEqual(m.state(tc.cell_at(g, 80, 20)), 0);       % x and y swapped
+        end
+
+        function boresight_through_north(tc)
+            % Antenna at 340, zone at true azimuth 70: 90 degrees clockwise, east
+            [bs, d, az] = tc.polar_points(80);
+            margin = -ones(size(d));
+            margin(abs(az - 70) <= 5 & d <= 60) = 0;                 % 0 dB counts as exceeded
+            m = p5_site_shape_rev1(tc.Rx, bs, margin, [(0:359).', zeros(360, 1), repmat(80, 360, 1)], 340);
+            tc.verifyEqual(m.by_deg_km(91), 60, AbsTol=1e-6);
+            tc.verifyEqual(m.front_km, 0);
+            g = tc.grid();
+            tc.verifyEqual(m.state(tc.cell_at(g, 40, 0)), 1);
+            tc.verifyEqual(m.state(tc.cell_at(g, 0, 40)), 0);
+        end
+
+        function steps_hold_a_full_line(tc)
+            % Part 0's thinning: only every 10th degree starts at the receiver,
+            % the others at 57 km. A 40 km circle must read 40 km all round.
+            [bs, d, az] = tc.polar_points(100);
+            keep = mod(az, 10) == 0 | d >= 57;
+            m = p5_site_shape_rev1(tc.Rx, bs(keep, :), 40 - d(keep) + 1e-6, [(0:359).', zeros(360, 1), repmat(100, 360, 1)], 30);
+            tc.verifyEqual(m.by_step_km, repmat(40, 1, 36), AbsTol=1e-6);
+            % 90 km only at offset 185 (window 180 to 190 is 5 below 190 to 4 above)
+            m = p5_site_shape_rev1(tc.Rx, bs, 90*(az == 185) - d, [(0:359).', zeros(360, 1), repmat(100, 360, 1)], 0);
+            tc.verifyEqual(find(m.by_step_km > 0), 20);           % centered on 190
+        end
+
+        function windows_are_equal(tc)
+            % Exceeds to 90 km at offset 3, 50 km at offset 183, 70 km at
+            % offset 176 (outside 177 to 183) and 95 km at offset 4
+            [bs, d, az] = tc.polar_points(100);
+            lim = zeros(360, 1);
+            lim([3 4 176 183] + 1) = [90 95 70 50];
+            margin = lim(az + 1) - d;
+            m = p5_site_shape_rev1(tc.Rx, bs, margin, [(0:359).', zeros(360, 1), repmat(100, 360, 1)], 0);
+            tc.verifyEqual([m.front_km, m.back_km, m.back_wide_km], [90 50 70], AbsTol=1e-6);
+        end
+
+        function places_not_simulated_are_unknown(tc)
+            % Points only at azimuths 0 to 180, reach 100 km. West of the
+            % site is unknown inside the reach, and not exceeded past it.
+            [bs, ~, az] = tc.polar_points(100);
+            half = az <= 180;
+            m = p5_site_shape_rev1(tc.Rx, bs(half, :), ones(nnz(half), 1), ...
+                [(0:359).', zeros(360, 1), repmat(100, 360, 1)], 0);
+            g = tc.grid();
+            tc.verifyEqual(m.state(tc.cell_at(g, 60, 0)), 1);
+            tc.verifyTrue(isnan(m.state(tc.cell_at(g, -60, 0))));
+            tc.verifyEqual(m.state(tc.cell_at(g, -160, 0)), 0);
+            tc.verifyTrue(isnan(m.by_deg_km(271)));
+        end
+
+        function area_of_a_circle(tc)
+            % A 60 km circle is pi*3600 = 11310 km2; 4 km cells give it within 3%
+            [bs, d] = tc.polar_points(80);
+            m = p5_site_shape_rev1(tc.Rx, bs, 60 - d, [(0:359).', zeros(360, 1), repmat(80, 360, 1)], 25);
+            tc.verifyEqual(m.area_km2, pi*3600, RelTol=0.03);
+        end
+
+        function shape_edge_cases(tc)
+            reach = [(0:359).', zeros(360, 1), repmat(20, 360, 1)];
+            m = p5_site_shape_rev1(tc.Rx, zeros(0, 2), zeros(0, 1), reach, 0);     % no points
+            tc.verifyTrue(isnan(m.front_km) && isnan(m.back_km));
+            tc.verifyEqual(m.area_km2, 0);
+            [bs, d] = tc.polar_points(5);
+            d(3) = NaN;
+            tc.verifyError(@() p5_site_shape_rev1(tc.Rx, bs, d, reach, 0), "p2p:Part5Inputs");
+            tc.verifyError(@() p5_site_shape_rev1(tc.Rx, bs, d(1:3), reach, 0), "p2p:Part5Inputs");
+        end
+
+        function link_check_clear(tc)
+            % Clear links, workbook azimuths and lengths that agree, ground as listed
+            t = p5_link_check_rev1([], tc.workbook(), loss_fn=@tc.loss, ground_fn=@(la, lo) 100 + 100*(la ~= 0 | lo ~= 10));
+            tc.verifyEqual(t.data_label1, ["P1_A"; "P2_A"; "P1_B"; "P2_B"]);
+            tc.verifyEqual(t.link_status, repmat("tested", 4, 1));
+            tc.verifyEqual(t.link_km, [20; 30; 20; 30], AbsTol=1e-6);
+            tc.verifyEqual(t.link_excess_db, zeros(4, 1), AbsTol=1e-3);
+            tc.verifyEqual(t.azimuth_diff_deg, zeros(4, 1), AbsTol=0.01);
+            tc.verifyEqual(t.length_diff_km, zeros(4, 1), AbsTol=1e-6);
+            tc.verifyEqual(t.ground_diff_m, zeros(4, 1));
+        end
+
+        function link_check_blocked(tc)
+            % 50 dB more at 0 N 10 E below 45 m clears when that end moves
+            % 100 m or goes up 10 m. A block everywhere doesn't clear.
+            t = p5_link_check_rev1([], tc.workbook(), loss_fn=@(a, b) tc.loss(a, b, 50), ground_fn=@(la, ~) zeros(size(la)));
+            tc.verifyEqual(t.link_excess_db, repmat(50, 4, 1), AbsTol=1e-3);
+            tc.verifyEqual(t.link_excess_shifted_db, zeros(4, 1), AbsTol=1e-3);
+            t = p5_link_check_rev1([], tc.workbook(), loss_fn=@(a, b) tc.loss(a, b) + 50, ground_fn=@(la, ~) zeros(size(la)));
+            tc.verifyEqual(t.link_excess_shifted_db, repmat(50, 4, 1), AbsTol=1e-3);
+        end
+
+        function link_check_uses_the_far_height(tc)
+            % A links are at 40 m and look at 50 and 60 m, and the reverse
+            seen = zeros(0, 2);
+            function L = record(a, b)
+                seen = [seen; a(:, 3), b(:, 3)];
+                L = tc.loss(a, b);
+            end
+            p5_link_check_rev1([], tc.workbook(), loss_fn=@record, ground_fn=@(la, ~) zeros(size(la)));
+            tc.verifyEqual(sortrows(seen), sortrows([50 40; 60 40; 40 50; 40 60]));   % [far, receiver]
+        end
+
+        function link_check_differences(tc)
+            % A azimuth 10 degrees off through north (P2: 350 against 0),
+            % length 5 km too long on P1, ground 40 m high at A
+            function t = edit(t)
+                t.A_AZI(2) = 350;
+                t.LENGTH(1) = 25;
+            end
+            t = p5_link_check_rev1([], tc.workbook(@edit), loss_fn=@tc.loss, ground_fn=@(la, lo) 60 + 140*(la ~= 0 | lo ~= 10));
+            tc.verifyEqual(t.azimuth_diff_deg, [0; -10; 0; 0], AbsTol=0.01);
+            tc.verifyEqual(t.length_diff_km, [5; 0; 5; 0], AbsTol=1e-6);
+            tc.verifyEqual(t.ground_diff_m, [40; 40; 0; 0]);
+        end
+
+        function link_check_missing_columns_and_short_links(tc)
+            % No azimuth or length columns: NaN. A 0.5 km link isn't tested.
+            function t = edit(t)
+                t = removevars(t, ["A_AZI", "B_AZI", "LENGTH"]);
+                [t.B_LAT_WGS84(1), t.B_LON_WGS84(1)] = reckon(0, 10, 0.5, 90, wgs84Ellipsoid("km"));
+            end
+            t = p5_link_check_rev1([], tc.workbook(@edit), loss_fn=@tc.loss, ground_fn=@(la, ~) zeros(size(la)));
+            tc.verifyTrue(all(isnan([t.azimuth_diff_deg; t.length_diff_km])));
+            tc.verifyEqual(t.link_status, ["under 1 km"; "tested"; "under 1 km"; "tested"]);
+            tc.verifyEqual(isnan(t.link_excess_db), [true; false; true; false]);
+        end
+
+        function flags_one_at_a_time(tc)
+            T = tc.flag_table();
+            T.link_excess_db([1 2]) = [21; 21];
+            T.link_excess_shifted_db([1 2]) = [2; 21];
+            T.ground_diff_m(3) = -31;
+            T.azimuth_diff_deg(4) = -6;
+            T.length_diff_km(5) = 1.5;
+            T.front_km(6) = 9;
+            T.boundary_status(7) = "insufficient";
+            F = p5_flags_rev1(T);
+            tc.verifyEqual(F.flags, ["link blocked"; "link blocked"; "ground height"; "azimuth"; "link length"; ...
+                "short main beam"; "search too short"; ""]);
+            % Doesn't clear with a shift: first. Unflagged: no order.
+            tc.verifyEqual(F.review_order(2), 1);
+            tc.verifyEqual(sort(F.review_order(1:7)), (1:7).');
+            tc.verifyTrue(isnan(F.review_order(8)));
+        end
+
+        function flags_at_the_limits(tc)
+            % Exactly at each limit isn't flagged; a blocked link explains a short main beam
+            T = tc.flag_table();
+            T.link_excess_db(1) = 20; T.link_excess_shifted_db(1) = 20;
+            T.ground_diff_m(2) = 30; T.azimuth_diff_deg(3) = 5; T.length_diff_km(4) = 1; T.front_km(5) = 10;
+            T.front_km(6) = 5; T.link_excess_db(6) = 30; T.link_excess_shifted_db(6) = 30;
+            T.link_excess_db(7) = NaN; T.link_status(7) = "under 1 km";
+            F = p5_flags_rev1(T);
+            tc.verifyEqual(F.flags, ["" ; ""; ""; ""; ""; "link blocked"; ""; ""]);
+        end
+
+        function zeros_are_labels(tc)
+            % A zero can't go in a log fit: it gets its own label
+            T = repmat(tc.flag_table(), 5, 1);
+            T.data_label1 = "R" + (1:40).';
+            T.place = (1:40).';
+            T.front_km = 50*exp(0.1*sin((1:40).'));
+            T.back_km = 40*exp(0.1*cos((1:40).'*2));
+            T.back_km(1) = 0;
+            T.front_km(2) = 0; T.link_status(2) = "under 1 km"; T.link_excess_db(2) = NaN;
+            T.back_km(3) = 0.5;
+            T.clip_cut(4) = true;
+            F = p5_flags_rev1(T);
+            tc.verifyEqual(F.labels(1), "no zone behind");
+            tc.verifyEqual(F.labels(2), "no zone in front");
+            tc.verifyEqual(F.labels(3), "unusual shape");
+            tc.verifyEqual(F.labels(4), "cut by coast or border");
+            tc.verifyEqual(nnz(F.labels ~= ""), 4);
+        end
+
+        function whole_part(tc)
+            % S1 exceeds to 40 km, S2 to 20 km with azimuths 250 to 290 cut
+            % away, S3 isn't finished. Boresights 0, 90 (the gap is behind).
+            sites = struct(label={"S1", "S2", "S3"}, boresight={0, 90, 0}, req={140, 120, 140}, ...
+                clip={[-1 -1], [250 290], [-1 -1]}, finished={true, true, false});
+            csd = tc.rev(sites);
+            rev = fullfile(tc.Tmp, "Rev77");
+            tc.verifyError(@() part5_zone_visuals_rev1([], rev, csd), "p2p:Part5Inputs");   % S3
+            out = part5_zone_visuals_rev1([], rev, csd, tf_finished_only=1);
+            tc.verifyEqual(out.receivers.data_label1, ["S1"; "S2"]);
+            tc.verifyEqual(out.receivers.front_km, [40; 20], AbsTol=1e-6);
+            tc.verifyEqual(out.receivers.back_km, [40; NaN], AbsTol=1e-6);   % S2's back is cut away
+            tc.verifyEqual(out.receivers.clip_cut, [false; true]);
+            tc.verifyEqual(out.by_step_km(1, :), repmat(40, 1, 36), AbsTol=1e-6);
+            tc.verifyEqual(out.summary.receivers, 2);
+            tc.verifyEqual(out.summary.receivers_in_run, 3);
+            g = tc.grid();
+            tc.verifyEqual(out.stack.share(tc.cell_at(g, 0, 12)), 1);          % both exceed
+            tc.verifyEqual(out.stack.share(tc.cell_at(g, 0, 32)), 0.5);        % only S1
+            tc.verifyEqual(out.stack.known(tc.cell_at(g, 0, -40)), 1);         % S2 not simulated behind
+            f = fullfile(tc.Tmp, "Rev77_part5");
+            for name = ["part5_receivers.csv", "part5_review.csv", "part5_summary.csv", "part5_results.mat", ...
+                    "V1_stack.png", "V2_front_back.png", "V3_distance_by_angle.png", "V4_groups.png", "V6_map.png"]
+                tc.verifyTrue(isfile(fullfile(f, name)), name);
+            end
+            tc.verifyFalse(isfile(fullfile(f, "V7_people_by_angle.png")));     % no part 2 output
+            tc.verifyError(@() part5_zone_visuals_rev1([], rev, csd, tf_finished_only=1, ...
+                out_folder=fullfile(rev, "x")), "p2p:Part5Inputs");            % inside the Rev folder
+        end
+
+        function people_counted_once(tc)
+            % Two finished sites at one place, both covering tracts 1 and 2.
+            % S1 (140 dB) has the larger margin, so it gets both.
+            % Tract 1: 10 km north, 100 people. Tract 2: 15 km east, 30 people.
+            % S1's antenna points to 90: tract 1 is at 90 degrees, tract 2 at 0.
+            sites = struct(label={"S1", "S2"}, boresight={90, 0}, req={140, 120}, clip={[-1 -1], [-1 -1]}, finished={true, true});
+            csd = tc.rev(sites);
+            rev = fullfile(tc.Tmp, "Rev77");
+            [la, lo] = reckon(tc.Rx(1), tc.Rx(2), [10; 15; 300], [0; 90; 0], wgs84Ellipsoid("km"));
+            census = [[11; 12; 13], la, lo, [100; 30; 7]];
+            for s = ["S1", "S2"]
+                zones = table(0, 50, {[11; 12]}, "pass", VariableNames=["mitigation_dB", "reliability", "geoids_radial", "boundary_status"]);
+                save(fullfile(rev, s, s + "_ITM_77_zones.mat"), "zones");
+            end
+            out = part5_zone_visuals_rev1([], rev, csd, census=census);
+            tc.verifyEqual(sum(out.people), 130);
+            tc.verifyEqual(out.people(1), 30);              % 0 to 5 degrees
+            tc.verifyEqual(out.people(19), 100);            % 90 to 95 degrees
+            tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev77_part5", "V7_people_by_angle.png")));
+        end
+
+        function old_path_loss_is_refused(tc)
+            sites = struct(label="S1", boresight=0, req=140, clip=[-1 -1], finished=true);
+            csd = tc.rev(sites);
+            rev = fullfile(tc.Tmp, "Rev77");
+            f = fullfile(rev, "S1", "ITM_pathloss_1_77_S1.mat");
+            part1_digest = "old";
+            save(f, "part1_digest", "-append");
+            tc.verifyError(@() part5_zone_visuals_rev1([], rev, csd), "p2p:Part5Inputs");
+        end
+    end
+end

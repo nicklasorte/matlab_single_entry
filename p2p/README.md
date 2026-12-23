@@ -112,6 +112,34 @@ combination to `<rev_folder>_kml`, `..._convex_hull.kml` (convex zones) and
 from the workbook's `_SITE_Serial Number`, `_LAT_WGS84`, and `_LON_WGS84`
 columns for sites A and B.
 
+## Stacked zones and error checks (part 5)
+
+Set `tf_part5 = true` in the runner, or call part 5 on a finished Rev folder:
+
+```matlab
+csd = load(fullfile(rev_folder, "cell_sim_data.mat")).cell_sim_data;
+out = part5_zone_visuals_rev1([], rev_folder, csd, workbook="links.xlsx");
+```
+
+It turns each receiver's zone so its main beam points north, then writes these
+to `<rev_folder>_part5`:
+
+- **Figures:** the share of receivers whose threshold is exceeded at each
+  place, the distance in front of the antenna against the distance behind it,
+  distance by angle, the same stack by group, a map, and people by angle when
+  part 2's zones exist.
+- **`part5_receivers.csv`:** one row for each receiver.
+- **`part5_review.csv`:** receivers whose data or result needs a cause, in
+  review order. A flag isn't an error by itself.
+
+The front and back distances use windows of the same width, within 3 degrees of
+the main beam and of straight behind. The link check
+(`p5_link_check_rev1`) compares the path loss on each receiver's own link with
+free space, and the workbook's azimuth, length, and ground height with computed
+values. It needs only the workbook and terrain, so you can run it before a run.
+
+Use `tf_finished_only=1` to look at a run that hasn't finished.
+
 ## Time and disk
 
 With `tf_itm_dll = false`, path loss uses

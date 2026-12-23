@@ -251,6 +251,28 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() again("Rev13"), "p2pRun:Handoff");
         end
 
+        function record_names_the_limit_that_was_used(tc)
+            % Red team 2026-12-23 RT-01: a commit from before the limit runs a
+            % 7600 MHz receiver, so the record can't say 7450
+            links = test_part0_rev12_e2e.links();
+            links = links(1, :);
+            links.("B_Original Freq1") = 7600;
+            mkdir(fullfile(tc.Tmp, "wb"));
+            wb = test_p2p_links_rev1.write_workbook(fullfile(tc.Tmp, "wb"), links, "Revised Table for FCC");
+            function v = limit(rev)
+                f = dir(fullfile(tc.Tmp, rev, "run_record_*.csv"));
+                rec = split(erase(readlines(fullfile(f(1).folder, f(1).name), EmptyLineRule="skip"), '"'), ",", 2);
+                v = rec(rec(:, 1) == "max_rx_freq_mhz", 2);
+            end
+            o = tc.Opts;
+            o.max_rx_freq_mhz = Inf;
+            tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev21"), "cell_sim_data", o, "stop_after", "rev_folder");
+            tc.verifyEqual(limit("Rev21"), "Inf");
+            tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev22"), "stop_after", "rev_folder", ...
+                "pipeline_ref", "4a4ed80", "code_folder", fullfile(tc.Tmp, "old"));
+            tc.verifyTrue(startsWith(limit("Rev22"), "not applied"));
+        end
+
         function full_run_handoff_and_check(tc)
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             rev = fullfile(tc.Tmp, "Rev5");

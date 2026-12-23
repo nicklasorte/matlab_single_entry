@@ -74,5 +74,76 @@ classdef test_max_rx_freq_rev1 < matlab.unittest.TestCase
                 tc.verifySubstring(err.message, "L2_A (receive frequency above 7450 MHz)");
             end
         end
+        function warning_counts_match_skipped(tc)
+            % L1_A: no antenna and above the limit, counted once, as no antenna.
+            % L1_B: 7500 above. R2_A: 0, none. R2_B: 7150 runs.
+            links = test_part0_rev12_e2e.links();
+            links.workbook_row = [2; 3];
+            links.("A_Original Freq1") = [7500; 7150];
+            links.("B_Original Freq1") = [7500; 0];
+            links.A_ANT_GAIN(1) = NaN;
+            warning("on", "p2p:SitesSkipped");
+            lastwarn("");
+            [s, k] = p2p_receive_sites_rev3(1, links, max_rx_freq_mhz=7450);
+            tc.verifyEqual([height(s) height(k)], [1 3]);
+            tc.verifySubstring(string(lastwarn), "1 with no antenna data, 1 with no receive frequency, 1 that receive only above 7450 MHz");
+        end
+        function first_rule_reason_ignores_later_frequencies(tc)
+            links = test_part0_rev12_e2e.links();
+            links.workbook_row = [2; 3];
+            links.("B_Original Freq1") = [0; 7300];
+            links.("B_Original Freq2") = [7600; NaN];
+            [~, k] = p2p_receive_sites_rev3(1, links, max_rx_freq_mhz=7450, freq_rule="first");
+            tc.verifyEqual(k.reason(k.data_label1 == "R1_A"), "no receive frequency");
+        end
+        function sites_that_stay_keep_their_result(tc)
+            % FDR can move by under 0.01 dB (its integration grid depends on
+            % the receivers in the call); the frequency used and the required
+            % path loss don't
+            a = p2p_cell_sim_data_rev1(1, tc.Workbook, max_rx_freq_mhz=Inf);
+            b = p2p_cell_sim_data_rev1(1, tc.Workbook);
+            h = string(a(1, :));
+            [~, i] = ismember(string(b(2:end, 1)), string(a(:, 1)));
+            for name = ["fdr_freq_mhz" "required_pathloss"]
+                tc.verifyEqual(b(2:end, h == name), a(i, h == name), name);
+            end
+            tc.verifyEqual(cell2mat(b(2:end, h == "fdr_dB")), cell2mat(a(i, h == "fdr_dB")), AbsTol=0.01);
+        end
+        function near_ties_take_the_first_frequency(tc)
+            % 7440 is out of the band; 7300 and 7150 are both co-channel, so
+            % their FDRs are within 0.01 dB: 7300 is listed first
+            links = test_part0_rev12_e2e.links();
+            links.("B_Original Freq1") = [7440; 7300];
+            links.("B_Original Freq2") = [7300; NaN];
+            links.("B_Original Freq3") = [7150; NaN];
+            wb = test_p2p_links_rev1.write_workbook(string(fileparts(tc.Workbook)), links, "Revised Table for FCC");
+            c = p2p_cell_sim_data_rev1(1, wb);
+            tc.verifyEqual(c{string(c(:, 1)) == "R1_A", string(c(1, :)) == "fdr_freq_mhz"}, 7300);
+        end
+        function every_site_left_out_says_why(tc)
+            links = test_part0_rev12_e2e.links();
+            links.("A_Original Freq1") = [7500; 7600];
+            links.("B_Original Freq1") = [7500; 7600];
+            folder = string(fileparts(tc.Workbook));
+            wb = test_p2p_links_rev1.write_workbook(folder, links, "Revised Table for FCC");
+            try
+                init_p2p_rev_folder_rev1(1, wb, fullfile(folder, "Rev2"), data_label1="R1_A");
+                tc.verifyFail("expected p2p:NoSites");
+            catch err
+                tc.verifyEqual(err.identifier, 'p2p:NoSites');
+                tc.verifySubstring(err.message, "4 with receive frequency above 7450 MHz");
+            end
+        end
+        function left_out_and_unknown_labels_are_both_named(tc)
+            for want = {["L2_A" "NOPE"], ["NOPE"; "L2_A"]}
+                try
+                    init_p2p_rev_folder_rev1(1, tc.Workbook, fullfile(fileparts(tc.Workbook), "Rev3"), data_label1=want{1});
+                    tc.verifyFail("expected p2p:Init");
+                catch err
+                    tc.verifySubstring(err.message, "L2_A (receive frequency above 7450 MHz)");
+                    tc.verifySubstring(err.message, "NOPE (not a receive site in the workbook)");
+                end
+            end
+        end
     end
 end

@@ -99,6 +99,10 @@ end
 % 1. Links to receive sites
 links = read_p2p_links_rev1(app, workbook, sheet=opts.sheet);
 [sites, skipped] = p2p_receive_sites_rev3(app, links, freq_rule=opts.freq_rule, max_rx_freq_mhz=opts.max_rx_freq_mhz);   % rev3: every assigned frequency up to the limit
+if isempty(sites)
+    [g, why] = findgroups(skipped.reason);
+    error("p2p:NoSites", "No receive site is left to run: %s.", strjoin(splitapply(@numel, g, g) + " with " + why, ", "));
+end
 if opts.fb_table ~= ""
     sites = p2p_antenna_fb_join_rev1(sites, opts.fb_table);   % ant_fb_db, ant_fb_source
 end

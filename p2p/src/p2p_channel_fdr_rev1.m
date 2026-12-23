@@ -3,14 +3,14 @@ function [fdr_dB, fdr_freq_mhz] = p2p_channel_fdr_rev1(app, tx_off_mhz, tx_att_d
 %   [fdr_dB, fdr_freq_mhz] = P2P_CHANNEL_FDR_REV1(app, tx_off_mhz,
 %   tx_att_db, rx_if_norm, rx_loss_db, rx_bw_mhz, freq_all_mhz,
 %   tx_center_mhz) computes the FDR (dB) at every assigned frequency and
-%   returns the lowest for each receiver, with the frequency that set it. A
+%   returns the lowest for each receiver (within 0.01 dB), with its frequency. A
 %   receiver's channels share one antenna, bandwidth, and noise level, so
 %   the lowest FDR is its worst case.
 %
 %   freq_all_mhz  one row per receiver, one column per assigned frequency
-%                 (MHz), NaN where there is none. The first finite value of
-%                 a row is kept unless another is lower by more than 0.01 dB,
-%                 so near ties in the band don't pick a frequency at random.
+%                 (MHz), NaN where there is none. A row takes its first
+%                 frequency within 0.01 dB of its lowest FDR, so near ties
+%                 in the band don't pick a frequency at random.
 %   The other inputs, and the options tx_slope_db_dec and rx_slope_db_dec,
 %   are those of fdr_receivers_rev1.
 %
@@ -46,11 +46,8 @@ for c = find(any(has, 1))        % one call per column (at most 4), so Original 
         abs(tx_center_mhz - freq_all_mhz(k, c)), tx_slope_db_dec=opts.tx_slope_db_dec, rx_slope_db_dec=opts.rx_slope_db_dec);
 end
 
-[lowest, col] = min(fdr_all, [], 2, "omitnan");
-[~, first] = max(has, [], 2);                      % the first finite column
-fdr_first = fdr_all(sub2ind(size(fdr_all), (1:n).', first));
-keep = fdr_first - lowest <= 0.01;
-col(keep) = first(keep);
+lowest = min(fdr_all, [], 2, "omitnan");
+[~, col] = max(fdr_all - lowest <= 0.01, [], 2);   % the first column within 0.01 dB of the lowest (NaN is false)
 k = sub2ind(size(fdr_all), (1:n).', col);
 fdr_dB = fdr_all(k);
 fdr_freq_mhz = freq_all_mhz(k);

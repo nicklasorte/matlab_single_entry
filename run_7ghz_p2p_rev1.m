@@ -426,14 +426,6 @@ save(record, "run_inputs");          % last: a Rev folder without it is rebuilt
 end
 
 function file = write_run_record(s, info, pipeline_commit, wb_sha, inputs)
-rule = "lowest_fdr";                 % the default of p2p_cell_sim_data_rev1
-if isfield(s.cell_sim_data, "freq_rule")
-    rule = string(s.cell_sim_data.freq_rule);
-end
-max_rx_freq = 7450;                  % the default of p2p_cell_sim_data_rev1
-if isfield(s.cell_sim_data, "max_rx_freq_mhz")
-    max_rx_freq = s.cell_sim_data.max_rx_freq_mhz;
-end
 names = ["matlab_release"; "computer"; "matlab_single_entry"; info.name; "workbook_file"; "workbook_sha256"; ...
     "rev_folder"; "locations"; "workers"; "tf_itm_dll"; "time"];
 [~, wb_name, wb_ext] = fileparts(s.workbook);
@@ -441,9 +433,9 @@ values = [string(version("-release")); string(computer); pipeline_commit; info.c
     s.rev_folder; strjoin(s.locations, " "); string(s.workers); string(s.tf_itm_dll); ...
     string(datetime("now", Format="yyyy-MM-dd HH:mm:ss"))];
 names(end + 1) = "freq_rule";        % red team CR-06
-values(end + 1) = rule;
+values(end + 1) = option_used(s, "freq_rule");
 names(end + 1) = "max_rx_freq_mhz";
-values(end + 1) = string(max_rx_freq);
+values(end + 1) = option_used(s, "max_rx_freq_mhz");
 for name = (table_options().option + "_sha256").'
     if isfield(inputs, name)
         names(end + 1) = name; %#ok<AGROW>
@@ -452,6 +444,20 @@ for name = (table_options().option + "_sha256").'
 end
 file = fullfile(s.rev_folder, "run_record_" + string(datetime("now", Format="yyyyMMdd_HHmmss")) + ".csv");
 writetable(table(names, values, VariableNames=["item", "value"]), file, QuoteStrings="all");   % commits like 31d9312 stay text
+end
+
+function v = option_used(s, name)
+% The value of a cell_sim_data option in this run: the setting, or else the
+% default in the pipeline commit that ran, which can be older than this file
+if isfield(s.cell_sim_data, name)
+    v = string(s.cell_sim_data.(name));
+    return
+end
+code = fileread(fullfile(s.code_folder, "matlab_single_entry", "p2p", "src", "p2p_cell_sim_data_rev1.m"));
+v = regexp(string(code), '^\s*opts\.' + name + '\s.*\}\s*=\s*"?([^"\s%]+)', "tokens", "once", "lineanchors", "dotexceptnewline");
+if isempty(v)
+    v = "not applied (this pipeline commit doesn't have it)";
+end
 end
 
 % ------------------------------------------------------------------------

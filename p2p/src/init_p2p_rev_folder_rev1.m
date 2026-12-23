@@ -143,13 +143,12 @@ build_args = namedargs2cell(build);
 if ~isempty(opts.data_label1)
     labels = string(cell_sim_data(2:end, matches(string(cell_sim_data(1, :)), "data_label1")));
     unknown = setdiff(opts.data_label1, labels);
+    unknown = unknown(:);
+    why = repmat("not a receive site in the workbook", numel(unknown), 1);
     [left_out, k] = ismember(unknown, skipped.data_label1);
-    if any(left_out)
-        error("p2p:Init", "These sites aren't run: %s.", ...
-            strjoin(unknown(left_out(:)) + " (" + reshape(skipped.reason(k(left_out)), size(unknown(left_out(:)))) + ")", ", "));
-    end
+    why(left_out) = skipped.reason(k(left_out));
     if ~isempty(unknown)
-        error("p2p:Init", "Not a receive site in the workbook: %s.", strjoin(unknown, ", "));
+        error("p2p:Init", "These sites can't be run: %s.", strjoin(unknown + " (" + why + ")", ", "));
     end
     cell_sim_data = select_cell_sim_data_rev1(app, cell_sim_data, opts.data_label1);
 end

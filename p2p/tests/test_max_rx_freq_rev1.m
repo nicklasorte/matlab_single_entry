@@ -116,7 +116,7 @@ classdef test_max_rx_freq_rev1 < matlab.unittest.TestCase
             links.("B_Original Freq1") = [7440; 7300];
             links.("B_Original Freq2") = [7300; NaN];
             links.("B_Original Freq3") = [7150; NaN];
-            wb = test_p2p_links_rev1.write_workbook(string(fileparts(tc.Workbook)), links, "Revised Table for FCC");
+            wb = test_p2p_links_rev1.write_workbook(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, links, "Revised Table for FCC");
             c = p2p_cell_sim_data_rev1(1, wb);
             tc.verifyEqual(c{string(c(:, 1)) == "R1_A", string(c(1, :)) == "fdr_freq_mhz"}, 7300);
         end
@@ -124,7 +124,7 @@ classdef test_max_rx_freq_rev1 < matlab.unittest.TestCase
             links = test_part0_rev12_e2e.links();
             links.("A_Original Freq1") = [7500; 7600];
             links.("B_Original Freq1") = [7500; 7600];
-            folder = string(fileparts(tc.Workbook));
+            folder = string(tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             wb = test_p2p_links_rev1.write_workbook(folder, links, "Revised Table for FCC");
             try
                 init_p2p_rev_folder_rev1(1, wb, fullfile(folder, "Rev2"), data_label1="R1_A");

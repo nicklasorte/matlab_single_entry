@@ -266,9 +266,9 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             end
             o = tc.Opts;
             o.max_rx_freq_mhz = Inf;
-            tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev21"), "cell_sim_data", o, "stop_after", "rev_folder");
+            tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev21"), "cell_sim_data", o);
             tc.verifyEqual(limit("Rev21"), "Inf");
-            tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev22"), "stop_after", "rev_folder", ...
+            tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev22"), ...
                 "pipeline_ref", "4a4ed80", "code_folder", fullfile(tc.Tmp, "old"));
             tc.verifyTrue(startsWith(limit("Rev22"), "not applied"));
         end

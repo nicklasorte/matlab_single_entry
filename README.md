@@ -28,6 +28,14 @@ To compile the 7 GHz P2P app on Windows, download the one file
 downloads this repo and the other code, then compiles the app. The app
 itself is [`p2p/app/p2p_bugsplat_app_rev1.m`](p2p/app/p2p_bugsplat_app_rev1.m).
 
+## Radio astronomy zones
+
+To run single entry zones around radio astronomy sites from an Excel
+workbook, download the one file
+[`run_2695mhz_ras_rev1.m`](run_2695mhz_ras_rev1.m), set its settings, and run
+it. See [ras/README.md](ras/README.md) for the steps, the workbook, and how
+to read the results.
+
 ## Get it
 
 ```text

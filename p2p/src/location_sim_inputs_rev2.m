@@ -17,6 +17,9 @@ function sim_inputs = location_sim_inputs_rev2(app, temp_single_cell_sim_data, d
 %     steps_per_distance   grid steps across the largest area-mode
 %                          distance; default 15
 %     min_spacing_km       floor on a site's spacing (km); default 0.25
+%   and the main beam sector of the radial grid (part0_grid_points_rev2):
+%     main_beam_halfwidth_deg  every radial point within this angle of the
+%                          boresight is kept; default 3, 0 for no sector
 %   A missing column, or a blank or NaN cell, takes the value from
 %   rev_inputs (the Rev folder's file), so older Rev folders still run. The
 %   sizing and spacing inputs then fall back to the defaults above.
@@ -35,7 +38,8 @@ function sim_inputs = location_sim_inputs_rev2(app, temp_single_cell_sim_data, d
 %   rev_inputs, a repeated column, a non-numeric or non-finite value, or
 %   grid_spacing, sim_scale_factor, FreqMHz, steps_per_distance, or
 %   min_spacing_km not positive; sizing_mode not
-%   0 or 1; bound_margin_db negative; bound_height_factor below 1).
+%   0 or 1; bound_margin_db negative; bound_height_factor below 1;
+%   main_beam_halfwidth_deg not one value from 0 to 180).
 %
 %   Built-ins: matches, isfield, ismember.
 
@@ -48,9 +52,10 @@ end
 
 names = ["reliability", "confidence", "FreqMHz", "Tpol", "grid_spacing", "mitigation_dB", ...
     "tx_height_m", "bs_eirp_reductions", "sim_scale_factor", "tf_clutter", "max_itm_dist_km", ...
-    "sizing_mode", "bound_margin_db", "bound_height_factor", "steps_per_distance", "min_spacing_km"];
+    "sizing_mode", "bound_margin_db", "bound_height_factor", "steps_per_distance", "min_spacing_km", ...
+    "main_beam_halfwidth_deg"];
 defaults = struct(sizing_mode=0, bound_margin_db=20, bound_height_factor=2, ...   % Nick, 2026-12-19
-    steps_per_distance=15, min_spacing_km=0.25);                                  % Nick, 2026-12-22
+    steps_per_distance=15, min_spacing_km=0.25, main_beam_halfwidth_deg=3);       % Nick, 2026-12-22
 positive = ["FreqMHz", "grid_spacing", "sim_scale_factor", "max_itm_dist_km", "steps_per_distance", "min_spacing_km"];
 header = string(data_header);
 sim_inputs = struct();
@@ -89,6 +94,9 @@ for name = names
     end
     if name == "bound_height_factor" && any(v(:) < 1)
         error("p2p:SimInputs", "bound_height_factor must be 1 or more.");
+    end
+    if name == "main_beam_halfwidth_deg" && ~(isscalar(v) && v >= 0 && v <= 180)
+        error("p2p:SimInputs", "main_beam_halfwidth_deg must be one value from 0 to 180.");
     end
     sim_inputs.(name) = double(v);
 end

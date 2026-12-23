@@ -21,7 +21,9 @@ function array_dist_pl = itm_area_dist_array_rev1(app, reliability, tx_height_m,
 %   outside ITM's range and are only there to start the table.
 %
 %   Name-value options (to change the area-mode assumptions): delta_h_m,
-%   climate, tx_siting, rx_siting, epsilon, sigma, N_0, polarization, mdvar.
+%   climate, tx_siting, rx_siting, epsilon, sigma, N_0, polarization, mdvar,
+%   and confidence and location (percentages; NaN, the default, takes
+%   min(reliability)).
 %
 %   Errors: p2p:AreaTable (a loss is not finite). matlab_itm raises its own
 %   itm: errors for inputs outside ITM's hard limits.
@@ -44,12 +46,20 @@ arguments
     opts.N_0 (1, 1) double = 301
     opts.polarization (1, 1) double = 1
     opts.mdvar (1, 1) double = 2
+    opts.confidence (1, 1) double = NaN
+    opts.location (1, 1) double = NaN
 end
 
 d_km = unique([0.01:0.005:0.1, 0.1:0.01:1, 1:0.1:max_itm_dist_km]).';
 p = min(reliability);
+if isnan(opts.confidence)
+    opts.confidence = p;
+end
+if isnan(opts.location)
+    opts.location = p;
+end
 loss = itm_area_rev1(tx_height_m, rx_height_m, d_km, opts.delta_h_m, FreqMHz, p, ...
-    confidence=p, location=p, climate=opts.climate, tx_siting=opts.tx_siting, ...
+    confidence=opts.confidence, location=opts.location, climate=opts.climate, tx_siting=opts.tx_siting, ...
     rx_siting=opts.rx_siting, epsilon=opts.epsilon, sigma=opts.sigma, N_0=opts.N_0, ...
     polarization=opts.polarization, mdvar=opts.mdvar, validity="off");
 if any(~isfinite(loss))

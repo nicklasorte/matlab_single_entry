@@ -1,4 +1,4 @@
-function [grid_points, layout] = part0_grid_points_rev2(app, data_label1, wider_keyhole, base_protection_pts, grid_spacing, base_buffer, base_polygon, tx_height_m, gs_azimuth)
+function [grid_points, layout] = part0_grid_points_rev2(app, data_label1, wider_keyhole, base_protection_pts, grid_spacing, base_buffer, base_polygon, tx_height_m, gs_azimuth, opts)
 %PART0_GRID_POINTS_REV2 Base station points for part 0: radials for one receive point, square grid for more.
 %   Rev2: the same as rev1, but the square grid comes from
 %   wrapper_grid_points_rev3_outside_USA (vectorized, same points, bounded
@@ -33,6 +33,13 @@ function [grid_points, layout] = part0_grid_points_rev2(app, data_label1, wider_
 %                          (WGS84). Needed for one receive point; ignored
 %                          otherwise. Default [].
 %
+%   Name-value option
+%     main_beam_halfwidth_deg  radial layout only: every point within this
+%                          angle of gs_azimuth is kept, however close the
+%                          radials are there. Default 3, for a narrow
+%                          point-to-point main beam; 0 thins that sector
+%                          like every other direction (radio astronomy).
+%
 %   Outputs
 %     grid_points  N-by-3 [lat, lon, tx_height_m]
 %     layout       "radial" or "square"
@@ -60,6 +67,7 @@ arguments
     base_polygon
     tx_height_m (1, 1) double {mustBeFinite}
     gs_azimuth double = []
+    opts.main_beam_halfwidth_deg (1, 1) double {mustBeInRange(opts.main_beam_halfwidth_deg, 0, 180)} = 3
 end
 
 num_rx = size(base_protection_pts, 1);
@@ -83,7 +91,8 @@ if num_rx == 1
     end
     layout = "radial";
     grid_points = grid_points_hybrid_rev1(app, wider_keyhole, base_protection_pts, grid_spacing, ...
-        base_buffer, tx_height_m, anchor_azimuth_deg=mod(gs_azimuth, 360), layout="radial");
+        base_buffer, tx_height_m, anchor_azimuth_deg=mod(gs_azimuth, 360), layout="radial", ...
+        sector_halfwidth_deg=opts.main_beam_halfwidth_deg);
 else
     layout = "square";
     buffer_km = ceil(max(wider_keyhole(:, 3)));

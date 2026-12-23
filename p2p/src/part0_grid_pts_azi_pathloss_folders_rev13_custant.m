@@ -328,6 +328,14 @@ if ~isempty(zero_idx)==1
                     end
                 end
                 filename_sim_inputs=strcat(data_label1,'_sim_inputs.mat');
+                %%%%%%%Rev13: the old marker and point list go before the new row is saved. Otherwise a run that stops
+                %%%%%%%part way leaves the new row beside the old marker, and the next run skips the site with the old grid
+                for old_file=string({complete_filename,strcat(data_label1,'_sim_array_list_bs.mat')})
+                    if isfile(old_file)
+                        delete(old_file)
+                        assert(~isfile(old_file),'p2p:Part0Data','Part 0 could not delete the old file %s.',old_file)
+                    end
+                end
                 for save_try=1:1:10
                     try
                         part0_row=temp_single_cell_sim_data; %#ok<NASGU>
@@ -785,7 +793,7 @@ if ~isempty(zero_idx)==1
                     grid_gs_azimuth=temp_single_cell_sim_data{col_gs_azimuth_idx};
                 end
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 416'))
-                [grid_points,grid_layout]=part0_grid_points_rev2(app,data_label1,wider_keyhole,base_protection_pts,site_spacing.spacing_km,base_buffer,base_polygon,tx_height_m,grid_gs_azimuth);
+                [grid_points,grid_layout]=part0_grid_points_rev2(app,data_label1,wider_keyhole,base_protection_pts,site_spacing.spacing_km,base_buffer,base_polygon,tx_height_m,grid_gs_azimuth,main_beam_halfwidth_deg=sim_inputs.main_beam_halfwidth_deg);
                 disp_TextArea_PastText(app,strcat('Part0 Grid Points (',grid_layout,'): Line 418'))
 
                 [num_tx,~]=size(grid_points)

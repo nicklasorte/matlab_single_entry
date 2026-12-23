@@ -54,7 +54,11 @@ folder before you run.
    writes the Rev folder. A receiver that only receives above 7450 MHz isn't run:
    it's listed in `skipped_sites.csv` in the Rev folder. A receiver with
    frequencies on both sides of 7450 MHz runs on those at or below it. The
-   option is `max_rx_freq_mhz` (`Inf` for no limit). A Rev folder built from a different workbook or
+   option is `max_rx_freq_mhz` (`Inf` for no limit).
+1. Part 0 searches each azimuth out to the smooth-earth distance times
+   `sim_scale_factor`, or to the distance where free-space loss alone meets the
+   required path loss plus 1 dB, whichever is shorter. `tf_fspl_cut = 0` turns
+   off the free-space limit. A Rev folder built from a different workbook or
    different settings is refused.
 1. Writes a run record (MATLAB release, every repo commit, the workbook's
    SHA-256, and the settings), then runs part 0 (simulation points and

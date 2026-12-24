@@ -72,7 +72,7 @@ end
 ok = all(isfinite(p), 2);
 fill(ax, [a(ok); flipud(a(ok))], [p(ok, 1); flipud(p(ok, 3))], gray, FaceAlpha=0.25, EdgeColor="none");
 plot(ax, a, p(:, 2), "-", Color=accent, LineWidth=2);
-text(ax, 100, p(11, 3), "10th to 90th percentile", Color=[0.35 0.35 0.35], VerticalAlignment="top");
+text(ax, 100, 0.75*p(11, 3), "10th to 90th percentile", Color=[0.35 0.35 0.35], VerticalAlignment="top");
 text(ax, 60, p(7, 2), "Median", Color=accent, VerticalAlignment="bottom", FontWeight="bold");
 xlim(ax, [0 180])
 xticks(ax, 0:30:180)

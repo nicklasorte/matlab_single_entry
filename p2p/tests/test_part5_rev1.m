@@ -268,6 +268,17 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             tc.verifyEqual([t.link_excess_db, t.link_excess_shifted_db], [50 0], AbsTol=1e-3);
         end
 
+        function failed_shift_does_not_clear_a_link(tc)
+            % Blocked everywhere, and no result when both ends go up 10 m (40 to 50 m)
+            function L = raised_fails(a, b)
+                L = tc.loss(a, b) + 50;
+                L(b(:, 3) == 50) = NaN;
+            end
+            t = tc.verifyWarning(@() p5_link_check_rev1([], tc.workbook(), labels="P1_A", loss_fn=@raised_fails, ...
+                ground_fn=@(la, ~) zeros(size(la))), "p2p:LinkCheckFailed");
+            tc.verifyEqual(t.link_excess_shifted_db, 50, AbsTol=1e-3);
+        end
+
         function link_check_uses_the_far_height(tc)
             % A links are at 40 m and look at 50 and 60 m, and the reverse
             seen = zeros(0, 2);

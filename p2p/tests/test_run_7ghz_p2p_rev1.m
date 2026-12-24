@@ -356,6 +356,14 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(r.part5.receivers, 1);
             tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part5", "V1_stack.png")));
             tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part5", "V7_people_by_angle.png")));
+            % Part 5 failing (its folder is a file) keeps the rest of the run
+            blocked = fullfile(tc.Tmp, "p5_is_a_file");
+            writelines("x", blocked);
+            rf = tc.verifyWarning(@() tc.run_runner("workbook", wb, "rev_folder", rev, "tf_part5", true, ...
+                "part5_folder", blocked), "p2pRun:Part5");
+            tc.verifyEqual(rf.status, "done");
+            tc.verifyEqual(height(rf.part5), 0);
+            tc.verifyTrue(any(startsWith(rf.notes, "Part 5 failed")));
             % Zone KML files: convex hull and concave (radial), one polygon per
             % GMF serial; the one site run here is R1_A, serial "DOI 100001"
             tc.verifyEqual(height(r.kml), 2);

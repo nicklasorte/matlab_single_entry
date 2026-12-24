@@ -262,6 +262,12 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(t.link_excess_shifted_db, repmat(50, 4, 1), AbsTol=1e-3);
         end
 
+        function one_blocked_link(tc)
+            % A single blocked link: repelem on a scalar gave a row and the check stopped
+            t = p5_link_check_rev1([], tc.workbook(), labels="P1_A", loss_fn=@(a, b) tc.loss(a, b, 50), ground_fn=@(la, ~) zeros(size(la)));
+            tc.verifyEqual([t.link_excess_db, t.link_excess_shifted_db], [50 0], AbsTol=1e-3);
+        end
+
         function link_check_uses_the_far_height(tc)
             % A links are at 40 m and look at 50 and 60 m, and the reverse
             seen = zeros(0, 2);

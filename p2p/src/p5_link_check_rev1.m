@@ -85,7 +85,7 @@ b = find(link_excess_db > opts.blocked_db);
 if ~isempty(b)
     [move_az, move_km] = meshgrid(0:45:315, [0.03 0.1]);
     moves = numel(move_az);
-    k = repelem(b, moves);
+    k = repelem(b, moves, 1);                                 % a column, also for one blocked link
     [la, lo] = reckon(rx(k, 1), rx(k, 2), repmat(move_km(:), numel(b), 1), repmat(move_az(:), numel(b), 1), ell);
     [fla, flo] = reckon(far(k, 1), far(k, 2), repmat(move_km(:), numel(b), 1), repmat(move_az(:), numel(b), 1), ell);
     tx_all = [far(k, :); [fla, flo, far(k, 3)]; far(b, :) + [0 0 10]];

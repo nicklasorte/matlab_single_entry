@@ -80,8 +80,11 @@ names = ["Any direction", "In front", "Behind"];
 shades = [c.dark; c.gray; c.accent];
 for k = 1:3
     x = sort(sets{k}(isfinite(sets{k})));
-    y = 100*(numel(x):-1:1).'/max(numel(x), 1);
-    stairs(ax, [0; x], [y(1:min(1, end)); y], "-", Color=shades(k, :), LineWidth=2);
+    if isempty(x)                                             % no receiver has points in this direction
+        continue
+    end
+    y = 100*(numel(x):-1:1).'/numel(x);
+    stairs(ax, [0; x], [y(1); y], "-", Color=shades(k, :), LineWidth=2);
     at = find(y <= 85 - 25*(k - 1), 1);                       % labels at different heights
     if ~isempty(at)
         text(ax, x(at), y(at), "  " + names(k), Color=shades(k, :), FontWeight="bold");
@@ -117,7 +120,9 @@ ax = axes(f);
 hold(ax, "on")
 x = (1:numel(N.gap_km)).';
 neg = N.gap_km < 0;
-bar(ax, x(~neg), N.gap_km(~neg), 1, FaceColor=c.gray, EdgeColor="none");
+if any(~neg)
+    bar(ax, x(~neg), N.gap_km(~neg), 1, FaceColor=c.gray, EdgeColor="none");
+end
 if any(neg)
     bar(ax, x(neg), N.gap_km(neg), 1, FaceColor=c.accent, EdgeColor="none");
     text(ax, find(neg, 1), 0, "Longer behind  ", Color=c.accent, FontWeight="bold", HorizontalAlignment="right", VerticalAlignment="top");

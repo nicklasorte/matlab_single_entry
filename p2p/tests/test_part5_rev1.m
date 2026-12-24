@@ -625,6 +625,24 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(all(isfile(f)));
         end
 
+        function figures_for_one_receiver(tc)
+            % One receiver, with no points behind it and no link check: no
+            % shape families and no link figure, so eight figures
+            out = tc.results();
+            out.receivers = out.receivers(1, :);
+            out.receivers.back_km = NaN;
+            out.receivers.link_excess_db = NaN;
+            out.by_step_km = out.by_step_km(1, :);
+            out.by_step_km(15:23) = NaN;
+            f = p5_more_figures_rev1(out, tc.Tmp);
+            tc.verifyEqual(numel(f), 8);
+            tc.verifyTrue(all(isfile(f)));
+            % No points in front either
+            out.receivers.front_km = NaN;
+            out.by_step_km(:) = NaN;
+            tc.verifyEqual(numel(p5_more_figures_rev1(out, tc.Tmp)), 8);
+        end
+
         function old_path_loss_is_refused(tc)
             sites = struct(label="S1", boresight=0, req=140, clip=[-1 -1], finished=true);
             csd = tc.rev(sites);

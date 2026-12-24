@@ -44,7 +44,7 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             i = find(abs(g.x - x_km) < 1e-9 & abs(g.y - y_km) < 1e-9);
         end
 
-        function csd = rev(tc, sites)
+        function csd = rev(tc, sites, r_max)
             % Rev77 with part 0's and part 1's files. Path loss is
             % 100 + r dB at r km; the required loss is `req` dB, so a point
             % exceeds when r <= req - 100. sites: label, boresight, req, clip
@@ -53,6 +53,9 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
                 'ant_diamter_m', 'fdr_freq_mhz', 'far_lat', 'far_lon', 'study_link_id', 'link_site', ...
                 'reliability', 'mitigation_dB', 'grid_spacing', 'FreqMHz', 'tf_clutter'};
             csd = hdr;
+            if nargin < 3
+                r_max = 60;
+            end
             root = fullfile(tc.Tmp, "Rev77");
             mkdir(root);
             for k = 1:numel(sites)
@@ -61,11 +64,11 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
                 mkdir(f);
                 csd(end + 1, :) = {char(s.label), tc.Rx(1), tc.Rx(2), 30, s.boresight, 100*k, k, 7300 + 60*(k > 1), ...
                     tc.Rx(1), tc.Rx(2) + 1, char("L" + k), 'A', 50, 0, 1, 7125, 0}; %#ok<AGROW>
-                [bs, d, az] = tc.polar_points(60);
+                [bs, d, az] = tc.polar_points(r_max);
                 keep = ~(az >= s.clip(1) & az <= s.clip(2));
                 sim_array_list_bs = [bs(keep, :), repmat([25 62.5 1], nnz(keep), 1)];
                 base_protection_pts = [tc.Rx 30];
-                azi_required_pathloss = [(0:359).', repmat(s.req, 360, 1), repmat(60, 360, 1)];
+                azi_required_pathloss = [(0:359).', repmat(s.req, 360, 1), repmat(r_max, 360, 1)];
                 save(fullfile(f, s.label + "_sim_array_list_bs.mat"), "sim_array_list_bs");
                 save(fullfile(f, s.label + "_base_protection_pts.mat"), "base_protection_pts");
                 save(fullfile(f, s.label + "_azi_required_pathloss.mat"), "azi_required_pathloss");
@@ -160,16 +163,38 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(m.state(tc.cell_at(g, 0, 40)), 0);
         end
 
-        function steps_hold_a_full_line(tc)
-            % Part 0's thinning: only every 10th degree starts at the receiver,
-            % the others at 57 km. A 40 km circle must read 40 km all round.
+        function part0_thinning_is_reported(tc)
+            % Points thinned by part 0's own rule. A zone of 5 km: front 5,
+            % and 0 behind with the first point past 5 km. A 40 km zone reads
+            % 40 km in every 10-degree window.
             [bs, d, az] = tc.polar_points(100);
-            keep = mod(az, 10) == 0 | d >= 57;
-            m = p5_site_shape_rev1(tc.Rx, bs(keep, :), 40 - d(keep) + 1e-6, [(0:359).', zeros(360, 1), repmat(100, 360, 1)], 30);
+            keep = hybrid_thin_radials_rev1(az, d, 0, 1, 1, 3);
+            reach = [(0:359).', zeros(360, 1), repmat(100, 360, 1)];
+            m = p5_site_shape_rev1(tc.Rx, bs(keep, :), 5 - d(keep) + 1e-6, reach, 0);
+            tc.verifyEqual([m.front_km, m.front_first_km, m.back_km], [5 1 0], AbsTol=1e-6);
+            tc.verifyGreaterThan(m.back_first_km, 5);
+            tc.verifyLessThan(m.back_first_km, 30);
+            m = p5_site_shape_rev1(tc.Rx, bs(keep, :), 40 - d(keep) + 1e-6, reach, 0);
             tc.verifyEqual(m.by_step_km, repmat(40, 1, 36), AbsTol=1e-6);
-            % 90 km only at offset 185 (window 180 to 190 is 5 below 190 to 4 above)
+        end
+
+        function step_edges(tc)
+            % 90 km only at offset 185: the window centered on 190 (185 to 194)
+            [bs, d, az] = tc.polar_points(100);
             m = p5_site_shape_rev1(tc.Rx, bs, 90*(az == 185) - d, [(0:359).', zeros(360, 1), repmat(100, 360, 1)], 0);
-            tc.verifyEqual(find(m.by_step_km > 0), 20);           % centered on 190
+            tc.verifyEqual(find(m.by_step_km > 0), 20);
+        end
+
+        function reach_by_azimuth_and_gap(tc)
+            % Reach 100 km to the east (45 to 135), 20 km elsewhere. One point,
+            % 40 km east. 44 km: within 6 km of it. 48 km: unknown, not zero.
+            [la, lo] = reckon(tc.Rx(1), tc.Rx(2), 40, 90, wgs84Ellipsoid("km"));
+            a = (0:359).';
+            m = p5_site_shape_rev1(tc.Rx, [la lo], 1, [a, zeros(360, 1), 20 + 80*(a >= 45 & a <= 135)], 0);
+            g = tc.grid();
+            tc.verifyEqual(m.state(tc.cell_at(g, 44, 0)), 1);
+            tc.verifyTrue(isnan(m.state(tc.cell_at(g, 48, 0))));
+            tc.verifyEqual(m.state(tc.cell_at(g, 0, 60)), 0);
         end
 
         function windows_are_equal(tc)
@@ -314,8 +339,8 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             T.back_km(3) = 0.5;
             T.clip_cut(4) = true;
             F = p5_flags_rev1(T);
-            tc.verifyEqual(F.labels(1), "no zone behind");
-            tc.verifyEqual(F.labels(2), "no zone in front");
+            tc.verifyEqual(F.labels(1), "back under first point");
+            tc.verifyEqual(F.labels(2), "front under first point");
             tc.verifyEqual(F.labels(3), "unusual shape");
             tc.verifyEqual(F.labels(4), "cut by coast or border");
             tc.verifyEqual(nnz(F.labels ~= ""), 4);
@@ -351,6 +376,129 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
                 out_folder=fullfile(rev, "x")), "p2p:Part5Inputs");            % inside the Rev folder
         end
 
+        function shares_places_and_groups(tc)
+            % S1 and S3 exceed to 55 km, S2 to 20 km. S3 has no points at 60 to
+            % 120 degrees. S1 and S2 share a place, S3 is above the band.
+            sites = struct(label={"S1", "S2", "S3"}, boresight={0, 0, 0}, req={155, 120, 155}, ...
+                clip={[-1 -1], [-1 -1], [60 120]}, finished={true, true, true});
+            csd = tc.rev(sites);
+            csd{4, 2} = csd{4, 2} + 1;
+            csd{4, 8} = 7420;
+            rev = fullfile(tc.Tmp, "Rev77");
+            out = part5_zone_visuals_rev1([], rev, csd, tf_figures=0);
+            g = tc.grid();
+            east = tc.cell_at(g, 52, 0);
+            north = tc.cell_at(g, 0, 32);
+            tc.verifyEqual([out.stack.share(east), out.stack.known(east)], [0.5 2]);     % S3 left out
+            tc.verifyEqual(out.stack.share(north), 2/3, AbsTol=1e-12);
+            tc.verifyEqual(out.stack_place.share(north), 0.75, AbsTol=1e-12);            % (1/2 + 0 + 1)/2
+            tc.verifyEqual(out.summary.places, 2);
+            tc.verifyEqual([out.groups.receivers], [2 1 1 2 1 2]);
+            tc.verifyTrue(isnan(out.groups(2).share(east)));                             % only S3: unknown
+            % With S2 cut there too, 1 of 3 is known: under half, so blank
+            f = fullfile(rev, "S2", "S2");
+            [bs, d, az] = tc.polar_points(60);
+            keep = az < 60 | az > 120;
+            sim_array_list_bs = [bs(keep, :), repmat([25 62.5 1], nnz(keep), 1)];
+            save(f + "_sim_array_list_bs.mat", "sim_array_list_bs");
+            pathloss = 100 + d(keep);
+            save(fullfile(rev, "S2", "ITM_pathloss_1_77_S2.mat"), "pathloss", "-append");
+            out = part5_zone_visuals_rev1([], rev, csd, tf_figures=0);
+            tc.verifyTrue(isnan(out.stack.share(east)));
+        end
+
+        function reliability_mitigation_and_clutter(tc)
+            % Required 140 dB. Loss 100 + r at 10%, 110 + r at 50%, clutter 5 dB.
+            % 10%, 0 dB: r <= 35. 50%, 10 dB: r <= 15.
+            csd = tc.rev(struct(label="S1", boresight=0, req=140, clip=[-1 -1], finished=true));
+            rev = fullfile(tc.Tmp, "Rev77");
+            [~, d] = tc.polar_points(60);
+            pathloss = [100 + d, 110 + d];
+            save(fullfile(rev, "S1", "ITM_pathloss_1_77_S1.mat"), "pathloss", "-append");
+            clutter_loss = repmat(5, numel(d), 2);
+            part1_digest = "d1";
+            save(fullfile(rev, "S1", "P2108_clutter_loss_1_77_S1.mat"), "clutter_loss", "part1_digest");
+            csd(2, 13:14) = {[10 50], [0 10]};
+            csd{2, 17} = 1;
+            out = part5_zone_visuals_rev1([], rev, csd, tf_figures=0);
+            tc.verifyEqual(out.receivers.front_km, 35, AbsTol=1e-6);
+            out = part5_zone_visuals_rev1([], rev, csd, tf_figures=0, reliability=50, mitigation_dB=10);
+            tc.verifyEqual(out.receivers.front_km, 15, AbsTol=1e-6);
+            tc.verifyError(@() part5_zone_visuals_rev1([], rev, csd, reliability=90), "p2p:Part5Inputs");
+        end
+
+        function front_and_behind_in_the_summary(tc)
+            % Exceeds only within 10 degrees of the main beam, out to 120 km
+            csd = tc.rev(struct(label="S1", boresight=90, req=50, clip=[-1 -1], finished=true), 120);
+            rev = fullfile(tc.Tmp, "Rev77");
+            a = (0:359).';
+            azi_required_pathloss = [a, 50 + 180*(abs(a - 90) <= 10), repmat(120, 360, 1)];
+            save(fullfile(rev, "S1", "S1_azi_required_pathloss.mat"), "azi_required_pathloss");
+            out = part5_zone_visuals_rev1([], rev, csd);
+            tc.verifyEqual([out.summary.share_front_100km, out.summary.share_behind_100km], [1 0]);
+            tc.verifyEqual([out.summary.front_median_km, out.summary.back_median_km], [120 0], AbsTol=1e-6);
+        end
+
+        function cut_by_the_clip(tc)
+            % Exceeds to 40 km. Points stop at 30 km from 80 to 100 degrees: cut.
+            % One empty degree with a 50 km reach is thinning: not cut.
+            csd = tc.rev(struct(label={"S1", "S2"}, boresight={0, 0}, req={140, 140}, clip={[-1 -1], [250 250]}, finished={true, true}));
+            rev = fullfile(tc.Tmp, "Rev77");
+            [bs, d, az] = tc.polar_points(60);
+            keep = ~(az >= 80 & az <= 100 & d > 30);
+            sim_array_list_bs = [bs(keep, :), repmat([25 62.5 1], nnz(keep), 1)];
+            save(fullfile(rev, "S1", "S1_sim_array_list_bs.mat"), "sim_array_list_bs");
+            pathloss = 100 + d(keep);
+            save(fullfile(rev, "S1", "ITM_pathloss_1_77_S1.mat"), "pathloss", "-append");
+            azi_required_pathloss = [(0:359).', repmat(140, 360, 1), repmat(50, 360, 1)];
+            save(fullfile(rev, "S2", "S2_azi_required_pathloss.mat"), "azi_required_pathloss");
+            out = part5_zone_visuals_rev1([], rev, csd, tf_figures=0);
+            tc.verifyEqual(out.receivers.clip_cut, [true; false]);
+        end
+
+        function workbook_must_match(tc)
+            % P1_A and P2_A at 0 N 10 E with the workbook's far ends; then one wrong
+            wb = tc.workbook();
+            csd = tc.rev(struct(label={"P1_A", "P2_A"}, boresight={90, 0}, req={140, 140}, clip={[-1 -1], [-1 -1]}, finished={true, true}));
+            links = readtable(wb, VariableNamingRule="preserve");
+            csd(2:3, [2 3]) = {0, 10; 0, 10};
+            csd(2:3, [9 10]) = num2cell([links.B_LAT_WGS84, links.B_LON_WGS84]);
+            rev = fullfile(tc.Tmp, "Rev77");
+            check = @(varargin) p5_link_check_rev1(varargin{:}, loss_fn=@(a, b) tc.loss(a, b) + 50, ground_fn=@(la, ~) zeros(size(la)));
+            out = part5_zone_visuals_rev1([], rev, csd, workbook=wb, link_check_fn=check, tf_figures=0);
+            tc.verifyEqual(out.receivers.link_km, [20; 30], AbsTol=1e-6);
+            tc.verifyTrue(all(contains(out.receivers.flags, "link blocked")));
+            csd{3, 9} = csd{3, 9} + 0.01;
+            tc.verifyError(@() part5_zone_visuals_rev1([], rev, csd, workbook=wb, link_check_fn=check), "p2p:Part5Inputs");
+        end
+
+        function one_bad_link_costs_only_itself(tc)
+            % Terrain fails for the 30 km link; the 20 km link still has a value
+            function L = fails(a, b)
+                L = tc.loss(a, b);
+                if any(distance(a(:, 1), a(:, 2), b(:, 1), b(:, 2), wgs84Ellipsoid("km")) > 25)
+                    error("itm:terrain:NoCoverage", "no tile");
+                end
+            end
+            t = tc.verifyWarning(@() p5_link_check_rev1([], tc.workbook(), loss_fn=@fails, ground_fn=@(la, ~) zeros(size(la))), "p2p:LinkCheckFailed");
+            tc.verifyEqual(t.link_status, ["tested"; "failed"; "tested"; "failed"]);
+            tc.verifyEqual(isnan(t.link_excess_db), [false; true; false; true]);
+        end
+
+        function text_azimuths_are_read(tc)
+            function t = edit(t)
+                t.A_AZI = ["100"; "n/a"];
+            end
+            t = p5_link_check_rev1([], tc.workbook(@edit), loss_fn=@tc.loss, ground_fn=@(la, ~) zeros(size(la)));
+            tc.verifyEqual(t.azimuth_diff_deg, [10; NaN; 0; 0], AbsTol=0.01);
+        end
+
+        function relative_rev_folder_is_guarded(tc)
+            csd = tc.rev(struct(label="S1", boresight=0, req=140, clip=[-1 -1], finished=true));
+            tc.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(tc.Tmp));
+            tc.verifyError(@() part5_zone_visuals_rev1([], "Rev77", csd, out_folder=fullfile(tc.Tmp, "Rev77", "x")), "p2p:Part5Inputs");
+        end
+
         function people_counted_once(tc)
             % Two finished sites at one place, both covering tracts 1 and 2.
             % S1 (140 dB) has the larger margin, so it gets both.
@@ -370,6 +518,15 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(out.people(1), 30);              % 0 to 5 degrees
             tc.verifyEqual(out.people(19), 100);            % 90 to 95 degrees
             tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev77_part5", "V7_people_by_angle.png")));
+            % A tie stays with the first receiver
+            azi_required_pathloss = [(0:359).', repmat(140, 360, 1), repmat(60, 360, 1)];
+            save(fullfile(rev, "S2", "S2_azi_required_pathloss.mat"), "azi_required_pathloss");
+            tie = part5_zone_visuals_rev1([], rev, csd, census=census, tf_figures=0);
+            tc.verifyEqual(tie.people, out.people);
+            % Without part 2's zones, the old V7 goes
+            delete(fullfile(rev, "S1", "S1_ITM_77_zones.mat"));
+            part5_zone_visuals_rev1([], rev, csd, census=census, tf_figures=0);
+            tc.verifyFalse(isfile(fullfile(tc.Tmp, "Rev77_part5", "V7_people_by_angle.png")));
         end
 
         function old_path_loss_is_refused(tc)

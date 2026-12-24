@@ -10,19 +10,22 @@ function m = p5_site_shape_rev1(rx, bs, margin_db, azi_table, boresight_deg)
 %     by_deg_km      1 by 360: farthest exceeding point at 0, 1, ..., 359
 %                    degrees clockwise from the main beam (km); 0 where the
 %                    points don't exceed, NaN where there are no points
-%                    Part 0 thins its lines near the receiver: away from the
-%                    main beam, only every 10th degree starts at the receiver.
-%                    So a 0 in one direction can mean no points close in; read
-%                    it in windows that hold a full line, never one degree at
-%                    a time.
+%                    Part 0 thins its lines near the receiver
+%                    (hybrid_thin_radials_rev1): outside the main beam, one
+%                    line in 72, 24, 8, ... degrees starts close in, and most
+%                    start at 57 grid steps. So a 0 means no simulated point
+%                    exceeds, not that nothing does.
 %     by_step_km     1 by 36: the largest in 10-degree windows centered 0, 10,
-%                    ..., 350 degrees from the main beam (5 below to 4 above),
-%                    each with one full line
+%                    ..., 350 degrees from the main beam (5 below to 4 above)
 %     front_km       the largest within 3 degrees of the main beam
 %     back_km        the largest within 3 degrees of straight behind, the same
 %                    width. A wider window finds longer distances by itself
 %                    (red team ZV-01, 2026-12-23), so don't compare
 %                    back_wide_km with front_km.
+%     front_first_km, back_first_km  the nearest simulated point in the same
+%                    windows. When back_km is 0, the zone behind ends somewhere
+%                    under back_first_km (about 15 km at 1 km spacing; red team
+%                    M1, 2026-12-23: 35 of 50 such receivers did exceed there).
 %     back_wide_km   the largest from 140 to 220 degrees
 %     state          one value per grid cell: 1 exceeds, 0 doesn't, NaN not
 %                    simulated. A cell takes the nearest sim point within 6 km.
@@ -64,6 +67,9 @@ m.by_deg_km = accumarray(mod(round(off), 360) + 1, d .* exceeds, [360 1], @max, 
 m.by_step_km = max(reshape(circshift(m.by_deg_km, 5), 10, 36), [], 1);
 m.front_km = window_max(m.by_deg_km, 0, 3);
 m.back_km = window_max(m.by_deg_km, 180, 3);
+first = accumarray(mod(round(off), 360) + 1, d, [360 1], @min, NaN).';
+m.front_first_km = -window_max(-first, 0, 3);
+m.back_first_km = -window_max(-first, 180, 3);
 m.back_wide_km = window_max(m.by_deg_km, 180, 40);
 
 cell_d = hypot(g.x, g.y);

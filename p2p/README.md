@@ -133,7 +133,10 @@ to `<rev_folder>_part5`:
   review order. A flag isn't an error by itself.
 
 The front and back distances use windows of the same width, within 3 degrees of
-the main beam and of straight behind. The link check
+the main beam and of straight behind. Part 0 places few points close to the
+receiver outside the main beam, so a distance of 0 behind means that the zone
+ends short of the first simulated point (`back_first_km`). A handoff doesn't
+turn part 5 on; set `tf_part5` yourself. The link check
 (`p5_link_check_rev1`) compares the path loss on each receiver's own link with
 free space, and the workbook's azimuth, length, and ground height with computed
 values. It needs only the workbook and terrain, so you can run it before a run.

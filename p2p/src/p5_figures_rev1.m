@@ -29,7 +29,7 @@ files = strings(0, 1);
 f = page([900 840]);
 ax = axes(f);
 draw_stack(ax, out.stack, 200);
-title(ax, sprintf("100 km out, %.0f%% of receivers exceed the threshold in front and %.0f%% behind", ...
+title(ax, sprintf("100 km out, %.0f%% of receivers exceed within 3 degrees of the main beam, and %.0f%% straight behind", ...
     100*s.share_front_100km, 100*s.share_behind_100km));
 subtitle(ax, ["Share of receivers whose threshold is exceeded, each turned so its own antenna points up", who]);
 cb = colorbar(ax);
@@ -57,7 +57,7 @@ xlabel(ax, "Farthest exceeding point in front, within 3 degrees (km)")
 ylabel(ax, "Farthest exceeding point behind, within 3 degrees (km)")
 title(ax, sprintf("The zone reaches farther behind the antenna at %d of %d receivers", s.farther_behind, s.front_and_back_known));
 subtitle(ax, sprintf("Median %.0f km in front and %.0f km behind. %s.", s.front_median_km, s.back_median_km, who));
-files(end + 1) = finish(f, folder, "V2_front_back", "A point on an axis has no exceeding point in that direction.");
+files(end + 1) = finish(f, folder, "V2_front_back", sprintf("On an axis: no simulated point exceeds there. Behind, points start a median of %.0f km out, so a shorter zone reads as 0.", median(R.back_first_km, "omitnan")));
 
 % V3: both sides of the antenna together, 10-degree windows
 f = page([1000 640]);
@@ -72,7 +72,7 @@ end
 ok = all(isfinite(p), 2);
 fill(ax, [a(ok); flipud(a(ok))], [p(ok, 1); flipud(p(ok, 3))], gray, FaceAlpha=0.25, EdgeColor="none");
 plot(ax, a, p(:, 2), "-", Color=accent, LineWidth=2);
-text(ax, 100, p(11, 3), "10th to 90th percentile", Color=[0.35 0.35 0.35], VerticalAlignment="bottom");
+text(ax, 100, p(11, 3), "10th to 90th percentile", Color=[0.35 0.35 0.35], VerticalAlignment="top");
 text(ax, 60, p(7, 2), "Median", Color=accent, VerticalAlignment="bottom", FontWeight="bold");
 xlim(ax, [0 180])
 xticks(ax, 0:30:180)
@@ -82,7 +82,7 @@ xlabel(ax, "Angle off the main beam (degrees)")
 ylabel(ax, "Farthest exceeding point (km)")
 title(ax, sprintf("The median distance is %.0f km in the main beam and %.0f km straight behind", p(1, 2), p(19, 2)));
 subtitle(ax, "Farthest point in each 10-degree window of each receiver, both sides together. " + who + ".");
-files(end + 1) = finish(f, folder, "V3_distance_by_angle", "0 km: no point exceeds in that direction. Windows with no simulated points are left out.");
+files(end + 1) = finish(f, folder, "V3_distance_by_angle", "0 km: no simulated point exceeds. Away from the main beam, points start 1 to 15 km out, so a shorter zone reads as 0.");
 
 % V4
 f = page([1000 1250]);

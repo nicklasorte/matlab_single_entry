@@ -5,8 +5,10 @@ function T = p5_flags_rev1(T, opts)
 %                   "link length", "short main beam", "search too short"
 %     labels        "; "-joined, no cause needed: "unusual shape" (outside the
 %                   99% limit of a robust fit on the logs of front_km and
-%                   back_km), "no zone in front", "no zone behind",
-%                   "cut by coast or border"
+%                   back_km), "front under first point" and "back
+%                   under first point" (no simulated point exceeds there, so the
+%                   zone ends short of the first one, front_first_km or
+%                   back_first_km), "cut by coast or border"
 %     review_order  1 is first, NaN with no flag: links that stay blocked
 %                   after a small shift, then the most flags, then by place
 %   T needs data_label1, place, front_km, back_km, boundary_status, clip_cut,
@@ -43,7 +45,7 @@ if size(x, 1) >= 20 && rank(cov(x)) == 2             % too few points, or no spr
     unusual(both) = dist.^2 > chi2inv(0.99, 2);
 end
 T.labels = names_of([unusual, T.front_km == 0, T.back_km == 0, T.clip_cut], ...
-    ["unusual shape", "no zone in front", "no zone behind", "cut by coast or border"]);
+    ["unusual shape", "front under first point", "back under first point", "cut by coast or border"]);
 
 T.review_order = NaN(height(T), 1);
 k = find(any(hit, 2));

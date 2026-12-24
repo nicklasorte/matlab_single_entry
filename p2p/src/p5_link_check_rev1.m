@@ -15,7 +15,10 @@ function t = p5_link_check_rev1(app, workbook, opts)
 %
 %   Output: one row per receive site
 %     data_label1, link_km
-%     link_status             "tested" or "under 1 km" (ITM's lower limit)
+%     link_status             "tested", "under 1 km" (ITM's lower limit), "no antenna
+%                             height", or "failed" (no terrain, or a loss that
+%                             isn't finite; a warning gives the count and the
+%                             first reason)
 %     link_excess_db          loss over free space from the far end, at the
 %                             far antenna's height
 %     link_excess_shifted_db  for a link over blocked_db: the smallest excess
@@ -31,8 +34,8 @@ function t = p5_link_check_rev1(app, workbook, opts)
 %   The loss is the same in both directions, so both ends of a blocked link
 %   show the same excess; that isn't a second confirmation.
 %
-%   Errors: p2p:Part5Inputs (a label that isn't in the workbook, or a loss that
-%   isn't finite), and matlab_itm's errors.
+%   One link that fails doesn't stop the others. Error: p2p:Part5Inputs (a
+%   label that isn't in the workbook). Warning: p2p:LinkCheckFailed.
 %
 %   Built-ins: distance, reckon (wgs84Ellipsoid), ismember, wrapTo180. fspl
 %   needs a toolbox the runner doesn't ask for, so free space is written out.
@@ -74,6 +77,7 @@ rx = [E.lat, E.lon, E.ht];
 far = [E.far_lat, E.far_lon, E.far_ht];
 link_excess_db = NaN(n, 1);
 link_excess_db(ok) = excess(opts, far(ok, :), rx(ok, :));
+link_status(ok & isnan(link_excess_db)) = "failed";
 
 % Blocked links: the smallest excess after a small shift
 link_excess_shifted_db = link_excess_db;
@@ -87,24 +91,49 @@ if ~isempty(b)
     tx_all = [far(k, :); [fla, flo, far(k, 3)]; far(b, :) + [0 0 10]];
     rx_all = [[la, lo, rx(k, 3)]; rx(k, :); rx(b, :) + [0 0 10]];
     x = excess(opts, tx_all, rx_all);
+    x(isnan(x)) = Inf;                                        % a shift with no result doesn't clear the link
     best = accumarray([k; k; b], x, [n 1], @min, Inf);
     link_excess_shifted_db(b) = min(link_excess_db(b), best(b));
 end
 
+ground = one_by_one(@(i) opts.ground_fn(E.lat(i), E.lon(i)), n, "ground heights");
 t = table(E.data_label1, link_km, link_status, link_excess_db, link_excess_shifted_db, ...
-    E.ground_m - reshape(opts.ground_fn(E.lat, E.lon), [], 1), wrapTo180(E.azimuth - az), E.length_km - link_km, ...
+    E.ground_m - ground, wrapTo180(E.azimuth - az), E.length_km - link_km, ...
     VariableNames=["data_label1", "link_km", "link_status", "link_excess_db", "link_excess_shifted_db", ...
     "ground_diff_m", "azimuth_diff_deg", "length_diff_km"]);
 end
 
 function x = excess(opts, far, rx)
-% Loss over free space (dB)
+% Loss over free space (dB), NaN where a link fails
 d = distance(far(:, 1), far(:, 2), rx(:, 1), rx(:, 2), wgs84Ellipsoid("km"));
-L = feval(opts.loss_fn, far, rx);
-if numel(L) ~= numel(d) || any(~isfinite(L))
-    error("p2p:Part5Inputs", "The link check got %d finite losses for %d links.", nnz(isfinite(L)), numel(d));
+L = one_by_one(@(i) opts.loss_fn(far(i, :), rx(i, :)), numel(d), "links");
+x = L - (20*log10(d) + 20*log10(opts.freq_mhz) + 32.4478);   % ITU-R P.525, km and MHz
 end
-x = L(:) - (20*log10(d) + 20*log10(opts.freq_mhz) + 32.4478);   % ITU-R P.525, km and MHz
+
+function v = one_by_one(fcn, n, what)
+% All rows in one call; if that fails, row by row, so one bad row costs only itself
+v = NaN(n, 1);
+if n == 0
+    return
+end
+why = "";
+try
+    v = reshape(feval(fcn, (1:n).'), n, 1);
+catch
+    for i = 1:n                                               % only after a failure
+        try
+            v(i) = feval(fcn, i);
+        catch err
+            if why == ""
+                why = string(err.identifier);                 % the message can hold a location
+            end
+        end
+    end
+end
+v(~isfinite(v)) = NaN;
+if any(isnan(v))
+    warning("p2p:LinkCheckFailed", "The link check has no value for %d of %d %s. %s", nnz(isnan(v)), n, what, why);
+end
 end
 
 function L = itm_loss(far, rx, f_mhz)
@@ -123,7 +152,10 @@ end
 
 function v = optional_number(links, name)
 v = NaN(height(links), 1);
-if ismember(name, string(links.Properties.VariableNames)) && isnumeric(links.(name))
+if ismember(name, string(links.Properties.VariableNames))
     v = links.(name);
+    if ~isnumeric(v)
+        v = str2double(string(v));                            % one text cell makes the column text
+    end
 end
 end

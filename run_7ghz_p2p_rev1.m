@@ -200,15 +200,24 @@ if ~isempty(s.kml_reliability)
     result.kml = write_zone_kml(s);
     fprintf("Zone KML files: %s\n", s.kml_folder);
 end
-% 9. Part 5 (optional)
-if s.tf_part5
-    csd = load(fullfile(s.rev_folder, "cell_sim_data.mat"), "cell_sim_data").cell_sim_data;
-    out = part5_zone_visuals_rev1([], s.rev_folder, csd, workbook=s.workbook, out_folder=s.part5_folder);
-    result.part5 = out.summary;
-end
 if s.make_handoff ~= ""
     write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5, inputs);
     fprintf("Handoff written to %s\n", s.make_handoff);
+end
+% 9. Part 5 (optional), last, so its failure can't cost the results above
+if s.tf_part5
+    try
+        args = {};
+        if isfield(s.cell_sim_data, "sheet")
+            args = {"sheet", string(s.cell_sim_data.sheet)};
+        end
+        csd = load(fullfile(s.rev_folder, "cell_sim_data.mat"), "cell_sim_data").cell_sim_data;
+        out = part5_zone_visuals_rev1([], s.rev_folder, csd, "workbook", s.workbook, "out_folder", s.part5_folder, args{:});
+        result.part5 = out.summary;
+    catch err
+        result.notes(end + 1, 1) = "Part 5 failed: " + err.message;
+        warning("p2pRun:Part5", "Part 5 failed; the results above are complete. %s", err.message);
+    end
 end
 result.status = "done";
 fprintf("Done: %d sites, results in %s\n", numel(unique(result.summary.data_label1)), s.rev_folder);

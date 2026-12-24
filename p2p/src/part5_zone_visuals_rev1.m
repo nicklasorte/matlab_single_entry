@@ -8,7 +8,8 @@ function out = part5_zone_visuals_rev1(app, rev_folder, cell_sim_data, opts)
 %     2. Stacks the zones: the share of receivers whose threshold is exceeded
 %        at each place. A place that wasn't simulated for a receiver is left
 %        out of that receiver's count.
-%     3. With a workbook, checks each receiver against its own link
+%     3. With a workbook, checks (first, so a wrong workbook stops the run
+%        before the long loop) each receiver against its own link
 %        (p5_link_check_rev1), then flags and orders the ones to review
 %        (p5_flags_rev1).
 %     4. Counts people by angle off the main beam when part 2's zones exist
@@ -22,6 +23,7 @@ function out = part5_zone_visuals_rev1(app, rev_folder, cell_sim_data, opts)
 %     out_folder        default <rev_folder>_part5. Never inside the Rev
 %                       folder, where every subfolder is read as a site
 %     workbook          links workbook; "" skips the link check
+%     sheet             its sheet ("Revised Table for FCC")
 %     reliability       percent; [] is the first in each row
 %     mitigation_dB     dB; [] is the first in each row
 %     tf_finished_only  1: use only receivers that part 1 finished, and say so
@@ -29,6 +31,7 @@ function out = part5_zone_visuals_rev1(app, rev_folder, cell_sim_data, opts)
 %     census            tract array [geo ID, lat, lon, population]; [] finds
 %                       Cascade_new_full_census_2023_UA.mat on the path
 %     tf_figures        0 writes only the tables
+%     link_check_fn     p5_link_check_rev1 (tests replace it)
 %
 %   Output struct (saved in part5_results.mat)
 %     receivers   one row per receiver
@@ -56,6 +59,8 @@ arguments
     cell_sim_data cell
     opts.out_folder (1, 1) string = ""
     opts.workbook (1, 1) string = ""
+    opts.sheet (1, 1) string = "Revised Table for FCC"
+    opts.link_check_fn (1, 1) function_handle = @p5_link_check_rev1
     opts.reliability double {mustBeScalarOrEmpty} = []
     opts.mitigation_dB double {mustBeScalarOrEmpty} = []
     opts.tf_finished_only (1, 1) double {mustBeMember(opts.tf_finished_only, [0 1])} = 0
@@ -71,8 +76,7 @@ end
 if opts.out_folder == ""
     opts.out_folder = rev_folder + "_part5";
 end
-if startsWith(string(java.io.File(char(opts.out_folder)).getCanonicalPath()) + filesep, ...
-        string(java.io.File(char(rev_folder)).getCanonicalPath()) + filesep)
+if startsWith(full_path(opts.out_folder) + filesep, full_path(rev_folder) + filesep)
     error("p2p:Part5Inputs", "out_folder can't be inside the Rev folder: every subfolder there is read as a site.");
 end
 
@@ -88,6 +92,16 @@ n = height(S);
 [~, ~, S.place] = uniquetol([S.latitude, S.longitude], 1e-3, ByRows=true, DataScale=1);   % about 100 m: one tower
 place_weight = 1 ./ accumarray(S.place, 1);
 place_weight = place_weight(S.place);
+
+% Link check first: it stops a wrong workbook before the long loop
+if opts.workbook ~= ""
+    check_far_end(S, opts.workbook, opts.sheet);
+    L = link_check(app, S, opts);
+else
+    L = table(S.data_label1, NaN(n, 1), repmat("not run", n, 1), NaN(n, 1), NaN(n, 1), NaN(n, 1), NaN(n, 1), NaN(n, 1), ...
+        VariableNames=["data_label1", "link_km", "link_status", "link_excess_db", "link_excess_shifted_db", ...
+        "ground_diff_m", "azimuth_diff_deg", "length_diff_km"]);
+end
 
 % Part 2's zones: all receivers or none, so a partial count isn't shown as the total
 zones_file = fullfile(rev_folder, S.data_label1, S.data_label1 + "_ITM_" + sim + "_zones.mat");
@@ -116,7 +130,7 @@ weights = [ones(n, 1), place_weight, double(masks)];          % one column per s
 hits = zeros(numel(g.x), size(weights, 2));
 known = hits;
 by_step_km = NaN(n, 36);
-M = NaN(n, 4);
+M = NaN(n, 6);
 boundary_status = strings(n, 1);
 clip_cut = false(n, 1);
 t0 = tic;
@@ -124,7 +138,7 @@ for k = 1:n                                                   % one set of files
     [rx, bs, azi, margin, grid_km] = read_site(rev_folder, S(k, :), sim, opts);
     m = p5_site_shape_rev1(rx, bs, margin, azi, S.gs_azimuth(k));
     by_step_km(k, :) = m.by_step_km;
-    M(k, :) = [m.front_km, m.back_km, m.back_wide_km, m.area_km2];
+    M(k, :) = [m.front_km, m.back_km, m.back_wide_km, m.area_km2, m.front_first_km, m.back_first_km];
     is_known = double(~isnan(m.state));
     hits = hits + (m.state == 1) .* weights(k, :);
     known = known + is_known .* weights(k, :);
@@ -141,18 +155,10 @@ for k = 1:n                                                   % one set of files
         show(app, sprintf("Part 5: %d of %d receivers, %.0f s", k, n, toc(t0)));
     end
 end
-receivers = [S, array2table(M, VariableNames=["front_km", "back_km", "back_wide_km", "area_km2"]), ...
+receivers = [S, array2table(M, VariableNames=["front_km", "back_km", "back_wide_km", "area_km2", "front_first_km", "back_first_km"]), ...
     table(boundary_status, clip_cut)];
 
-% Link check, flags, and labels
-if opts.workbook ~= ""
-    L = p5_link_check_rev1(app, opts.workbook, labels=S.data_label1);
-    check_far_end(S, opts.workbook);
-else
-    L = table(S.data_label1, NaN(n, 1), repmat("not run", n, 1), NaN(n, 1), NaN(n, 1), NaN(n, 1), NaN(n, 1), NaN(n, 1), ...
-        VariableNames=["data_label1", "link_km", "link_status", "link_excess_db", "link_excess_shifted_db", ...
-        "ground_diff_m", "azimuth_diff_deg", "length_diff_km"]);
-end
+% Flags and labels
 receivers = p5_flags_rev1([receivers, L(:, 2:end)]);
 
 % Stacks: a cell that under half of the receivers were simulated in is blank
@@ -179,6 +185,12 @@ out.summary = summary_row(out, n_run);
 if ~isfolder(opts.out_folder)
     mkdir(opts.out_folder);
 end
+old = fullfile(opts.out_folder, ["part5_receivers.csv", "part5_review.csv", "part5_summary.csv", "part5_results.mat", ...
+    "V1_stack.png", "V2_front_back.png", "V3_distance_by_angle.png", "V4_groups.png", "V6_map.png", "V7_people_by_angle.png"]);
+old = old(isfile(old));
+if ~isempty(old)                                              % so an earlier run's files never mix with this one's
+    delete(old{:});
+end
 writetable(receivers, fullfile(opts.out_folder, "part5_receivers.csv"));
 review = sortrows(receivers(~isnan(receivers.review_order), :), "review_order");
 review.cause = strings(height(review), 1);
@@ -196,7 +208,7 @@ end
 function S = receiver_table(csd)
 % The columns part 5 uses, one row per receiver
 need = ["data_label1", "latitude", "longitude", "rx_height", "gs_azimuth", "Ground_Elevation_m", "ant_diamter_m", ...
-    "fdr_freq_mhz", "far_lat", "far_lon"];
+    "fdr_freq_mhz", "far_lat", "far_lon", "FreqMHz"];
 header = string(csd(1, :));
 [found, col] = ismember([need, "reliability", "mitigation_dB", "grid_spacing", "tf_clutter"], header);
 if ~all(found) || size(csd, 1) < 2
@@ -204,10 +216,10 @@ if ~all(found) || size(csd, 1) < 2
 end
 S = cell2table(csd(2:end, col(2:numel(need))), VariableNames=need(2:end));
 S = [table(string(csd(2:end, col(1))), VariableNames=need(1)), S];
-S.reliability = csd(2:end, col(11));
-S.mitigation_dB = csd(2:end, col(12));
-S.grid_spacing = cell2mat(csd(2:end, col(13)));
-S.tf_clutter = cell2mat(csd(2:end, col(14)));
+S.reliability = csd(2:end, col(12));
+S.mitigation_dB = csd(2:end, col(13));
+S.grid_spacing = cell2mat(csd(2:end, col(14)));
+S.tf_clutter = cell2mat(csd(2:end, col(15)));
 if numel(unique(S.data_label1)) ~= height(S)
     error("p2p:Part5Inputs", "cell_sim_data lists a receiver more than once.");
 end
@@ -280,6 +292,7 @@ reach = p2_nearest_reach_rev1(azi, (0:359).');
 at_end = kept >= searched - 1.5*grid_km & searched < reach - 1.5*grid_km;
 none = isnan(searched);                                       % no points at all: cut if a zone lies beside it
 beside = (circshift(kept, 1) > 0 | circshift(kept, -1) > 0) & none;
+beside = beside & reach > 58*grid_km;                         % inside 57 steps, thinning alone leaves degrees empty
 tf = any(at_end | beside);
 end
 
@@ -312,9 +325,31 @@ mg = margin(k);
 off = mod(az - boresight, 360);
 end
 
-function check_far_end(S, workbook)
+function L = link_check(app, S, opts)
+% One call for each run frequency, back in S's order
+L = cell(0, 1);
+for f = unique(S.FreqMHz).'                                   % normally one
+    L{end + 1, 1} = feval(opts.link_check_fn, app, opts.workbook, labels=S.data_label1(S.FreqMHz == f), ...
+        sheet=opts.sheet, freq_mhz=f); %#ok<AGROW>
+end
+L = vertcat(L{:});
+[~, row] = ismember(S.data_label1, L.data_label1);
+L = L(row, :);
+end
+
+function p = full_path(p)
+% Absolute path from MATLAB's current folder: Java resolves a relative path
+% against its own start folder
+f = java.io.File(char(p));
+if ~f.isAbsolute()
+    f = java.io.File(char(fullfile(pwd, p)));
+end
+p = string(f.getCanonicalPath());
+end
+
+function check_far_end(S, workbook, sheet)
 % The far end in cell_sim_data must be the workbook's other end (red team ZV-04)
-links = read_p2p_links_rev1([], workbook);
+links = read_p2p_links_rev1([], workbook, sheet=sheet);
 ids = string(links.("Study LINK ID"));
 [~, row] = ismember([ids + "_A"; ids + "_B"], S.data_label1);
 far = [links.B_LAT_WGS84, links.B_LON_WGS84; links.A_LAT_WGS84, links.A_LON_WGS84];
@@ -339,10 +374,10 @@ s = table(height(R), n_run, numel(unique(R.place)), ...
     nnz(isfinite(R.back_km) & isfinite(R.front_km)), corr(R.front_km, R.back_km, Type="Spearman", Rows="complete"), ...
     median(R.area_km2), ring(out.stack, 1), ring(out.stack, -1), ...
     max(abs(out.stack.share - out.stack_place.share), [], "omitnan"), ...
-    nnz(R.link_status == "tested"), nnz(contains(R.flags, "link blocked")), nnz(flagged), numel(unique(R.place(flagged))), ...
+    nnz(R.link_status == "tested"), nnz(R.link_status == "failed"), nnz(contains(R.flags, "link blocked")), nnz(flagged), numel(unique(R.place(flagged))), ...
     VariableNames=["receivers", "receivers_in_run", "places", "front_median_km", "back_median_km", "farther_behind", ...
     "front_and_back_known", "spearman", "area_median_km2", "share_front_100km", "share_behind_100km", ...
-    "largest_change_by_place", "links_tested", "links_blocked", "flagged", "flagged_places"]);
+    "largest_change_by_place", "links_tested", "links_failed", "links_blocked", "flagged", "flagged_places"]);
 end
 
 function show(app, msg)

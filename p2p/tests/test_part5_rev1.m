@@ -51,7 +51,7 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             % (azimuth range left out of the points), finished
             hdr = {'data_label1', 'latitude', 'longitude', 'rx_height', 'gs_azimuth', 'Ground_Elevation_m', ...
                 'ant_diamter_m', 'fdr_freq_mhz', 'far_lat', 'far_lon', 'study_link_id', 'link_site', ...
-                'reliability', 'mitigation_dB', 'grid_spacing', 'FreqMHz', 'tf_clutter'};
+                'reliability', 'mitigation_dB', 'grid_spacing', 'FreqMHz', 'tf_clutter', 'fdr_dB'};
             csd = hdr;
             if nargin < 3
                 r_max = 60;
@@ -63,7 +63,7 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
                 f = fullfile(root, s.label);
                 mkdir(f);
                 csd(end + 1, :) = {char(s.label), tc.Rx(1), tc.Rx(2), 30, s.boresight, 100*k, k, 7300 + 60*(k > 1), ...
-                    tc.Rx(1), tc.Rx(2) + 1, char("L" + k), 'A', 50, 0, 1, 7125, 0}; %#ok<AGROW>
+                    tc.Rx(1), tc.Rx(2) + 1, char("L" + k), 'A', 50, 0, 1, 7125, 0, k}; %#ok<AGROW>
                 [bs, d, az] = tc.polar_points(r_max);
                 keep = ~(az >= s.clip(1) & az <= s.clip(2));
                 sim_array_list_bs = [bs(keep, :), repmat([25 62.5 1], nnz(keep), 1)];
@@ -84,6 +84,29 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
                     save(fullfile(f, s.label + "_ITM_77_dll_status.mat"), "comp_list");
                 end
             end
+        end
+
+        function out = results(tc)
+            % 24 made-up receivers in four shapes of six. Shape s reaches
+            % 20s + 20 km in front (offset 0) and 20s km elsewhere, except that
+            % shape 4 is turned round: 80 km in front and 100 km behind.
+            n = 24;
+            shape = repelem((1:4).', 6);
+            B = repmat(20*shape, 1, 36);
+            B(shape < 4, 1) = 20*shape(shape < 4) + 20;
+            B(shape == 4, 19) = 100;
+            R = table("R" + (1:n).', B(:, 1), B(:, 19), 100*(1:n).', (n:-1:1).', repmat([1; 2], 12, 1), ones(n, 1), 1000*(1:n).', ...
+                repmat(39, n, 1), linspace(-120, -80, n).', repmat(45, n, 1), [zeros(21, 1); 30; 40; NaN], [zeros(21, 1); 0; 40; NaN], ...
+                VariableNames=["data_label1", "front_km", "back_km", "Ground_Elevation_m", "rx_height", "ant_diamter_m", "fdr_dB", ...
+                "area_km2", "latitude", "longitude", "gs_azimuth", "link_excess_db", "link_excess_shifted_db"]);
+            g = tc.grid();
+            % Share 1 within 20 km, 0.5 from there to 40 km in front only, 0 beyond
+            d = hypot(g.x, g.y);
+            share = double(d <= 20);
+            share(d > 20 & d <= 40 & g.y > 0) = 0.5;
+            share(d > 300) = NaN;
+            out = struct(receivers=R, by_step_km=B, stack=struct(share=share, x=g.x, y=g.y), ...
+                summary=table(n, n, VariableNames=["receivers", "receivers_in_run"]));
         end
 
         function T = flag_table(~)
@@ -385,7 +408,9 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(out.stack.known(tc.cell_at(g, 0, -40)), 1);         % S2 not simulated behind
             f = fullfile(tc.Tmp, "Rev77_part5");
             for name = ["part5_receivers.csv", "part5_review.csv", "part5_summary.csv", "part5_results.mat", ...
-                    "V1_stack.png", "V2_front_back.png", "V3_distance_by_angle.png", "V4_groups.png", "V6_map.png"]
+                    "V1_stack.png", "V2_front_back.png", "V3_distance_by_angle.png", "V4_groups.png", "V6_map.png", "V8_typical_zone.png", ...
+                    "V9_contours.png", "V10_distance_curves.png", "V11_every_receiver.png", "V12_front_minus_back.png", ...
+                    "V14_area_by_angle.png", "V15_area_drivers.png", "V16_needle_map.png"]
                 tc.verifyTrue(isfile(fullfile(f, name)), name);
             end
             tc.verifyFalse(isfile(fullfile(f, "V7_people_by_angle.png")));     % no part 2 output
@@ -544,6 +569,60 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
             delete(fullfile(rev, "S1", "S1_ITM_77_zones.mat"));
             part5_zone_visuals_rev1([], rev, csd, census=census, tf_figures=0);
             tc.verifyFalse(isfile(fullfile(tc.Tmp, "Rev77_part5", "V7_people_by_angle.png")));
+        end
+
+        function figure_numbers(tc)
+            out = tc.results();
+            N = p5_figure_numbers_rev1(out);
+            % Front: 40 60 80 80 (six each), median 70. Behind: 20 40 60 100, median 50
+            tc.verifyEqual(N.typical(2, [1 19]), [70 50]);
+            tc.verifyEqual(N.reach50, [40 20]);
+            tc.verifyEqual(N.over100, [0 0.25 0.25]);                % only shape 4, behind
+            % Longest first: shape 4. Column 1 is -180, 19 is the main beam
+            tc.verifyEqual(N.rows(1, [1 2 19]), [100 80 80]);
+            tc.verifyEqual(N.rows(end, [1 19]), [20 40]);
+            tc.verifyEqual(N.gap_km, [repmat(20, 18, 1); repmat(-20, 6, 1)]);
+            tc.verifyEqual(N.family, repelem((1:4).', 6));
+            tc.verifyEqual(N.family_km(4, [1 10 19]), [80 80 100]);
+            tc.verifyEqual(sum(N.area_share, "all"), 1, AbsTol=1e-12);
+            tc.verifyEqual(sum(N.area_share(:, 3:5), "all"), 0);     % nothing past 50 km
+            % Area rises with ground height, falls with antenna height; FDR is constant
+            tc.verifyEqual(N.rho(1:2), [1 -1], AbsTol=1e-12);
+            tc.verifyTrue(isnan(N.rho(4)));
+            tc.verifyEqual([numel(N.link_db), nnz(N.link_db > 20), nnz(N.stays)], [23 2 1]);
+            tc.verifyEqual(N.link_db(N.stays), 40);
+            tc.verifyEqual(N.title.V12, "At 6 of 24 receivers, the zone is longer behind the antenna than in front");
+            tc.verifyEqual(N.title.V17, "2 of 23 links lose more than 20 dB over free space, or 1 after a small shift");
+            tc.verifySubstring(N.title.V15, "ground height goes most closely");
+            weak = out;
+            weak.receivers.area_km2 = 1000*(1 + mod((1:24).'*7, 24));   % 7k mod 24: no trend with height
+            weak.receivers.ant_diamter_m(:) = 1;
+            W = p5_figure_numbers_rev1(weak);
+            tc.verifyLessThan(max(abs(W.rho)), 0.4);
+            tc.verifySubstring(W.title.V15, "None of four");
+            again = p5_figure_numbers_rev1(out);
+            tc.verifyEqual(again.family, N.family);                  % its own seed
+        end
+
+        function area_in_the_right_band(tc)
+            % One cell at 60 km, 90 degrees: band 3 (45 to 90 is up to 90) or 4
+            out = tc.results();
+            out.stack.share(:) = 0;
+            out.stack.share(tc.cell_at(tc.grid(), 60, 4)) = 1;       % 86 degrees, 60.1 km
+            N = p5_figure_numbers_rev1(out);
+            [i, j] = find(N.area_share);
+            tc.verifyEqual([i j], [3 3]);
+            out.stack.share(tc.cell_at(tc.grid(), 60, 4)) = 0;
+            out.stack.share(tc.cell_at(tc.grid(), 0, -200)) = 1;     % straight behind, 200 km
+            N = p5_figure_numbers_rev1(out);
+            [i, j] = find(N.area_share);
+            tc.verifyEqual([i j], [5 5]);
+        end
+
+        function all_ten_figures(tc)
+            f = p5_more_figures_rev1(tc.results(), tc.Tmp);
+            tc.verifyEqual(numel(f), 10);
+            tc.verifyTrue(all(isfile(f)));
         end
 
         function old_path_loss_is_refused(tc)

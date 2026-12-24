@@ -15,7 +15,8 @@ function out = part5_zone_visuals_rev1(app, rev_folder, cell_sim_data, opts)
 %     4. Counts people by angle off the main beam when part 2's zones exist
 %        for every receiver: a tract inside several zones goes to the receiver
 %        with the largest margin there.
-%     5. Writes tables and figures (p5_figures_rev1).
+%     5. Writes tables and figures (p5_figures_rev1 and
+%        p5_more_figures_rev1).
 %   The pipeline's "step 5" (s5_population_rev1) is the population impact, a
 %   different step.
 %
@@ -186,7 +187,10 @@ if ~isfolder(opts.out_folder)
     mkdir(opts.out_folder);
 end
 old = fullfile(opts.out_folder, ["part5_receivers.csv", "part5_review.csv", "part5_summary.csv", "part5_results.mat", ...
-    "V1_stack.png", "V2_front_back.png", "V3_distance_by_angle.png", "V4_groups.png", "V6_map.png", "V7_people_by_angle.png"]);
+    "V1_stack.png", "V2_front_back.png", "V3_distance_by_angle.png", "V4_groups.png", "V6_map.png", "V7_people_by_angle.png", ...
+    "V8_typical_zone.png", "V9_contours.png", "V10_distance_curves.png", "V11_every_receiver.png", ...
+    "V12_front_minus_back.png", "V13_shape_families.png", "V14_area_by_angle.png", "V15_area_drivers.png", ...
+    "V16_needle_map.png", "V17_link_check.png"]);
 old = old(isfile(old));
 if ~isempty(old)                                              % so an earlier run's files never mix with this one's
     delete(old{:});
@@ -199,6 +203,7 @@ writetable(out.summary, fullfile(opts.out_folder, "part5_summary.csv"));
 save(fullfile(opts.out_folder, "part5_results.mat"), "-struct", "out");
 if opts.tf_figures == 1
     p5_figures_rev1(out, opts.out_folder);
+    p5_more_figures_rev1(out, opts.out_folder);
 end
 show(app, sprintf("Part 5: %d receivers, %d flagged at %d places, results in %s", n, height(review), ...
     numel(unique(review.place)), opts.out_folder));
@@ -208,7 +213,7 @@ end
 function S = receiver_table(csd)
 % The columns part 5 uses, one row per receiver
 need = ["data_label1", "latitude", "longitude", "rx_height", "gs_azimuth", "Ground_Elevation_m", "ant_diamter_m", ...
-    "fdr_freq_mhz", "far_lat", "far_lon", "FreqMHz"];
+    "fdr_freq_mhz", "far_lat", "far_lon", "FreqMHz", "fdr_dB"];
 header = string(csd(1, :));
 [found, col] = ismember([need, "reliability", "mitigation_dB", "grid_spacing", "tf_clutter"], header);
 if ~all(found) || size(csd, 1) < 2
@@ -216,10 +221,10 @@ if ~all(found) || size(csd, 1) < 2
 end
 S = cell2table(csd(2:end, col(2:numel(need))), VariableNames=need(2:end));
 S = [table(string(csd(2:end, col(1))), VariableNames=need(1)), S];
-S.reliability = csd(2:end, col(12));
-S.mitigation_dB = csd(2:end, col(13));
-S.grid_spacing = cell2mat(csd(2:end, col(14)));
-S.tf_clutter = cell2mat(csd(2:end, col(15)));
+S.reliability = csd(2:end, col(13));
+S.mitigation_dB = csd(2:end, col(14));
+S.grid_spacing = cell2mat(csd(2:end, col(15)));
+S.tf_clutter = cell2mat(csd(2:end, col(16)));
 if numel(unique(S.data_label1)) ~= height(S)
     error("p2p:Part5Inputs", "cell_sim_data lists a receiver more than once.");
 end

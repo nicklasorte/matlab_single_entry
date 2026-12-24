@@ -127,7 +127,10 @@ to `<rev_folder>_part5`:
 - **Figures:** the share of receivers whose threshold is exceeded at each
   place, the distance in front of the antenna against the distance behind it,
   distance by angle, the same stack by group, a map, and people by angle when
-  part 2's zones exist.
+  part 2's zones exist. Ten more (V8 to V17) show the typical outline,
+  contour lines, distance curves, every receiver as one row, front minus back,
+  shape families, area by angle and distance, area against receiver values, a
+  needle map, and the link check.
 - **`part5_receivers.csv`:** one row for each receiver.
 - **`part5_review.csv`:** receivers whose data or result needs a cause, in
   review order. A flag isn't an error by itself.

@@ -34,7 +34,7 @@ title(ax, sprintf("100 km out, %.0f%% of receivers exceed within 3 degrees of th
 subtitle(ax, ["Share of receivers whose threshold is exceeded, each turned so its own antenna points up", who]);
 cb = colorbar(ax);
 cb.Label.String = "Share of receivers (%)";
-files(end + 1) = finish(f, folder, "V1_stack", "A share of receivers, not a chance of interference at a real place. White: no exceedance, or too few receivers simulated.");
+files(end + 1) = p5_fig_save_rev1(f, folder, "V1_stack", "A share of receivers, not a chance of interference at a real place. White: no exceedance, or too few receivers simulated.");
 
 % V2
 f = page([900 840]);
@@ -57,7 +57,7 @@ xlabel(ax, "Farthest exceeding point in front, within 3 degrees (km)")
 ylabel(ax, "Farthest exceeding point behind, within 3 degrees (km)")
 title(ax, sprintf("The zone reaches farther behind the antenna at %d of %d receivers", s.farther_behind, s.front_and_back_known));
 subtitle(ax, sprintf("Median %.0f km in front and %.0f km behind. %s.", s.front_median_km, s.back_median_km, who));
-files(end + 1) = finish(f, folder, "V2_front_back", sprintf("On an axis: no simulated point exceeds there. Behind, points start a median of %.0f km out, so a shorter zone reads as 0.", median(R.back_first_km, "omitnan")));
+files(end + 1) = p5_fig_save_rev1(f, folder, "V2_front_back", sprintf("On an axis: no simulated point exceeds there. Behind, points start a median of %.0f km out, so a shorter zone reads as 0.", median(R.back_first_km, "omitnan")));
 
 % V3: both sides of the antenna together, 10-degree windows
 f = page([1000 640]);
@@ -82,7 +82,7 @@ xlabel(ax, "Angle off the main beam (degrees)")
 ylabel(ax, "Farthest exceeding point (km)")
 title(ax, sprintf("The median distance is %.0f km in the main beam and %.0f km straight behind", p(1, 2), p(19, 2)));
 subtitle(ax, "Farthest point in each 10-degree window of each receiver, both sides together. " + who + ".");
-files(end + 1) = finish(f, folder, "V3_distance_by_angle", "0 km: no simulated point exceeds. Away from the main beam, points start 1 to 15 km out, so a shorter zone reads as 0.");
+files(end + 1) = p5_fig_save_rev1(f, folder, "V3_distance_by_angle", "0 km: no simulated point exceeds. Away from the main beam, points start 1 to 15 km out, so a shorter zone reads as 0.");
 
 % V4
 f = page([1000 1250]);
@@ -97,7 +97,7 @@ cb.Layout.Tile = "east";
 cb.Label.String = "Share of receivers (%)";
 title(tl, "The stack by band, ground height, and dish size", FontWeight="bold");
 subtitle(tl, "One color scale. Each receiver is turned so its own antenna points up. " + who + ".");
-files(end + 1) = finish(f, folder, "V4_groups", "The groups overlap: high ground and large dishes aren't independent.");
+files(end + 1) = p5_fig_save_rev1(f, folder, "V4_groups", "The groups overlap: high ground and large dishes aren't independent.");
 
 % V6
 f = page([1100 720]);
@@ -116,7 +116,7 @@ catch
 end
 title(gx, sprintf("Where the zone reaches farther behind the antenna: %d of %d receivers", nnz(back), nnz(ok)));
 subtitle(gx, who + ". Real locations: keep private.");
-files(end + 1) = finish(f, folder, "V6_map", "");
+files(end + 1) = p5_fig_save_rev1(f, folder, "V6_map", "");
 
 % V7
 if ~isempty(out.people)
@@ -131,7 +131,7 @@ if ~isempty(out.people)
     title(ax, sprintf("%.0f%% of the people inside the zones are more than 90 degrees off the main beam", ...
         100*sum(out.people(19:36))/max(sum(out.people), 1)));
     subtitle(ax, sprintf("%.1f million people, each counted once. %s.", sum(out.people)/1e6, who));
-    files(end + 1) = finish(f, folder, "V7_people_by_angle", "A tract inside several zones counts for the receiver with the largest margin there.");
+    files(end + 1) = p5_fig_save_rev1(f, folder, "V7_people_by_angle", "A tract inside several zones counts for the receiver with the largest margin there.");
 end
 files = files(:);
 end
@@ -160,13 +160,4 @@ colormap(ax, interp1([0 0.02 0.3 1], [1 1 1; 0.99 0.90 0.78; 0.90 0.45 0.10; 0.3
 clim(ax, [0 100])
 xlabel(ax, "Right of the antenna (km)")
 ylabel(ax, "In front of the antenna (km)")
-end
-
-function file = finish(f, folder, name, note)
-% The mark and the note, then the PNG
-annotation(f, "textbox", [0 0 1 0.035], String=strip("DRAFT//PRE-DECISIONAL. " + note), EdgeColor="none", ...
-    FontSize=8, Color=[0.3 0.3 0.3], HorizontalAlignment="center");
-file = fullfile(folder, name + ".png");
-exportgraphics(f, file, Resolution=150);
-close(f);
 end

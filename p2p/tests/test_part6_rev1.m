@@ -382,7 +382,9 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
 
         function settings_checked(tc)
             rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
-            tc.verifyError(@() tc.part6(rev, "channels_mhz", 100), "p2p:Part6Inputs");   % 2.75 channels
+            tc.verifyError(@() tc.part6(rev, "channels_mhz", 300), "p2p:Part6Inputs");
+            tc.verifyError(@() tc.part6(rev, "channels_mhz", [25 -50]), "p2p:Part6Inputs");
+            tc.verifyError(@() tc.part6(rev, "channels_mhz", [25 25]), "p2p:Part6Inputs");
             tc.verifyError(@() tc.part6(rev, "channels_mhz", [7100 7200]), "p2p:Part6Inputs");
             tc.verifyError(@() tc.part6(rev, "out_folder", fullfile(rev, "x")), "p2p:Part6Inputs");
             % 100 MHz carriers: 7200 MHz is inside all four that start at 7125 to 7200,
@@ -499,6 +501,44 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
                 r = p6_channel_offsets_rev1([], R, e{1}, tc.Flat, tc.O);
                 tc.verifyTrue(all(r.offset_dB >= 0, "all"));
             end
+        end
+
+        function channel_sizes(tc)
+            % Several sizes from one read. L1_A hears 7185-7215 MHz.
+            rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
+            q = tc.part6(rev, "channels_mhz", [25 100 50 20], "compare_dB", 45);
+            tc.verifyEqual([q.channel_mhz], repelem([25 100 50 20], 2));
+            tc.verifyEqual([q.name], repmat(["limits", "down_45dB"], 1, 4));
+            % 25: 11 side by side. 100: starts at 7125, 7150, ... 7300. 50: to 7350.
+            % 20: 13 side by side, and 15 MHz left over
+            n = arrayfun(@(s) size(s.edges_mhz, 1), q);
+            tc.verifyEqual(n(1:2:end).', [11 8 10 13]);
+            tc.verifyEqual(q(3).edges_mhz([1 end], :), [7125 7225; 7300 7400]);
+            tc.verifyEqual(q(7).edges_mhz([1 end], :), [7125 7145; 7365 7385]);
+            % Overlaps: 100 MHz starting at 7125 to 7200; 50 MHz starting at 7150 to 7200;
+            % 20 MHz channels 4 and 5 (7185-7205, 7205-7225)
+            over = @(s) find(s.receiver_channels.overlaps_receiver).';
+            tc.verifyEqual(over(q(3)), 1:4);
+            tc.verifyEqual(over(q(5)), 2:4);
+            tc.verifyEqual(over(q(7)), 4:5);
+            % The 100 MHz channel from 7125 holds all 30 MHz: no offset. The 50 MHz from 7150
+            % holds 15 of 30: 3.01 dB
+            tc.verifyEqual(q(3).receiver_channels.offset_dB(1), 0, AbsTol=0.02);
+            tc.verifyEqual(q(5).receiver_channels.offset_dB(2), 3.01, AbsTol=0.05);
+            % Near, 100 MHz: the four from 7225 up are free, 175 MHz in a row
+            f = q(3).pea_free_spectrum;
+            tc.verifyEqual(f{1, ["free_channels", "free_mhz", "widest_free_mhz"]}, [4 175 175]);
+            % Each size alone gives the same tables
+            one = tc.part6(rev, "channels_mhz", 100, "compare_dB", 45);
+            tc.verifyEqual(one(1).pea_channels, q(3).pea_channels);
+            tc.verifyEqual(one(2).receiver_channels, q(4).receiver_channels);
+            % Another license block, and one row of edges isn't read as two sizes
+            a = tc.part6(rev, "channels_mhz", 100, "step_mhz", 50, "compare_dB", []);
+            tc.verifyEqual(a.edges_mhz(:, 1).', [7125 7175 7225 7275]);
+            a = tc.part6(rev, "channels_mhz", [7125 7225], "compare_dB", []);
+            tc.verifyEqual(a.edges_mhz, [7125 7225]);
+            back = readtable(fullfile(rev + "_part6", "comparison.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual([back.channel_mhz, back.channels], [100 1]);
         end
 
         function runs_have_their_own_folders(tc)

@@ -45,7 +45,11 @@ ax.XTick = 1:C;
 ax.XTickLabel = compose("%g", edges(:, 1));
 ax.TickLength = [0 0];
 ax.FontSize = 8;
-xlabel(ax, "Low edge of the channel (MHz)");
+if isfield(q, "channel_mhz") && ~isnan(q.channel_mhz)
+    xlabel(ax, sprintf("Low edge of the %g MHz channel (MHz)", q.channel_mhz));
+else
+    xlabel(ax, "Low edge of the channel (MHz)");
+end
 annotation(f, "textbox", [0.02 0.955 0.96 0.04], String=sprintf("%d of the %d most populated PEAs have a free channel", nnz(any(v == 2, 2)), m), ...
     EdgeColor="none", FontSize=15, FontWeight="bold");
 files(1) = p5_fig_save_rev1(f, folder, "V18_pea_by_channel", note);

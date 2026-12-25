@@ -109,7 +109,8 @@ s.part5_folder        = "";             % "" puts the results in <rev_folder>_pa
 s.part6_reliability   = [];             % percent, for example 50
 s.part6_mitigation_dB = [];             % dB, for example 0
 s.part6_zone_type     = ["radial" "radial_unfilled"];   % with and without the fill near the receiver, or one of them
-s.part6_channels_mhz  = 25;             % one width, or rows of low and high edges, for example [7125 7225; 7150 7250]
+s.part6_channels_mhz  = 25;             % 5G channel size, or several, for example [25 50 100]; or rows of low and high edges
+s.part6_step_mhz      = 25;             % license block: channels wider than this start at every block
 s.part6_limits        = [];             % rows of low MHz, high MHz, dBm/MHz outside a channel; [] is -13 in the band and the run's limits outside it
 s.part6_compare_dB    = 45;             % a second case, this many dB down outside a channel, inside the band; [] for none
 s.part6_folder        = "";             % "" puts the results in <rev_folder>_part6
@@ -270,7 +271,8 @@ if ~isempty(s.part6_reliability)
             args = {"limits", s.part6_limits};
         end
         out = part6_channel_zones_rev1([], s.rev_folder, links, "reliability", s.part6_reliability, "mitigation_dB", s.part6_mitigation_dB, ...
-            "zone_type", s.part6_zone_type, "channels_mhz", s.part6_channels_mhz, "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, args{:});
+            "zone_type", s.part6_zone_type, "channels_mhz", s.part6_channels_mhz, "step_mhz", s.part6_step_mhz, ...
+            "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, args{:});
         result.part6 = vertcat(out.summary);
         fprintf("Channel lists: %s\n", s.part6_folder);
     catch err
@@ -655,10 +657,16 @@ if any(s.part6_mitigation_dB < 0) || numel(s.part6_compare_dB) > 1 || any(s.part
     error("p2pRun:Settings", "part6_mitigation_dB can't be under 0, and part6_compare_dB must be one number over 0, or [].");
 end
 ch = s.part6_channels_mhz;
-ok = (isscalar(ch) && ch > 0 && abs(275/ch - round(275/ch)) < 1e-9) || ...
-    (size(ch, 2) == 2 && all(ch(:, 2) > ch(:, 1)) && all(ch >= 7125 & ch <= 7400, "all"));
+if size(ch, 2) == 2 && all(ch >= 7125, "all")                 % edges
+    ok = all(ch(:, 2) > ch(:, 1)) && all(ch <= 7400, "all");
+else                                                          % sizes
+    ok = isvector(ch) && all(ch > 0 & ch <= 275) && numel(unique(ch)) == numel(ch);
+end
 if ~ok
-    error("p2pRun:Settings", "part6_channels_mhz must be a width that divides 275 MHz, or rows of low and high edges inside 7125-7400 MHz.");
+    error("p2pRun:Settings", "part6_channels_mhz must be different channel sizes up to 275 MHz, for example [25 50 100], or rows of low and high edges inside 7125-7400 MHz.");
+end
+if ~isnumeric(s.part6_step_mhz) || ~isscalar(s.part6_step_mhz) || ~(s.part6_step_mhz > 0 && isfinite(s.part6_step_mhz))
+    error("p2pRun:Settings", "part6_step_mhz must be one number over 0.");
 end
 v = sortrows(s.part6_limits);
 if ~isempty(v) && size(v, 2) == 3 && (v(1, 1) > 6000 || v(end, 2) < 9000 || any(v(2:end, 1) > v(1:end - 1, 2)))
@@ -853,7 +861,7 @@ function names = optional_settings()
 % Settings of the steps after part 2 that a handoff carries
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
     "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5", ...
-    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_limits", "part6_compare_dB"];
+    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB"];
 end
 
 function args = sheet_args(s)

@@ -16,9 +16,14 @@ function out = part6_channel_zones_rev1(app, rev_folders, links, opts)
 %     reliability, mitigation_dB  required; every combination is made
 %     zone_type     ["radial", "radial_unfilled"] (default): with part 2's fill of
 %                   directions near the receiver, and without it
-%     channels_mhz  25 (default): channels of this width across band_mhz; or
-%                   channels by 2, low and high edges, which can overlap (for
-%                   example, every 100 MHz carrier)
+%     channels_mhz  25 (default): the 5G channel size, or several sizes, for example
+%                   [25 50 100]. Each size gets its own tables. Channels start at the low
+%                   edge of band_mhz and every step_mhz after it, or every channel size if
+%                   that's smaller, as long as they fit. So 25 gives 11 channels side by
+%                   side, and 100 gives 8 that overlap: every place for a 100 MHz
+%                   channel made of 25 MHz blocks. Or give the channels themselves: rows of
+%                   low and high edges in MHz
+%     step_mhz      25: the license block, for channels wider than it
 %     band_mhz      [7125 7400]
 %     limits        rows of low MHz, high MHz, dBm/MHz. Default: -13 inside the band
 %                   (47 CFR 27.53(l)'s limit) and to 20 MHz past it, -30 for the
@@ -71,6 +76,7 @@ arguments
     opts.mitigation_dB (1, :) double {mustBeNonempty, mustBeFinite, mustBeNonnegative}
     opts.zone_type (1, :) string {mustBeMember(opts.zone_type, ["radial", "radial_unfilled"]), mustBeNonempty} = ["radial", "radial_unfilled"]
     opts.channels_mhz double {mustBeFinite, mustBeNonempty} = 25
+    opts.step_mhz (1, 1) double {mustBePositive, mustBeFinite} = 25
     opts.band_mhz (1, 2) double {mustBeFinite} = [7125 7400]
     opts.limits (:, 3) double = [-Inf 7095 -40; 7095 7105 -30; 7105 7420 -13; 7420 7430 -30; 7430 Inf -40]
     opts.compare_dB double {mustBeScalarOrEmpty, mustBePositive} = 45
@@ -91,8 +97,7 @@ end
 if any(startsWith(full_path(opts.out_folder) + filesep, arrayfun(@full_path, rev_folders) + filesep))
     error("p2p:Part6Inputs", "out_folder can't be inside a Rev folder: every subfolder there is read as a site.");
 end
-edges = channel_edges(opts.channels_mhz, opts.band_mhz);
-C = size(edges, 1);
+plans = channel_plans(opts.channels_mhz, opts.step_mhz, opts.band_mhz);
 o = opts.run_options;
 if isempty(o)
     o = p6_run_options_rev1(rev_folders);
@@ -111,19 +116,27 @@ if isempty(S)
 end
 R = receiver_table(S, K, opts.band_mhz);
 n = height(R);
+limit_tag = "";
+if ~isequal(opts.limits, [-Inf 7095 -40; 7095 7105 -30; 7105 7420 -13; 7420 7430 -30; 7430 Inf -40])
+    limit_tag = "_" + short_hash(opts.limits);
+end
 down = {[], opts.compare_dB};                                 % the limits case, then the comparison
 case_name = ["limits", "down_" + compose("%g", opts.compare_dB) + "dB"];
-[channel_tag, limit_tag] = run_tags(edges, opts);
-X = numel(case_name);
+[x, s] = ndgrid(1:numel(case_name), 1:numel(plans));          % every case for each channel size
+X = numel(x);
 off = cell(1, X);
-for x = 1:X
-    off{x} = p6_channel_offsets_rev1(app, R, edges, opts.limits, o, down_dB=down{x}, band_mhz=opts.band_mhz);
+for k = 1:X
+    off{k} = p6_channel_offsets_rev1(app, R, plans(s(k)).edges, opts.limits, o, down_dB=down{x(k)}, band_mhz=opts.band_mhz);
 end
+case_name = case_name(x(:));
+plans = plans(s(:));                                          % one for each entry of off
+count = arrayfun(@(p) size(p.edges, 1), plans);
+before = cumsum([0; count(:)]);                               % columns ahead of each in the lists below
 
 % Zones: the whole band, then every case and channel, from one read of each receiver
 rels = opts.reliability;
 mitis = opts.mitigation_dB;
-shift = [zeros(n, 1), cell2mat(cellfun(@(q) q.offset_dB, off, UniformOutput=false))];   % n by 1 + X*C
+shift = [zeros(n, 1), cell2mat(cellfun(@(q) q.offset_dB, off, UniformOutput=false))];   % n by 1 + every channel
 W = size(shift, 2);
 Y = numel(opts.zone_type);
 poly = cell(n, W, numel(rels), numel(mitis), Y);
@@ -167,18 +180,21 @@ fspl_1km = 32.45 + 20*log10(R.FreqMHz);
 out = cell(numel(rels), numel(mitis), X, Y);
 for set = 1:numel(out)                                        % a few sets of tables
     [i, j, x, y] = ind2sub([numel(rels), numel(mitis), X, Y], set);
-    w = 1 + (x - 1)*C + (1:C);
+    w = 1 + before(x) + (1:count(x));
+    edges = plans(x).edges;
     miss_db = need_db - off{x}.offset_dB - mitis(j);
     near_km = 10.^((miss_db - fspl_1km)/20);                  % where free-space loss alone clears the threshold
     q = one_set(R, K, c, edges, opts, off{x}, poly(:, [1, w], i, j, y), kept(:, [1, w], i, j), reach(:, [1, w], i, j), near_km);
     q.name = case_name(x);
     q.zone_type = opts.zone_type(y);
+    q.channel_mhz = plans(x).width;
+    q.edges_mhz = edges;
     q.reliability = rels(i);
     q.mitigation_dB = mitis(j);
-    q.folder = fullfile(opts.out_folder, channel_tag + "_" + q.name + limit_tag + "_" + q.zone_type + "_" + compose("%g", rels(i)) + "pct_" + compose("%g", mitis(j)) + "dB");
-    head = table(q.name, q.zone_type, strjoin(compose("%g-%g", edges), "; "), strjoin(compose("%g to %g MHz: %g dBm/MHz", opts.limits), "; "), ...
+    q.folder = fullfile(opts.out_folder, plans(x).tag + "_" + q.name + limit_tag + "_" + q.zone_type + "_" + compose("%g", rels(i)) + "pct_" + compose("%g", mitis(j)) + "dB");
+    head = table(plans(x).width, size(edges, 1), q.name, q.zone_type, strjoin(compose("%g-%g", edges), "; "), strjoin(compose("%g to %g MHz: %g dBm/MHz", opts.limits), "; "), ...
         rels(i), mitis(j), n, unfinished, nnz(hears), missing, VariableNames= ...
-        ["limit_case", "zone_type", "channels_mhz", "limits", "reliability", "mitigation_dB", "receivers", "receivers_unfinished", "in_band_receivers", "in_band_receivers_without_zone"]);
+        ["channel_mhz", "channels", "limit_case", "zone_type", "channels_mhz", "limits", "reliability", "mitigation_dB", "receivers", "receivers_unfinished", "in_band_receivers", "in_band_receivers_without_zone"]);
     q.summary = [head, q.summary];
     q.zones.source_folder = S.rev_folder(q.zones.receiver);
     q.zones.receiver = [];
@@ -191,8 +207,8 @@ for set = 1:numel(out)                                        % a few sets of ta
         end
     end
     s = q.summary;
-    show(app, sprintf("Part 6, %s, %s, %g%%, %g dB: %d of %d PEAs have a free channel (%.1f million people), %d have none.", ...
-        q.name, q.zone_type, rels(i), mitis(j), s.peas_with_a_free_channel, height(q.pea_free_spectrum), ...
+    show(app, sprintf("Part 6, %g MHz channels, %s, %s, %g%%, %g dB: %d of %d PEAs have a free channel (%.1f million people), %d have none.", ...
+        q.channel_mhz, q.name, q.zone_type, rels(i), mitis(j), s.peas_with_a_free_channel, height(q.pea_free_spectrum), ...
         s.people_with_a_free_channel/1e6, s.peas_with_no_free_channel));
     out{set} = q;
 end
@@ -204,37 +220,32 @@ writetable(vertcat(out.summary), fullfile(opts.out_folder, "comparison.csv"), Qu
 end
 
 % ------------------------------------------------------------------------
-function edges = channel_edges(ch, band)
-if isscalar(ch)
-    n = diff(band)/ch;
-    if ch <= 0 || abs(n - round(n)) > 1e-9 || n < 1
-        error("p2p:Part6Inputs", "%g MHz channels don't fill %g-%g MHz; give the channel edges instead.", ch, band(1), band(2));
-    end
-    edges = band(1) + ch*((0:round(n) - 1).' + [0 1]);
-elseif size(ch, 2) == 2
-    edges = ch;
-    if any(edges(:, 2) <= edges(:, 1)) || any(edges < band(1) | edges > band(2), "all")
+function plans = channel_plans(ch, step, band)
+% One element for each channel size: edges, width (NaN when they differ), and the
+% folder name part. Edges given by hand get a hash, so runs don't replace each other
+if size(ch, 2) == 2 && all(ch >= band(1), "all")              % no channel size is this large
+    if any(ch(:, 2) <= ch(:, 1)) || any(ch > band(2), "all")
         error("p2p:Part6Inputs", "Each channel needs a low edge below its high edge, both inside %g-%g MHz.", band(1), band(2));
     end
-else
-    error("p2p:Part6Inputs", "channels_mhz must be one width or rows of low and high edges.");
+    w = unique(diff(ch, 1, 2));
+    tag = "custom_" + short_hash(ch);
+    if ~isscalar(w)
+        w = NaN;
+    end
+    plans = struct(edges=ch, width=w, tag=tag);
+    return
 end
+if ~isvector(ch) || any(ch <= 0 | ch > diff(band)) || numel(unique(ch)) ~= numel(ch)
+    error("p2p:Part6Inputs", "channels_mhz must be different channel sizes, each over 0 and up to %g MHz, or rows of low and high edges inside %g-%g MHz.", ...
+        diff(band), band(1), band(2));
 end
-
-function [channels, limits] = run_tags(edges, opts)
-% Folder name parts, so runs with other channels or limits don't replace each other
-width = unique(diff(edges, 1, 2));
-channels = "custom";
-if isscalar(width)
-    channels = compose("%g", width) + "MHz";
-end
-even = isscalar(width) && isequal(edges, opts.band_mhz(1) + width*((0:size(edges, 1) - 1).' + [0 1]));
-if ~even
-    channels = channels + "_" + short_hash(edges);
-end
-limits = "";
-if ~isequal(opts.limits, [-Inf 7095 -40; 7095 7105 -30; 7105 7420 -13; 7420 7430 -30; 7430 Inf -40])
-    limits = "_" + short_hash(opts.limits);
+plans = repmat(struct(edges=[], width=[], tag=""), numel(ch), 1);
+for k = 1:numel(ch)                                           % a few sizes
+    lo = (band(1):min(step, ch(k)):band(2) - ch(k) + 1e-9).';
+    plans(k) = struct(edges=lo + [0 ch(k)], width=ch(k), tag=compose("%g", ch(k)) + "MHz");
+    if ch(k) > step && step ~= 25
+        plans(k).tag = plans(k).tag + "_step" + compose("%g", step);
+    end
 end
 end
 

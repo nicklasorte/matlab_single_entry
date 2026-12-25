@@ -217,8 +217,14 @@ links = read_p2p_links_rev1([], "links.xlsx");
 out = part6_channel_zones_rev1([], rev_folder, links, reliability=50, mitigation_dB=0);
 ```
 
-It says which 25 MHz channels in 7125-7400 MHz each receiver blocks, and which are
-free in each PEA. It reads the saved path loss and calculates none. A base station on
+It says which 5G channels in 7125-7400 MHz each receiver blocks, and which are free in
+each PEA. Set the channel size with `part6_channels_mhz` (default 25), or give several
+sizes, such as `[25 50 100]`, to get tables for each and one row for each in
+`comparison.csv`. A channel wider than the license block (`part6_step_mhz`, 25) can start
+at any block, so its channels overlap. To choose the channels yourself, give rows of low
+and high edges.
+
+Part 6 reads the saved path loss and calculates none. A base station on
 one channel puts a fixed number of dB less into a receiver than one that uses the
 whole band, so that number works like a mitigation. The 5G power per MHz is the run's.
 
@@ -236,8 +242,7 @@ band ends exactly at a channel's edge, the receiver's own filter matters more. T
 two cases. `limits` is -13 dBm/MHz, conducted, outside the channel, and the run's limits
 outside 7125-7400 MHz. `down_45dB`
 is 45 dB below the channel's own level inside the band. `free_overlap_only` counts only channels that
-overlap a receiver. Change them with `part6_limits` and `part6_compare_dB`. For wider
-carriers, give their edges in `part6_channels_mhz`.
+overlap a receiver. Change them with `part6_limits` and `part6_compare_dB`. 
 
 A channel that isn't free needs coordination: any overlap between a zone and the PEA
 counts, however small. It doesn't mean that 5G can't use the channel there. "Free"

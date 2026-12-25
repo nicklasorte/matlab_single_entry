@@ -485,13 +485,24 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
             f1 = tc.make_rev(52, ["L1_A", "L1_B"], "L1_A");
             f2 = tc.make_rev(53, "L1_B", "L1_B");
             csd = load(fullfile(f1, "cell_sim_data.mat")).cell_sim_data;
-            cell_sim_data = [csd, {'extra'; 1; 1}];
+            % (and so another input_hash)
+            cell_sim_data = [csd, {'extra', 'input_hash'; 1, 'a'; 1, 'b'}];
             save(fullfile(f1, "cell_sim_data.mat"), "cell_sim_data");
             f = fullfile(f1, "L1_A", "L1_A_sim_inputs.mat");
             part0_row = cell_sim_data(2, :);
             save(f, "part0_row", "-append");
+            c = load(fullfile(f2, "cell_sim_data.mat")).cell_sim_data;
+            cell_sim_data = [c, {'input_hash'; 'c'}];
+            save(fullfile(f2, "cell_sim_data.mat"), "cell_sim_data");
+            g = fullfile(f2, "L1_B", "L1_B_sim_inputs.mat");
+            part0_row = cell_sim_data(2, :);
+            save(g, "part0_row", "-append");
             q = tc.part6([f1; f2], "compare_dB", []);
             tc.verifyEqual(q.summary.receivers, 2);
+            % Any other column that differs still stops it
+            cell_sim_data{2, string(cell_sim_data(1, :)) == "rx_if_bw_mhz"} = 20;
+            save(fullfile(f2, "cell_sim_data.mat"), "cell_sim_data");
+            tc.verifyError(@() p2p_rev_receivers_rev1([f1; f2], "path loss"), "p2p:Step5Inputs");
         end
 
         function below_the_band(tc)

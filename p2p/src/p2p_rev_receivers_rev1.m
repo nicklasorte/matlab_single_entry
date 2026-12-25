@@ -11,7 +11,8 @@ function rows = p2p_rev_receivers_rev1(rev_folders, stage, opts)
 %
 %   Errors: p2p:Step5Inputs, for a folder that isn't a Rev folder, a receiver
 %   listed twice in one, finished in no folder or in two, or listed in two folders
-%   with different values in the columns that both have.
+%   with different values in the columns that both have. input_hash isn't compared: it
+%   covers every column, so a column that only one folder has changes it.
 %
 %   Built-ins: ismember, isequaln, isfile.
 %
@@ -55,7 +56,9 @@ for f = 1:F                                                   % a few folders
     end
     [again, at] = ismember(label, rows.label);
     for k = find(again).'                                     % normally the few that were run again
-        [~, a, b] = intersect(kept{at(k), 1}, header);
+        [shared, a, b] = intersect(kept{at(k), 1}, header);
+        a(shared == "input_hash") = [];
+        b(shared == "input_hash") = [];
         if ~isequaln(kept{at(k), 2}(a), csd(k + 1, b))
             error("p2p:Step5Inputs", "A receiver is in two Rev folders with different settings (row %d of %s).", k, rev_folders(f));
         end

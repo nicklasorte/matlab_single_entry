@@ -2,7 +2,9 @@ function out = part5_zone_visuals_rev1(app, rev_folder, cell_sim_data, opts)
 %PART5_ZONE_VISUALS_REV1 Every zone stacked with its main beam to north, and the error checks.
 %   out = PART5_ZONE_VISUALS_REV1(app, rev_folder, cell_sim_data)
 %   Runs after parts 0 to 2 and the population impact. It only reads the Rev
-%   folder. For one reliability and mitigation it:
+%   folder. rev_folder can be a list when a run is split, for example when failed
+%   receivers were run again in a new folder: each receiver is read from the folder that
+%   finished it, and cell_sim_data lists them all. For one reliability and mitigation it:
 %     1. Turns each receiver's zone so its main beam points north and
 %        measures how far it reaches in front and behind (p5_site_shape_rev1).
 %     2. Stacks the zones: the share of receivers whose threshold is exceeded
@@ -21,7 +23,7 @@ function out = part5_zone_visuals_rev1(app, rev_folder, cell_sim_data, opts)
 %   different step.
 %
 %   Name-value options
-%     out_folder        default <rev_folder>_part5. Never inside the Rev
+%     out_folder        default <first rev_folder>_part5. Never inside a Rev
 %                       folder, where every subfolder is read as a site
 %     workbook          links workbook; "" skips the link check
 %     sheet             its sheet ("Revised Table for FCC")
@@ -56,7 +58,7 @@ function out = part5_zone_visuals_rev1(app, rev_folder, cell_sim_data, opts)
 
 arguments
     app
-    rev_folder (1, 1) string {mustBeFolder}
+    rev_folder (:, 1) string {mustBeFolder, mustBeNonempty}
     cell_sim_data cell
     opts.out_folder (1, 1) string = ""
     opts.workbook (1, 1) string = ""
@@ -71,20 +73,27 @@ end
 rev_folder = strip(rev_folder, "right", filesep);
 [~, rev_name] = fileparts(rev_folder);
 sim = str2double(extractAfter(rev_name, "Rev"));
-if ~startsWith(rev_name, "Rev") || ~isfinite(sim)
-    error("p2p:Part5Inputs", "rev_folder must be named Rev<number>: %s", rev_folder);
+if ~all(startsWith(rev_name, "Rev") & isfinite(sim))
+    error("p2p:Part5Inputs", "rev_folder must be named Rev<number>: %s", strjoin(rev_folder, ", "));
 end
 if opts.out_folder == ""
-    opts.out_folder = rev_folder + "_part5";
+    opts.out_folder = rev_folder(1) + "_part5";
 end
-if startsWith(full_path(opts.out_folder) + filesep, full_path(rev_folder) + filesep)
+if any(startsWith(full_path(opts.out_folder) + filesep, arrayfun(@full_path, rev_folder) + filesep))
     error("p2p:Part5Inputs", "out_folder can't be inside the Rev folder: every subfolder there is read as a site.");
 end
 
 % Receivers
 S = receiver_table(cell_sim_data);
 n_run = height(S);
-done = isfile(fullfile(rev_folder, S.data_label1, S.data_label1 + "_ITM_" + sim + "_dll_status.mat"));
+if ~isscalar(rev_folder)
+    p2p_rev_receivers_rev1(rev_folder, "path loss", tf_finished_only=true);   % stops on different settings, or two finished copies
+end
+marker = isfile(rev_folder.' + filesep + S.data_label1 + filesep + S.data_label1 + "_ITM_" + sim.' + "_dll_status.mat");   % receivers by folders (fullfile doesn't expand)
+[done, from] = max(marker, [], 2);
+done = done > 0;
+rev_folder = reshape(rev_folder(from(done)), [], 1);          % now one for each finished receiver
+sim = reshape(sim(from(done)), [], 1);
 if ~any(done) || (~all(done) && opts.tf_finished_only == 0)
     error("p2p:Part5Inputs", "Part 1 hasn't finished %d of %d receivers. Finish the run, or set tf_finished_only=1.", nnz(~done), n_run);
 end
@@ -136,7 +145,7 @@ boundary_status = strings(n, 1);
 clip_cut = false(n, 1);
 t0 = tic;
 for k = 1:n                                                   % one set of files per receiver
-    [rx, bs, azi, margin, grid_km] = read_site(rev_folder, S(k, :), sim, opts);
+    [rx, bs, azi, margin, grid_km] = read_site(rev_folder(k), S(k, :), sim(k), opts);
     m = p5_site_shape_rev1(rx, bs, margin, azi, S.gs_azimuth(k));
     by_step_km(k, :) = m.by_step_km;
     M(k, :) = [m.front_km, m.back_km, m.back_wide_km, m.area_km2, m.front_first_km, m.back_first_km];

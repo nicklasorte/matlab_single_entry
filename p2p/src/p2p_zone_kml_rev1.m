@@ -2,8 +2,9 @@ function out = p2p_zone_kml_rev1(rev_folder, sim_number, zone_type, reliability,
 %P2P_ZONE_KML_REV1 One KML file of every site's zone, one polygon per site location.
 %   out = P2P_ZONE_KML_REV1(rev_folder, sim_number, zone_type, reliability,
 %       mitigation_dB, links, kml_file)
-%     rev_folder     a Rev folder that part 2 rev16 finished
-%     sim_number     its sim number (the number in Rev<number>)
+%     rev_folder     a Rev folder that part 2 rev16 finished, or the list that together
+%                    holds the run (failed sites run again in a new folder)
+%     sim_number     its sim number (the number in Rev<number>); not used with a list
 %     zone_type      "convex" (convex hull) or "radial" (the concave zone), or "radial_unfilled"
 %     reliability    one reliability, percent; mitigation_dB one mitigation, dB
 %     links          the links table (read_p2p_links_rev1), for each site's
@@ -39,8 +40,8 @@ function out = p2p_zone_kml_rev1(rev_folder, sim_number, zone_type, reliability,
 %   counterclockwise outer ring as the world minus a hole.
 
 arguments
-    rev_folder (1, 1) string
-    sim_number (1, 1) double
+    rev_folder (:, 1) string {mustBeNonempty}
+    sim_number double
     zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial", "radial_unfilled"])}
     reliability (1, 1) double
     mitigation_dB (1, 1) double
@@ -53,7 +54,11 @@ have = string(links.Properties.VariableNames);
 if ~all(ismember(cols, have))
     error("p2p:ZoneKml", "The links table needs %s.", strjoin("""" + cols(~ismember(cols, have)) + """", ", "));
 end
-zones = s5_read_rev_zones_rev1(rev_folder, sim_number, zone_type, reliability, mitigation_dB);
+if isscalar(rev_folder)
+    zones = s5_read_rev_zones_rev1(rev_folder, sim_number, zone_type, reliability, mitigation_dB);
+else
+    zones = s5_read_rev_zones_rev2(rev_folder, zone_type, reliability, mitigation_dB);
+end
 
 % Serial of each receive site: data_label1 is <Study LINK ID>_<A or B>
 labels = zones.zone_id;

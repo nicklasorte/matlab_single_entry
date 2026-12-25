@@ -418,6 +418,30 @@ classdef test_part5_rev1 < matlab.unittest.TestCase
                 out_folder=fullfile(rev, "x")), "p2p:Part5Inputs");            % inside the Rev folder
         end
 
+        function two_rev_folders(tc)
+            % S2 failed in Rev77 and was run again as Rev78: the same results as one folder
+            sites = struct(label={"S1", "S2"}, boresight={0, 90}, req={140, 120}, clip={[-1 -1], [250 290]}, finished={true, true});
+            csd = tc.rev(sites);
+            r77 = fullfile(tc.Tmp, "Rev77");
+            one = part5_zone_visuals_rev1([], r77, csd, tf_figures=0);
+            r78 = fullfile(tc.Tmp, "Rev78");
+            copyfile(fullfile(r77, "S2"), fullfile(r78, "S2"));
+            d = dir(fullfile(r78, "S2", "*77*"));
+            for k = 1:numel(d)
+                movefile(fullfile(d(k).folder, d(k).name), fullfile(d(k).folder, strrep(d(k).name, "77", "78")));
+            end
+            delete(fullfile(r77, "S2", "S2_ITM_77_dll_status.mat"));
+            cell_sim_data = csd;
+            save(fullfile(r77, "cell_sim_data.mat"), "cell_sim_data");
+            cell_sim_data = csd([1 3], :);
+            save(fullfile(r78, "cell_sim_data.mat"), "cell_sim_data");
+            two = part5_zone_visuals_rev1([], [r77; r78], csd, tf_figures=0, out_folder=fullfile(tc.Tmp, "both"));
+            tc.verifyEqual(two.receivers, one.receivers);
+            tc.verifyEqual(two.stack, one.stack);
+            tc.verifyError(@() part5_zone_visuals_rev1([], r77, csd, tf_figures=0), "p2p:Part5Inputs");
+            tc.verifyError(@() part5_zone_visuals_rev1([], [r77; r78], csd, tf_figures=0, out_folder=fullfile(r78, "x")), "p2p:Part5Inputs");
+        end
+
         function shares_places_and_groups(tc)
             % S1 and S3 exceed to 55 km, S2 to 20 km. S3 has no points at 60 to
             % 120 degrees. S1 and S2 share a place, S3 is above the band.

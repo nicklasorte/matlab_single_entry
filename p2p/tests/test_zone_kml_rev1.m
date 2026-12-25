@@ -71,6 +71,23 @@ classdef test_zone_kml_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(full(tz(:, af)).', [false false false true false true]);
         end
 
+        function two_rev_folders(tc)
+            % L4_A was run again as Rev8: the same file as from one folder
+            [rev, links] = tc.fake_rev();
+            f = fullfile(tempname, "zones.kml");
+            one = p2p_zone_kml_rev1(rev, 7, "convex", 50, 0, links, f);
+            rev8 = fullfile(fileparts(rev), "Rev8");
+            mkdir(rev8);
+            movefile(fullfile(rev, "L4_A"), fullfile(rev8, "L4_A"));
+            movefile(fullfile(rev8, "L4_A", "L4_A_ITM_7_zones.mat"), fullfile(rev8, "L4_A", "L4_A_ITM_8_zones.mat"));
+            cell_sim_data = {'data_label1', 'latitude', 'longitude'; 'L4_A', 42, -100};
+            save(fullfile(rev8, "cell_sim_data.mat"), "cell_sim_data");
+            f2 = fullfile(tempname, "zones.kml");
+            two = p2p_zone_kml_rev1([rev; rev8], [], "convex", 50, 0, links, f2);
+            tc.verifyEqual(two, one);
+            tc.verifyEqual(readlines(f2), readlines(f));
+        end
+
         function empty_location_gets_a_1km_circle(tc)
             % FAA 222222 at [41 -100] has no kept points. One degree of
             % latitude is about 111 km there, so 0.0045 deg north is about

@@ -12,7 +12,7 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %     p2_margin_rev1        margin = required path loss at the nearest
 %                           azimuth (wrapped) minus path loss, largest over
 %                           receive points, per reliability
-%     p2_zones_rev1         kept points (margin - mitigation >= 0, exact),
+%     p2_zones_rev2         kept points (margin - mitigation >= 0, exact),
 %                           max knn distance, convex and radial zones, the
 %                           small-zone fallback, the 90% buffer check
 %     p2_boundary_check_rev1  whether any kept point lies past 90% of
@@ -45,7 +45,8 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %         mitigation and reliability (see PLAN_part2.md), with the
 %         boundary check's boundary_status ("none", "pass", or
 %         "insufficient"), boundary_worst_ratio, and boundary_bins (its
-%         per-azimuth table); and part2_digest
+%         per-azimuth table), radial_filled (directions that the radial zone
+%         fills where part 0 thinned its lines); and part2_digest
 %     <label>_ITM_<sim>_contour_pop_status.mat  marker (comp_list,
 %         part2_digest), saved last
 %     Zones_<label>_ITM_<sim>.png        with tf_plot 1
@@ -249,7 +250,7 @@ cell_bound_miti = cell(M, 10, K);
 rows = cell(M*K, 1);
 for ri = 1:K                     % K reliabilities by M mitigations, each a zone set
     for mi = 1:M
-        z = p2_zones_rev1(bs, rx_pts, r.margin_db(:, ri), r.margin_pp_db(:, :, ri), mitis(mi), azi);
+        z = p2_zones_rev2(bs, rx_pts, r.margin_db(:, ri), r.margin_pp_db(:, :, ri), mitis(mi), azi, grid_km);
         cc = p2_zone_checks_rev1(z.convex, rx_pts);
         cr = p2_zone_checks_rev1(z.radial, rx_pts);
         bc = p2_boundary_check_rev1(bs, rx_pts, r.margin_db(:, ri), mitis(mi), azi, grid_km);
@@ -262,13 +263,13 @@ for ri = 1:K                     % K reliabilities by M mitigations, each a zone
         rows{(ri - 1)*M + mi} = {mitis(mi), rels(ri), z.n_kept, nan_if_empty(z.max_knn_km), nan_if_empty(z.max_margin_db), ...
             {z.convex}, {z.radial}, z.convex_from_radial, z.buffer_exceeded_convex, z.buffer_exceeded_radial, ...
             cc.simple, cc.contains_rx, cr.simple, cr.contains_rx, pop_c, pop_r, {geo_c}, {geo_r}, ...
-            bc.status, bc.worst_ratio, {bc.bins}};
+            bc.status, bc.worst_ratio, {bc.bins}, z.radial_filled};
     end
 end
 zones = cell2table(vertcat(rows{:}), VariableNames=["mitigation_dB", "reliability", "n_kept", "max_knn_km", ...
     "max_margin_db", "convex", "radial", "convex_from_radial", "buffer_exceeded_convex", "buffer_exceeded_radial", ...
     "convex_simple", "convex_contains_rx", "radial_simple", "radial_contains_rx", "pop_convex", "pop_radial", ...
-    "geoids_convex", "geoids_radial", "boundary_status", "boundary_worst_ratio", "boundary_bins"]);
+    "geoids_convex", "geoids_radial", "boundary_status", "boundary_worst_ratio", "boundary_bins", "radial_filled"]);
 zones.boundary_status = string(zones.boundary_status);
 buffer_any = any(zones.buffer_exceeded_convex | zones.buffer_exceeded_radial);
 checks_any = any(zones.n_kept > 0 & ~(zones.convex_simple & zones.convex_contains_rx & zones.radial_simple & zones.radial_contains_rx));
@@ -404,14 +405,14 @@ end
 % ------------------------------------------------------------------------
 function h = code_sha256()
 % SHA-256 of this file and the helpers, so a code change recomputes zones
-names = ["p2_nearest_azimuth_rev1", "p2_margin_rev1", "p2_zones_rev1", "p2_zone_checks_rev1", "p2_zone_population_rev1", ...
+names = ["p2_nearest_azimuth_rev1", "p2_margin_rev1", "p2_zones_rev2", "p2_radial_zones_rev1", "p2_zone_checks_rev1", "p2_zone_population_rev1", ...
     "p2_boundary_check_rev1", "p2_load_site_rev1"];
 files = [string(mfilename("fullpath")) + ".m", arrayfun(@(n) string(which(n)), names)];
 if any(files == "")
     error("p2p:Part2Inputs", "A part 2 helper isn't on the path.");
 end
 md = java.security.MessageDigest.getInstance("SHA-256");
-for f = files                    % eight files
+for f = files                    % nine files
     md.update(read_bytes(f));
 end
 h = hex(md.digest());

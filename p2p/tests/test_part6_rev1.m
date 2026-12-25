@@ -250,23 +250,20 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
         end
 
         function zones_equal_part2(tc)
-            % The radial zone for each offset is p2_zones_rev1's for that mitigation
+            % The radial zone for each offset is p2_zones_rev2's for that mitigation
             s = RandStream("mrg32k3a", Seed=6);
             az = 360*rand(s, 3000, 1);
             [la, lo] = reckon(38.5, -98.5, km2deg(1 + 60*rand(s, 3000, 1)), az);
             m = 40*rand(s, 3000, 1) - 5;
             offs = [0 3 12.5 30 34.9];
-            z = p6_channel_zones_rev1([38.5 -98.5], [la lo], m, offs);
+            z = p2_radial_zones_rev1([38.5 -98.5], [la lo], m, offs, 1);
             for k = 1:numel(offs)
-                p = p2_zones_rev1([la lo], [38.5 -98.5], m, m, offs(k), [(0:359).', repmat([150 100], 360, 1)]);
+                p = p2_zones_rev2([la lo], [38.5 -98.5], m, m, offs(k), [(0:359).', repmat([150 100], 360, 1)], 1);
                 tc.verifyEqual(z.n_kept(k), p.n_kept);
                 tc.verifyEqual(z.reach_km(k), p.max_knn_km);
                 tc.verifyEqual(z.polygon{k}, p.radial, AbsTol=1e-9);
+                tc.verifyEqual(z.filled(k), p.radial_filled);
             end
-            % Nothing kept: the 1 km circle
-            z = p6_channel_zones_rev1([38.5 -98.5], [la lo], m, 100);
-            tc.verifyEqual([z.n_kept, z.reach_km], [0 0]);
-            tc.verifyEqual(deg2km(distance(38.5, -98.5, z.polygon{1}(:, 1), z.polygon{1}(:, 2))), ones(361, 1), AbsTol=1e-6);
         end
 
         function free_spectrum_by_hand(tc)

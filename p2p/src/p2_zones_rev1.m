@@ -1,5 +1,7 @@
 function z = p2_zones_rev1(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table)
 %P2_ZONES_REV1 Coordination zones for one mitigation value and one reliability.
+%   Superseded by p2_zones_rev2, which fills the directions that part 0 thinned near the
+%   receiver (2026-12-25). Kept to repeat older runs.
 %   z = P2_ZONES_REV1(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table)
 %     bs            N by 2 or more: sim points [lat lon ...]
 %     rx_pts        P by 2 or more: receive points [lat lon ...]

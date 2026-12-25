@@ -118,6 +118,16 @@ combination to `<rev_folder>_kml`, `..._convex_hull.kml` (convex zones) and
 from the workbook's `_SITE_Serial Number`, `_LAT_WGS84`, and `_LON_WGS84`
 columns for sites A and B.
 
+## Radial zones near the receiver
+
+A radial zone has one distance for each whole degree: the farthest point that exceeds the
+threshold. To save time, part 0 simulates only some directions close to the receiver.
+Part 2 fills the others from their neighbors (`p2_radial_zones_rev1`), up to where each
+direction's own points start. A direction that was simulated and doesn't exceed isn't
+filled. The zones table has the number of filled directions (`radial_filled`). A zone
+with a radius under about 4 grid steps comes out too large, so use a smaller
+`grid_spacing` where that matters.
+
 ## Links to move to clear each area (part 4)
 
 Set `part4_zone_type`, `part4_reliability`, and `part4_mitigation_dB` in the
@@ -224,7 +234,9 @@ is 45 dB below the channel's own level inside the band. `free_overlap_only` coun
 overlap a receiver. Change them with `part6_limits` and `part6_compare_dB`. For wider
 carriers, give their edges in `part6_channels_mhz`.
 
-"Free" covers only the receivers in the run, one base station at a time. A receiver
+A channel that isn't free needs coordination: any overlap between a zone and the PEA
+counts, however small. It doesn't mean that 5G can't use the channel there. "Free"
+covers only the receivers in the run, one base station at a time. A receiver
 marked `close-in check` could still get interference from a base station closer than
 1 km, where there are no simulated points. A zone that reaches under 30 km rests on few
 points (`low_confidence`), and `summary.csv` also gives the free counts without those

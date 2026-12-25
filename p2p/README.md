@@ -192,6 +192,44 @@ values. It needs only the workbook and terrain, so you can run it before a run.
 
 Use `tf_finished_only=1` to look at a run that hasn't finished.
 
+## Blocked and free 5G channels (part 6)
+
+Set `part6_reliability` and `part6_mitigation_dB` in the runner, or call part 6 on
+Rev folders that part 1 has finished:
+
+```matlab
+links = read_p2p_links_rev1([], "links.xlsx");
+out = part6_channel_zones_rev1([], rev_folder, links, reliability=50, mitigation_dB=0);
+```
+
+It says which 25 MHz channels in 7125-7400 MHz each receiver blocks, and which are
+free in each PEA. It reads the saved path loss and calculates none. A base station on
+one channel puts a fixed number of dB less into a receiver than one that uses the
+whole band, so that number works like a mitigation. The 5G power per MHz is the run's.
+
+- **`pea_free_spectrum.csv`:** free channels, free MHz, and the widest free block in
+  each PEA.
+- **`pea_channels.csv` and `urban_area_channels.csv`:** each area and channel, and the
+  GMF numbers of the links that block it.
+- **`receiver_channels.csv`:** each receiver's offset, status, and reach on each channel.
+- **`channel_summary.csv`:** receivers, people, and free PEAs for each channel.
+- **`summary.csv`**, **`channel_lists.xlsx`**, and two figures (V18 and V19).
+
+Channels that don't overlap a receiver depend on how much power a base station may
+emit outside its channel, so always give the limit with the number. When a receiver's
+band ends exactly at a channel's edge, the receiver's own filter matters more. There are
+two cases. `limits` is -13 dBm/MHz, conducted, outside the channel, and the run's limits
+outside 7125-7400 MHz. `down_45dB`
+is 45 dB below the channel's own level inside the band. `free_overlap_only` counts only channels that
+overlap a receiver. Change them with `part6_limits` and `part6_compare_dB`. For wider
+carriers, give their edges in `part6_channels_mhz`.
+
+"Free" covers only the receivers in the run, one base station at a time. A receiver
+marked `close-in check` could still get interference from a base station closer than
+1 km, where there are no simulated points. A zone that reaches under 30 km rests on few
+points (`low_confidence`), and `summary.csv` also gives the free counts without those
+zones. Each set of channels and limits has its own folder. The lists hold GMF numbers, so keep them private.
+
 ## Time and disk
 
 With `tf_itm_dll = false`, path loss uses

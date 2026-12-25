@@ -339,6 +339,14 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part4_zone_type", "radial"), "p2pRun:Settings");
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part4_zone_type", "radial", ...
                 "part4_reliability", 50, "part4_mitigation_dB", 0, "part4_folder", fullfile(rev, "p4")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50, "part6_mitigation_dB", 0, ...
+                "part6_folder", fullfile(rev, "p6")), "p2pRun:Settings");
+            for bad = {{"part6_channels_mhz", 100}, {"part6_channels_mhz", [7000 7150]}, {"part6_compare_dB", [40 45]}, ...
+                    {"part6_limits", [-Inf 7200 -13; 7300 Inf -13]}, {"part6_mitigation_dB", -5}}
+                tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50, "part6_mitigation_dB", 0, ...
+                    bad{1}{:}), "p2pRun:Settings");
+            end
             tc.verifyFalse(isfolder(rev));
             % Valid step 5 settings pass the check (an unknown setting would also raise p2pRun:Settings)
             r = tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "code", "step5_zone_type", "convex", ...
@@ -352,10 +360,23 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             wb = tc.workbook(fullfile(tc.Tmp, "wb"));
             rev = fullfile(tc.Tmp, "Rev8");
             hand = fullfile(tc.Tmp, "handoff");
-            r = tc.run_runner("workbook", wb, "rev_folder", rev, "make_handoff", hand, ...
+            o = rmfield(tc.Opts, "fdr_dB");              % part 6 needs the calculated FDR
+            r = tc.run_runner("workbook", wb, "rev_folder", rev, "cell_sim_data", o, "make_handoff", hand, ...
                 "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10], ...
                 "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true, ...
-                "part4_zone_type", "radial", "part4_reliability", 50, "part4_mitigation_dB", [0 10]);
+                "part4_zone_type", "radial", "part4_reliability", 50, "part4_mitigation_dB", [0 10], ...
+                "part6_reliability", 50, "part6_mitigation_dB", 0, "part6_channels_mhz", [7125 7150; 7200 7300], "part6_compare_dB", []);
+            % Part 6: one limit case (no comparison) for the one receiver, with its figures
+            tc.verifyEqual(r.part6.limit_case, "limits");
+            tc.verifyEqual(r.part6.receivers, 1);
+            p6 = dir(fullfile(tc.Tmp, "Rev8_part6", "custom_*_limits_radial_50pct_0dB"));
+            tc.assertNumElements(p6, 1);
+            p6 = fullfile(p6.folder, p6.name);
+            tc.verifyTrue(isfile(fullfile(p6, "V19_free_mhz_map.png")));
+            % Its whole-band row is the run's own zone: step 5's people
+            cs = readtable(fullfile(p6, "channel_summary.csv"));
+            m = r.step5.zone_type == "radial" & r.step5.mitigation_dB == 0;
+            tc.verifyEqual(cs.percent_people_outside(1), 100*r.step5.uncovered_population(m)/r.step5.total_population(m), AbsTol=1e-9);
             % Part 4: one row for each mitigation, one receiver in each
             tc.verifyEqual(r.part4.mitigation_dB, [0; 10]);
             tc.verifyEqual(r.part4.receivers, [1; 1]);
@@ -367,11 +388,11 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             % Part 4 or 5 failing (its folder is a file) keeps the rest of the run
             blocked = fullfile(tc.Tmp, "p5_is_a_file");
             writelines("x", blocked);
-            rf = tc.verifyWarning(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part4_zone_type", "radial", ...
+            rf = tc.verifyWarning(@() tc.run_runner("workbook", wb, "rev_folder", rev, "cell_sim_data", o, "part4_zone_type", "radial", ...
                 "part4_reliability", 50, "part4_mitigation_dB", 0, "part4_folder", blocked), "p2pRun:Part4");
             tc.verifyEqual(rf.status, "done");
             tc.verifyTrue(any(startsWith(rf.notes, "Part 4 failed")));
-            rf = tc.verifyWarning(@() tc.run_runner("workbook", wb, "rev_folder", rev, "tf_part5", true, ...
+            rf = tc.verifyWarning(@() tc.run_runner("workbook", wb, "rev_folder", rev, "cell_sim_data", o, "tf_part5", true, ...
                 "part5_folder", blocked), "p2pRun:Part5");
             tc.verifyEqual(rf.status, "done");
             tc.verifyEqual(height(rf.part5), 0);
@@ -412,13 +433,14 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(r2.part4, r.part4);
             tc.verifyEqual(height(r2.kml), 2);
             tc.verifyEqual(r2.part5.receivers, 1);
+            tc.verifyEqual(r2.part6, r.part6);           % one case: the handoff kept part6_compare_dB = []
             % The same settings on another links list: it runs, with nothing to compare
             wb2 = tc.workbook(fullfile(tc.Tmp, "wb2"), 7175);
             r3 = run_7ghz_p2p_rev1("handoff_folder", hand, "workbook", wb2, "locations", "R1_A", ...
                 "rev_folder", fullfile(tc.Tmp, "Rev10"), "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0);
             tc.verifyEqual(r3.status, "done");
             tc.verifyTrue(ismissing(r3.match) && ismissing(r3.step5_match));
-            tc.verifyEqual([height(r3.step5), height(r3.part4), height(r3.kml), r3.part5.receivers], [4 2 2 1]);
+            tc.verifyEqual([height(r3.step5), height(r3.part4), height(r3.kml), r3.part5.receivers, height(r3.part6)], [4 2 2 1 1]);
         end
     end
 end

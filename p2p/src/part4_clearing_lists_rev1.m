@@ -18,6 +18,10 @@ function out = part4_clearing_lists_rev1(app, rev_folders, links, opts)
 %     - People are outside when their tract's centroid is outside every zone.
 %
 %   Name-value options
+%     zones       a table of zones to use instead of part 2's files, for example
+%                 one 5G channel's rows of part 6's zones output (zone_id,
+%                 polygon, circle_1km, source_folder). It can be empty. Then set
+%                 one combination and out_folder
 %     zone_type, reliability, mitigation_dB  required; every combination is made
 %     out_folder  default <first Rev folder>_part4, one subfolder for each
 %                 combination, <type>_<rel>pct_<miti>dB
@@ -64,21 +68,35 @@ arguments
     opts.out_folder (1, 1) string = ""
     opts.census struct = struct([])
     opts.band_mhz (1, 2) double = [7125 7400]
+    opts.zones = []                                           % [] reads part 2's files; a table, even an empty one, is used
 end
 if ~all(isfield(opts, ["zone_type", "reliability", "mitigation_dB"]))
     error("p2p:Part4Inputs", "Set zone_type, reliability, and mitigation_dB.");
 end
 rev_folders = strip(rev_folders, "right", filesep);
+given = istable(opts.zones);
+if ~given && ~isequal(opts.zones, [])
+    error("p2p:Part4Inputs", "zones must be a table.");
+end
+if given && ~all(ismember(["zone_id", "polygon", "circle_1km", "source_folder"], opts.zones.Properties.VariableNames))
+    error("p2p:Part4Inputs", "zones needs zone_id, polygon, circle_1km, and source_folder.");
+end
+if given && opts.out_folder == ""
+    error("p2p:Part4Inputs", "With zones, set out_folder, so the lists don't replace the whole band's.");
+end
 if opts.out_folder == ""
     opts.out_folder = rev_folders(1) + "_part4";
 end
 if any(startsWith(full_path(opts.out_folder) + filesep, arrayfun(@full_path, rev_folders) + filesep))
     error("p2p:Part4Inputs", "out_folder can't be inside a Rev folder: every subfolder there is read as a site.");
 end
-K = link_table(links, opts.band_mhz);
+if given && (~isscalar(opts.zone_type) || ~isscalar(opts.reliability) || ~isscalar(opts.mitigation_dB))
+    error("p2p:Part4Inputs", "With zones, set one zone_type, one reliability, and one mitigation_dB.");
+end
+K = p4_link_table_rev1(links, opts.band_mhz);
 c = opts.census;
 if isempty(c)
-    c = load_census();
+    c = p4_load_census_rev1();
 end
 if ~isequal(unique(c.tracts(:, 1)), sort(c.tracts(:, 1)))
     error("p2p:Part4Inputs", "The tract array has repeated geo IDs.");
@@ -91,7 +109,10 @@ for k = 1:numel(t)                                            % a few combinatio
     type = opts.zone_type(t(k));
     rel = opts.reliability(r(k));
     miti = opts.mitigation_dB(m(k));
-    zones = s5_read_rev_zones_rev2(rev_folders, type, rel, miti);
+    zones = opts.zones;
+    if ~given
+        zones = s5_read_rev_zones_rev2(rev_folders, type, rel, miti);
+    end
     o = one_set(zones, K, c);
     o.zone_type = type;
     o.reliability = rel;
@@ -129,8 +150,8 @@ L = height(K);
 geo = c.tracts(:, 1);
 pop = c.tracts(:, 4);
 tz = s5_tract_zone_rev1(zones.polygon, c.tracts(:, 2), c.tracts(:, 3));
-[ua_tracts, ua_people] = members_in_zone(c.ua, geo, pop, tz);
-[pea_tracts, pea_people] = members_in_zone(c.pea, geo, pop, tz);
+[ua_tracts, ua_people] = p4_members_in_zone_rev1(c.ua, geo, pop, tz);
+[pea_tracts, pea_people] = p4_members_in_zone_rev1(c.pea, geo, pop, tz);
 pea_share = p4_zone_overlap_rev1(zones.polygon, c.pea(:, 3));
 ua = area_table(c.ua, 14);
 pea = area_table(c.pea, 4);
@@ -176,7 +197,7 @@ o.receivers_without_zone = sortrows(table(K.study_link_id(i), ends(j), VariableN
 
 % Shared numbers on different paths, and links with no usable number
 other = ismember(K.group, K.group(K.other_path));
-none = ~(has_number(K.gmf_a) & has_number(K.gmf_b));
+none = ~K.usable;
 why = strings(L, 1);
 why(other) = "shares a GMF number with a different path";
 why(none) = strip(why(none) + " no usable GMF number at one end or both");
@@ -198,72 +219,8 @@ o.summary = table(n, nnz(hears), height(o.receivers_without_zone), numel(unique(
     "pea_population_cleared_by_earlier_moves", "pea_centroid_without_overlap"]);
 end
 
-function tf = has_number(s)
-% A GMF serial has a digit; "", "N/A", and the like don't
-tf = ~cellfun(@isempty, regexp(cellstr(s), "\d", "once"));
-end
-
-function K = link_table(links, band)
-% One row per workbook link: GMF numbers, frequencies, and shared-number groups
-cols = ["Study LINK ID", "A_SITE_Serial Number", "B_SITE_Serial Number", "A_LAT_WGS84", "A_LON_WGS84", "B_LAT_WGS84", "B_LON_WGS84"];
-have = string(links.Properties.VariableNames);
-if ~all(ismember(cols, have))
-    error("p2p:Part4Inputs", "The links table needs %s.", strjoin("""" + cols(~ismember(cols, have)) + """", ", "));
-end
-tidy = @(s) regexprep(strip(string(s)), "\s+", " ");          % as in the KML files
-K = table(strip(string(links.("Study LINK ID"))), tidy(links.("A_SITE_Serial Number")), tidy(links.("B_SITE_Serial Number")), ...
-    VariableNames=["study_link_id", "gmf_a", "gmf_b"]);
-K{:, 2:3} = fillmissing(K{:, 2:3}, "constant", "");
-K.group = p4_shared_links_rev1([K.gmf_a, K.gmf_b]);
-for s = ["A", "B"]
-    f = links{:, have(startsWith(have, s + "_Original Freq"))};
-    f(f == 0) = NaN;
-    txt = compose("%g", f);
-    txt(isnan(f)) = "";
-    K.(lower(s) + "_mhz") = strip(regexprep(join(txt, " ", 2), " +", " "));
-    K.(lower(s) + "_in_band") = any(f >= band(1) & f <= band(2), 2);
-end
-% A link whose ends (either way round) differ from another in its group
-xy = links{:, cols(4:7)};
-swap = xy(:, 1) > xy(:, 3) | (xy(:, 1) == xy(:, 3) & xy(:, 2) > xy(:, 4));
-xy(swap, :) = xy(swap, [3 4 1 2]);
-spread = zeros(height(K), 4);
-for j = 1:4
-    lo = accumarray(K.group, xy(:, j), [], @min);
-    hi = accumarray(K.group, xy(:, j), [], @max);
-    spread(:, j) = hi(K.group) - lo(K.group);
-end
-K.other_path = any(spread > 1e-6, 2);
-G = sparse(1:height(K), K.group, 1);
-[mate, link] = find(tril(G*G.', -1) + triu(G*G.', 1));        % the other links in each link's group
-K.shares_with = join_by(K.study_link_id(mate), link, height(K));
-end
-
-function s = join_by(txt, k, n)
-% "; "-joined txt for each k (sorted) of 1 to n, in the order given
-s = strings(n, 1);
-if ~isempty(k)
-    [u, ~, g] = unique(k(:));
-    s(u) = splitapply(@(v) strjoin(v, "; "), txt(:), g);
-end
-end
-
 function T = area_table(cells, pop_col)
 T = table(string(cells(:, 1)), cell2mat(cells(:, 2)), cell2mat(cells(:, pop_col)), VariableNames=["name", "number", "population"]);
-end
-
-function [tracts, people] = members_in_zone(cells, geo, pop, tz)
-% Areas by zones: member tracts whose centroid is in the zone, and their people
-m = size(cells, 1);
-own = repelem((1:m).', cellfun(@numel, cells(:, 6)));
-ids = cellfun(@(v) v(:), cells(:, 6), UniformOutput=false);
-[found, at] = ismember(vertcat(ids{:}), geo);
-if ~all(found)
-    error("p2p:Part4Inputs", "%d member tract(s) aren't in the tract array.", nnz(~found));
-end
-M = sparse(own, at, 1, m, numel(geo));
-tracts = M * double(tz);
-people = (M .* pop.') * double(tz);
 end
 
 function pct = outside_after(tz, pop, zone_rank, m)
@@ -285,7 +242,7 @@ in = find(~isnan(link_rank));
 in = in(:);                                                   % 0 by 1 when the only link meets no area, not 0 by 0
 new = unique(table([link_rank(in); link_rank(in)], [K.gmf_a(in); K.gmf_b(in)], VariableNames=["rank", "gmf"]), "rows");
 count = accumarray(new.rank, 1, [m, 1]);
-lists = join_by(new.gmf, new.rank, m);
+lists = p4_join_by_rev1(new.gmf, new.rank, m);
 T = table(order.rank, A.name(a), A.number(a), A.population(a), order.status, order.links_to_clear, order.new_links, ...
     order.total_links, count, pct, lists, VariableNames=["rank", "area_name", "area_number", "population", "status", ...
     "links_to_clear", "new_links", "total_links", "new_gmf_numbers", "percent_outside_after", "gmf_numbers_to_move"]);
@@ -335,7 +292,7 @@ function s = names_by_zone(hit, A)
 [~, i] = sortrows([-A.population, A.number]);
 name = A.name(i);
 [a, z] = find(hit(i, :));
-s = join_by(name(a), z, size(hit, 2));
+s = p4_join_by_rev1(name(a), z, size(hit, 2));
 end
 
 function T = pairs(type, hit, A, tracts, people, share, label, heard, in_band)
@@ -383,21 +340,6 @@ for v = string(T.Properties.VariableNames)
         T.(v)(strlength(T.(v)) > 32767) = "Too long for Excel: see the CSV file";
     end
 end
-end
-
-function c = load_census()
-% The three census_2020_dataset tiger2023 files, found on the path (setup_p2p_rev1)
-names = ["Cascade_new_full_census_2023_UA.mat", "cell_urbanarea_census_data_2020_2023.mat", "cell_pea_census_data_2020_2023.mat"];
-vars = ["new_full_census_2020", "cell_ua_census_data_2020", "cell_pea_census_data_2020"];
-v = cell(1, 3);
-for k = 1:3
-    f = string(which(names(k)));
-    if f == ""
-        error("p2p:Part4Inputs", "Can't find %s (census_2020_dataset tiger2023; run setup_p2p_rev1).", names(k));
-    end
-    v{k} = load(f, vars(k)).(vars(k));
-end
-c = struct(tracts=v{1}, ua=v(2), pea=v(3));                   % v(2) is a 1-by-1 cell, so the field keeps the cell array
 end
 
 function p = full_path(p)

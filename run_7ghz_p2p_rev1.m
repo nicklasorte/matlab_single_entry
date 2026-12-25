@@ -36,6 +36,11 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        and back distances, and lists receivers to check, in part5_folder
 %        (default <rev_folder>_part5).
 %
+%    11. Optional, when part6_reliability and part6_mitigation_dB are set: part 6
+%        (part6_channel_zones_rev1), which 5G channels each receiver blocks and
+%        the free channels in each PEA, in part6_folder (default
+%        <rev_folder>_part6). It uses the saved path loss.
+%
 %   To recreate someone else's run, set handoff_folder to the folder they
 %   sent: their links workbook, run_settings.csv (the exact code commit and
 %   every setting), and reference_summary.csv (their results). Nothing else
@@ -100,6 +105,13 @@ s.part4_folder        = "";             % "" puts the lists in <rev_folder>_part
 % Part 5 (optional): stacked zones, front and back distances, and error checks
 s.tf_part5            = false;
 s.part5_folder        = "";             % "" puts the results in <rev_folder>_part5
+% Part 6 (optional; leave reliability and mitigation empty to skip it): blocked and free 5G channels
+s.part6_reliability   = [];             % percent, for example 50
+s.part6_mitigation_dB = [];             % dB, for example 0
+s.part6_channels_mhz  = 25;             % one width, or rows of low and high edges, for example [7125 7225; 7150 7250]
+s.part6_limits        = [];             % rows of low MHz, high MHz, dBm/MHz outside a channel; [] is -13 in the band and the run's limits outside it
+s.part6_compare_dB    = 45;             % a second case, this many dB down outside a channel, inside the band; [] for none
+s.part6_folder        = "";             % "" puts the results in <rev_folder>_part6
 % ----------------------------------------------------------------------------
 
 s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
@@ -108,7 +120,7 @@ s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
 s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), part6=table(), pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
@@ -247,6 +259,24 @@ if s.tf_part5
         warning("p2pRun:Part5", "Part 5 failed; the results above are complete. %s", err.message);
     end
 end
+% 11. Part 6 (optional)
+if ~isempty(s.part6_reliability)
+    try
+        args = sheet_args(s);
+        links = read_p2p_links_rev1([], s.workbook, args{:});
+        args = {};
+        if ~isempty(s.part6_limits)
+            args = {"limits", s.part6_limits};
+        end
+        out = part6_channel_zones_rev1([], s.rev_folder, links, "reliability", s.part6_reliability, "mitigation_dB", s.part6_mitigation_dB, ...
+            "channels_mhz", s.part6_channels_mhz, "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, args{:});
+        result.part6 = vertcat(out.summary);
+        fprintf("Channel lists: %s\n", s.part6_folder);
+    catch err
+        result.notes(end + 1, 1) = "Part 6 failed: " + err.message;
+        warning("p2pRun:Part6", "Part 6 failed; the results above are complete. %s", err.message);
+    end
+end
 result.status = "done";
 fprintf("Done: %d sites, results in %s\n", numel(unique(result.summary.data_label1)), s.rev_folder);
 end
@@ -290,12 +320,13 @@ s.code_folder = full_path(s.code_folder);
 s = check_zone_settings(s, "step5", "Step 5");
 s = check_zone_settings(s, "part4", "Part 4");
 s = check_kml(s);
+s = check_part6(s);
 s.tf_part5 = logical(s.tf_part5);
 if s.part5_folder == ""
     s.part5_folder = s.rev_folder + "_part5";
 end
 s.part5_folder = full_path(s.part5_folder);
-for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder", "part4_folder", "part5_folder"]
+for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder", "part4_folder", "part5_folder", "part6_folder"]
     if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
         error("p2pRun:Settings", "%s can't be inside rev_folder: every subfolder of a Rev folder is treated as a site.", f);
     end
@@ -600,6 +631,43 @@ end
 s.kml_folder = full_path(s.kml_folder);
 end
 
+function s = check_part6(s)
+% Both reliability and mitigation, or neither; part6_folder defaults to <rev_folder>_part6
+given = [~isempty(s.part6_reliability), ~isempty(s.part6_mitigation_dB)];
+if any(given) && ~all(given)
+    error("p2pRun:Settings", "Part 6 needs part6_reliability and part6_mitigation_dB (or neither).");
+end
+if ~any(given)
+    return
+end
+for f = ["reliability", "mitigation_dB", "channels_mhz", "compare_dB"]
+    v = s.("part6_" + f);
+    if ~isnumeric(v) || any(~isfinite(v(:)))
+        error("p2pRun:Settings", "part6_%s must be finite numbers.", f);
+    end
+end
+if any(s.part6_mitigation_dB < 0) || numel(s.part6_compare_dB) > 1 || any(s.part6_compare_dB <= 0)
+    error("p2pRun:Settings", "part6_mitigation_dB can't be under 0, and part6_compare_dB must be one number over 0, or [].");
+end
+ch = s.part6_channels_mhz;
+ok = (isscalar(ch) && ch > 0 && abs(275/ch - round(275/ch)) < 1e-9) || ...
+    (size(ch, 2) == 2 && all(ch(:, 2) > ch(:, 1)) && all(ch >= 7125 & ch <= 7400, "all"));
+if ~ok
+    error("p2pRun:Settings", "part6_channels_mhz must be a width that divides 275 MHz, or rows of low and high edges inside 7125-7400 MHz.");
+end
+v = sortrows(s.part6_limits);
+if ~isempty(v) && size(v, 2) == 3 && (v(1, 1) > 6000 || v(end, 2) < 9000 || any(v(2:end, 1) > v(1:end - 1, 2)))
+    error("p2pRun:Settings", "part6_limits must cover every frequency outside the channels (for example, from -Inf to Inf) with no gap.");
+end
+if ~isnumeric(s.part6_limits) || ~(isempty(s.part6_limits) || size(s.part6_limits, 2) == 3)
+    error("p2pRun:Settings", "part6_limits must be rows of low MHz, high MHz, and dBm/MHz.");
+end
+if s.part6_folder == ""
+    s.part6_folder = s.rev_folder + "_part6";
+end
+s.part6_folder = full_path(s.part6_folder);
+end
+
 function T = write_zone_kml(s)
 % Convex hull and concave KML files for every reliability and mitigation
 [~, name] = fileparts(s.rev_folder);
@@ -764,7 +832,7 @@ for k = 1:numel(f)                   % the cell_sim_data options this run used
     values(end + 1, 1) = encode_value(v); %#ok<AGROW>
 end
 for name = optional_settings()       % step 5, KML files, part 4, and part 5, when they're on
-    if ~isempty(s.(name))
+    if ~isempty(s.(name)) || (name == "part6_compare_dB" && ~isempty(s.part6_reliability))   % [] there means no second case
         names(end + 1, 1) = name; %#ok<AGROW>
         values(end + 1, 1) = encode_value(s.(name)); %#ok<AGROW>
     end
@@ -779,7 +847,8 @@ end
 function names = optional_settings()
 % Settings of the steps after part 2 that a handoff carries
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
-    "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5"];
+    "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5", ...
+    "part6_reliability", "part6_mitigation_dB", "part6_channels_mhz", "part6_limits", "part6_compare_dB"];
 end
 
 function args = sheet_args(s)
@@ -798,7 +867,9 @@ end
 function t = encode_value(v)
 % Numbers as "num:" + mat2str at 17 digits (exact, keeps shape and Inf,
 % which JSON can't); everything else as "json:" + jsonencode
-if isnumeric(v)
+if isnumeric(v) && isempty(v)
+    t = "num:[]";
+elseif isnumeric(v)
     t = "num:" + string(mat2str(double(v), 17));
 else
     t = "json:" + string(jsonencode(v));

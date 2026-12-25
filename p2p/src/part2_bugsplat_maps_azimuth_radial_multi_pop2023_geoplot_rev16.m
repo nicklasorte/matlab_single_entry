@@ -210,71 +210,14 @@ zones_file = fullfile(folder, tag + "_zones.mat");
 error_file = fullfile(folder, tag + "_part2_error.mat");
 p1_marker = fullfile(folder, tag + "_dll_status.mat");
 p1_record_file = fullfile(folder, tag + "_part1_inputs.mat");
-row = csd_rows(2, :);
 
-% 1. Part 1 must be finished; the row must be part 0's
-if ~isfile(p1_marker) || ~isfile(p1_record_file)
-    error("p2p:Part2Inputs", "%s: part 1's marker or inputs record is missing; run part 1.", label);
-end
-p1_record = load_bounded(p1_record_file, "part1_inputs");
-sim_inputs_file = fullfile(folder, label + "_sim_inputs.mat");
-if ~isfile(sim_inputs_file)
-    error("p2p:Part2Inputs", "%s: part 0's _sim_inputs.mat is missing; run part 0.", label);
-end
-if ~isequaln(load_bounded(sim_inputs_file, "part0_row"), row)
-    error("p2p:Part2Inputs", "%s: the cell_sim_data row changed after part 0; run parts 0 and 1 again.", label);
-end
-row_inputs = location_sim_inputs_rev2(app, row, csd_rows(1, :).', struct());
-for n = ["reliability", "mitigation_dB", "tf_clutter", "grid_spacing"]
-    if ~isfield(row_inputs, n) || isempty(row_inputs.(n))
-        error("p2p:Part2Inputs", "%s: the row has no %s.", label, n);
-    end
-end
-rels = double(row_inputs.reliability(:).');
-mitis = double(row_inputs.mitigation_dB(:).');
-grid_km = double(row_inputs.grid_spacing);
-tf_clutter = double(row_inputs.tf_clutter);
-if ~isscalar(tf_clutter) || ~ismember(tf_clutter, [0 1])
-    error("p2p:Part2Inputs", "%s: tf_clutter must be 0 or 1.", label);
-end
-
-% 2. Part 0's points and table, part 1's files
-rx_pts = double(load_bounded(fullfile(folder, label + "_base_protection_pts.mat"), "base_protection_pts"));
-bs = double(load_bounded(fullfile(folder, label + "_sim_array_list_bs.mat"), "sim_array_list_bs"));
-azi = double(load_bounded(fullfile(folder, label + "_azi_required_pathloss.mat"), "azi_required_pathloss"));
-% Part 0's site grid spacing (2026-12-22, PLAN_sim_size.md): the boundary
-% check's one-step rule uses the spacing the grid used. Rev folders built
-% before it have no file and keep the row's grid_spacing.
-spacing_file = fullfile(folder, label + "_site_spacing.mat");
-if isfile(spacing_file)
-    ss = load_bounded(spacing_file, "site_spacing");
-    grid_km = double(ss.spacing_km);
-end
-rx_pts = rx_pts(:, 1:min(3, end));
-bs = bs(:, 1:3);
+% 1 and 2. Part 0's and part 1's files, checked (shared with part 6)
+L = p2_load_site_rev1(app, folder, label, sim_number, csd_rows);
+[rx_pts, bs, azi, grid_km, pathloss, prop_mode] = deal(L.rx_pts, L.bs, L.azi, L.grid_km, L.pathloss, L.prop_mode);
+[rels, mitis, tf_clutter, p1_files, p1_record] = deal(L.reliability, L.mitigation_dB, L.tf_clutter, L.part1_files, L.part1_record);
 P = size(rx_pts, 1);
 N = size(bs, 1);
 K = numel(rels);
-p1_files = part1_files(folder, label, sim_number, P, tf_clutter);
-p2p_trace_rev1(app, label + ": reading path loss for " + P + " receive points");
-pathloss = NaN(N, P, K);
-prop_mode = NaN(N, P);
-for k = 1:P                      % P receive points, each its own files
-    pl = load_digest(p1_files(k, 1), "pathloss", p1_record.digest, label);
-    pm = load_digest(p1_files(k, 2), "prop_mode", p1_record.digest, label);
-    if ~isequal(size(pl), [N K]) || size(pm, 1) ~= N
-        error("p2p:Part2Inputs", "%s: receive point %d's path loss is %s, expected %d by %d.", label, k, mat2str(size(pl)), N, K);
-    end
-    if tf_clutter == 1
-        cl = load_digest(p1_files(k, 3), "clutter_loss", p1_record.digest, label);
-        if ~isequal(size(cl), [N K])
-            error("p2p:Part2Inputs", "%s: receive point %d's clutter is %s, expected %d by %d.", label, k, mat2str(size(cl)), N, K);
-        end
-        pl = pl + cl;            % P.2108 clutter, column by column (Nick, 2026-12-19)
-    end
-    pathloss(:, k, :) = reshape(pl, N, 1, K);
-    prop_mode(:, k) = pm(:, 1);
-end
 
 % 3. Digest; skip if every output carries it
 settings = struct(part1_digest=string(p1_record.digest), mitigation_dB=mitis, reliability=rels, ...
@@ -373,27 +316,6 @@ disp_progress(app, sprintf("Part2: %s done: %d sim points, %d receive points, %d
 end
 
 % ------------------------------------------------------------------------
-function files = part1_files(folder, label, sim_number, P, tf_clutter)
-% P by 3: path loss, mode, clutter file of each receive point
-files = fullfile(folder, ["ITM_pathloss", "ITM_prop_mode", "P2108_clutter_loss"] + "_" + (1:P).' + ...
-    "_" + sim_number + "_" + label + ".mat");
-need = files(:, 1:2 + (tf_clutter == 1));
-missing = need(~isfile(need));
-if ~isempty(missing)
-    [~, n] = fileparts(missing(1));
-    error("p2p:Part2Inputs", "%s: part 1's file %s is missing; run part 1.", label, n);
-end
-end
-
-function v = load_digest(file, var, digest, label)
-S = load_struct(file, [var, "part1_digest"]);
-if ~isfield(S, "part1_digest") || string(S.part1_digest) ~= string(digest)
-    [~, n] = fileparts(file);
-    error("p2p:Part2Inputs", "%s: %s isn't from part 1's current run (digest differs); run part 1 again.", label, n);
-end
-v = S.(var);
-end
-
 function v = nan_if_empty(v)
 if isempty(v)
     v = NaN;
@@ -483,13 +405,13 @@ end
 function h = code_sha256()
 % SHA-256 of this file and the helpers, so a code change recomputes zones
 names = ["p2_nearest_azimuth_rev1", "p2_margin_rev1", "p2_zones_rev1", "p2_zone_checks_rev1", "p2_zone_population_rev1", ...
-    "p2_boundary_check_rev1"];
+    "p2_boundary_check_rev1", "p2_load_site_rev1"];
 files = [string(mfilename("fullpath")) + ".m", arrayfun(@(n) string(which(n)), names)];
 if any(files == "")
     error("p2p:Part2Inputs", "A part 2 helper isn't on the path.");
 end
 md = java.security.MessageDigest.getInstance("SHA-256");
-for f = files                    % seven files
+for f = files                    % eight files
     md.update(read_bytes(f));
 end
 h = hex(md.digest());

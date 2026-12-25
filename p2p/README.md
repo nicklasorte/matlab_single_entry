@@ -236,6 +236,16 @@ whole band, so that number works like a mitigation. The 5G power per MHz is the 
 - **`channel_summary.csv`:** receivers, people, and free PEAs for each channel.
 - **`summary.csv`**, **`channel_lists.xlsx`**, and two figures (V18 and V19).
 
+To count the PEAs that have all of a range free, and their percent of the population,
+set `part6_range_mhz` (default 7125-7225 MHz), or run it on a folder that part 6 made:
+
+```matlab
+T = p6_free_range_rev1([], rev_folder + "_part6", [7125 7225]);
+```
+
+It writes `free_range.csv`, and `free_range_peas.csv` with each PEA. A PEA counts with all
+of its people.
+
 Channels that don't overlap a receiver depend on how much power a base station may
 emit outside its channel, so always give the limit with the number. When a receiver's
 band ends exactly at a channel's edge, the receiver's own filter matters more. There are

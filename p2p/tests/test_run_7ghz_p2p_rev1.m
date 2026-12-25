@@ -342,7 +342,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50), "p2pRun:Settings");
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50, "part6_mitigation_dB", 0, ...
                 "part6_folder", fullfile(rev, "p6")), "p2pRun:Settings");
-            for bad = {{"part6_channels_mhz", 300}, {"part6_channels_mhz", [25 25]}, {"part6_channels_mhz", [7000 7150]}, {"part6_step_mhz", 0}, {"part6_compare_dB", [40 45]}, ...
+            for bad = {{"part6_channels_mhz", 300}, {"part6_channels_mhz", [25 25]}, {"part6_channels_mhz", [7000 7150]}, {"part6_step_mhz", 0}, {"part6_range_mhz", [7225 7125]}, {"part6_range_mhz", [7000 7225]}, {"part6_compare_dB", [40 45]}, ...
                     {"part6_limits", [-Inf 7200 -13; 7300 Inf -13]}, {"part6_mitigation_dB", -5}}
                 tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50, "part6_mitigation_dB", 0, ...
                     bad{1}{:}), "p2pRun:Settings");
@@ -365,10 +365,14 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10], ...
                 "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true, ...
                 "part4_zone_type", "radial", "part4_reliability", 50, "part4_mitigation_dB", [0 10], ...
-                "part6_reliability", 50, "part6_mitigation_dB", 0, "part6_channels_mhz", [7125 7150; 7200 7300], "part6_compare_dB", []);
+                "part6_reliability", 50, "part6_mitigation_dB", 0, "part6_channels_mhz", [7125 7150; 7200 7300], "part6_compare_dB", [], ...
+                "part6_range_mhz", [7200 7300; 7125 7225]);
             % Part 6: with and without the fill, one limit case (no 45 dB comparison) for the one receiver, with its figures
             tc.verifyEqual(r.part6.zone_type, ["radial"; "radial_unfilled"]);
             tc.verifyEqual(r.part6.receivers, [1; 1]);
+            % Free ranges: two for each zone type; no channels cover 7125-7225 MHz here
+            tc.verifyEqual(r.part6_range.low_mhz, [7200; 7125; 7200; 7125]);
+            tc.verifyEqual(isnan(r.part6_range.peas_range_free), logical([0; 1; 0; 1]));
             p6 = dir(fullfile(tc.Tmp, "Rev8_part6", "custom_*_limits_radial_50pct_0dB"));
             tc.assertNumElements(p6, 1);
             p6 = fullfile(p6.folder, p6.name);
@@ -433,6 +437,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(r2.part4, r.part4);
             tc.verifyEqual(height(r2.kml), 3);
             tc.verifyEqual(r2.part5.receivers, 1);
+            tc.verifyEqual(r2.part6_range, r.part6_range);
             tc.verifyEqual(r2.part6, r.part6);           % one case: the handoff kept part6_compare_dB = []
             % The same settings on another links list: it runs, with nothing to compare
             wb2 = tc.workbook(fullfile(tc.Tmp, "wb2"), 7175);

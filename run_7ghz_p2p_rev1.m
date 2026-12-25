@@ -113,6 +113,7 @@ s.part6_channels_mhz  = 25;             % 5G channel size, or several, for examp
 s.part6_step_mhz      = 25;             % license block: channels wider than this start at every block
 s.part6_limits        = [];             % rows of low MHz, high MHz, dBm/MHz outside a channel; [] is -13 in the band and the run's limits outside it
 s.part6_compare_dB    = 45;             % a second case, this many dB down outside a channel, inside the band; [] for none
+s.part6_range_mhz     = [7125 7225];    % count the PEAs, and their share of the population, with all of this range free; rows for several, [] for none
 s.part6_folder        = "";             % "" puts the results in <rev_folder>_part6
 % ----------------------------------------------------------------------------
 
@@ -122,7 +123,7 @@ s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
 s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), part6=table(), pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), part6=table(), part6_range=table(), pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
@@ -274,6 +275,9 @@ if ~isempty(s.part6_reliability)
             "zone_type", s.part6_zone_type, "channels_mhz", s.part6_channels_mhz, "step_mhz", s.part6_step_mhz, ...
             "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, args{:});
         result.part6 = vertcat(out.summary);
+        if ~isempty(s.part6_range_mhz)
+            result.part6_range = p6_free_range_rev1([], vertcat(out.folder), s.part6_range_mhz);
+        end
         fprintf("Channel lists: %s\n", s.part6_folder);
     catch err
         result.notes(end + 1, 1) = "Part 6 failed: " + err.message;
@@ -647,7 +651,7 @@ s.part6_zone_type = string(s.part6_zone_type);
 if isempty(s.part6_zone_type) || ~all(ismember(s.part6_zone_type, ["radial", "radial_unfilled"]))
     error("p2pRun:Settings", "part6_zone_type must be ""radial"", ""radial_unfilled"", or both.");
 end
-for f = ["reliability", "mitigation_dB", "channels_mhz", "compare_dB"]
+for f = ["reliability", "mitigation_dB", "channels_mhz", "compare_dB", "range_mhz"]
     v = s.("part6_" + f);
     if ~isnumeric(v) || any(~isfinite(v(:)))
         error("p2pRun:Settings", "part6_%s must be finite numbers.", f);
@@ -667,6 +671,10 @@ if ~ok
 end
 if ~isnumeric(s.part6_step_mhz) || ~isscalar(s.part6_step_mhz) || ~(s.part6_step_mhz > 0 && isfinite(s.part6_step_mhz))
     error("p2pRun:Settings", "part6_step_mhz must be one number over 0.");
+end
+v = s.part6_range_mhz;
+if ~isempty(v) && (size(v, 2) ~= 2 || any(v(:, 2) <= v(:, 1)) || any(v < 7125 | v > 7400, "all"))
+    error("p2pRun:Settings", "part6_range_mhz must be rows of low and high edges inside 7125-7400 MHz, or [].");
 end
 v = sortrows(s.part6_limits);
 if ~isempty(v) && size(v, 2) == 3 && (v(1, 1) > 6000 || v(end, 2) < 9000 || any(v(2:end, 1) > v(1:end - 1, 2)))
@@ -845,7 +853,7 @@ for k = 1:numel(f)                   % the cell_sim_data options this run used
     values(end + 1, 1) = encode_value(v); %#ok<AGROW>
 end
 for name = optional_settings()       % step 5, KML files, part 4, and part 5, when they're on
-    if ~isempty(s.(name)) || (name == "part6_compare_dB" && ~isempty(s.part6_reliability))   % [] there means no second case
+    if ~isempty(s.(name)) || (ismember(name, ["part6_compare_dB", "part6_range_mhz"]) && ~isempty(s.part6_reliability))   % [] there means none
         names(end + 1, 1) = name; %#ok<AGROW>
         values(end + 1, 1) = encode_value(s.(name)); %#ok<AGROW>
     end
@@ -861,7 +869,7 @@ function names = optional_settings()
 % Settings of the steps after part 2 that a handoff carries
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
     "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5", ...
-    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB"];
+    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB", "part6_range_mhz"];
 end
 
 function args = sheet_args(s)

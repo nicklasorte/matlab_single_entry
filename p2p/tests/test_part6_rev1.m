@@ -503,6 +503,51 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
             end
         end
 
+        function free_range(tc)
+            % As in channels_and_areas: only Near is blocked, on 7175-7225 MHz, at both
+            % limits. So 7125-7225 is free in East and Far, and so is the whole band.
+            % 7225-7400 is free in all three, and Near isn't free outside it.
+            rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
+            q = tc.part6(rev, "channels_mhz", [25 100]);
+            [~, T] = evalc("p6_free_range_rev1([], vertcat(q.folder), [7125 7225; 7225 7400; 7125 7400])");
+            tc.verifyEqual(height(T), 12);
+            tc.verifyEqual(T.channel_mhz, repelem([25; 100], 6));
+            for k = [0 3]                                     % 25 MHz, both limits
+                tc.verifyEqual(T.peas_any_free(k + (1:3)), [3; 3; 3]);
+                tc.verifyEqual(T.peas_range_free(k + (1:3)), [2; 3; 2]);
+                tc.verifyEqual(T.peas_all_free(k + (1:3)), [2; 2; 2]);
+                tc.verifyEqual(T.peas_range_only_free(k + (1:3)), [0; 1; 0]);
+            end
+            c = tc.census();
+            pop = cell2mat(c.pea(:, 4));
+            near = pop(string(c.pea(:, 1)) == "Near");
+            tc.verifyEqual(T.people(1), sum(pop));
+            tc.verifyEqual(T.people_range_free(1), sum(pop) - near);
+            tc.verifyEqual(T.percent_range_free(1), 100*(sum(pop) - near)/sum(pop), RelTol=1e-12);
+            tc.verifyEqual(T.people_range_only_free(2), near);
+            % 100 MHz: one channel is 7125-7225. It holds all 30 MHz of the receiver, so the
+            % offset is 0 and the zone keeps r <= 10 km. That meets East (9.5 km) too, and
+            % leaves Far. The four channels from 7225 up are free everywhere
+            tc.verifyEqual(T.peas_range_free(7:9), [1; 3; 1]);
+            % Each PEA, and the file for all sets
+            p = readtable(fullfile(q(1).folder, "free_range_peas.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual(p.free_7125_7225(p.pea_name == "Near"), 0);
+            tc.verifyEqual(p.free_7225_7400, [1; 1; 1]);
+            back = readtable(fullfile(rev + "_part6", "free_range.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual(back.peas_range_free, T.peas_range_free);
+            % Part 6's folder gives the same rows, and the default range is 7125-7225
+            [~, U] = evalc("p6_free_range_rev1([], rev + ""_part6"")");
+            U = sortrows(U, "set_folder");
+            V = sortrows(T(T.high_mhz == 7225, :), "set_folder");
+            tc.verifyEqual(U, V);
+            % 25 MHz channels don't cover 7125-7160: NaN, not the free channel inside it
+            [~, w] = evalc("tc.verifyWarning(@() p6_free_range_rev1([], q(1).folder, [7125 7160]), ""p2p:Part6Range"")");
+            tc.verifyEqual([w.peas_range_free, w.percent_range_only_free], [NaN NaN]);
+            tc.verifyEqual(w.peas_any_free, 3);
+            tc.verifyError(@() p6_free_range_rev1([], tc.Tmp), "p2p:Part6Inputs");
+            tc.verifyError(@() p6_free_range_rev1([], q(1).folder, [7225 7125]), "p2p:Part6Inputs");
+        end
+
         function channel_sizes(tc)
             % Several sizes from one read. L1_A hears 7185-7215 MHz.
             rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");

@@ -34,7 +34,13 @@ To recreate someone else's run exactly, set `handoff_folder` to the folder
 they sent you (the workbook, `run_settings.csv`, and
 `reference_summary.csv`) and set `rev_folder`. The runner uses their code
 commit and settings, and when it finishes it tells you whether your
-results match theirs.
+results match theirs. If their run had step 5, the KML files, part 4, or part 5,
+yours has them too.
+
+To run the same settings on a different or updated links list, set
+`handoff_folder` and also set `workbook` to the new list. Every location in the
+new list runs, all the lists are built from it, and nothing is compared with
+the old results.
 
 To send your own run to someone else, set `make_handoff` to an empty
 folder before you run.
@@ -112,6 +118,47 @@ combination to `<rev_folder>_kml`, `..._convex_hull.kml` (convex zones) and
 from the workbook's `_SITE_Serial Number`, `_LAT_WGS84`, and `_LON_WGS84`
 columns for sites A and B.
 
+## Links to move to clear each area (part 4)
+
+Set `part4_zone_type`, `part4_reliability`, and `part4_mitigation_dB` in the
+runner, or call part 4 on finished Rev folders. It needs part 2's zones, and it
+runs before part 5:
+
+```matlab
+links = read_p2p_links_rev1([], "links.xlsx");
+out = part4_clearing_lists_rev1([], rev_folder, links, ...
+    zone_type="radial", reliability=50, mitigation_dB=0);
+```
+
+If two or more Rev folders together hold the run, pass them as a string array.
+The results go to `<rev_folder>_part4`, with one subfolder for each
+combination of settings:
+
+- **`zone_areas.csv`:** every urban area and PEA that each receiver's zone meets.
+- **`urban_area_order.csv` and `pea_order.csv`:** areas by population, largest
+  first, with the links to clear each one and the links that earlier areas
+  didn't already move.
+- **`urban_area_moves.csv` and `pea_moves.csv`:** the links in the order they
+  move, with both GMF numbers.
+- **`day1_peas.csv`:** PEAs that no zone touches.
+- **`zone_area_pairs.csv`:** one row for each zone and area, with the people and
+  the share of the PEA in the zone.
+- **`day1_urban_areas.csv`:** urban areas that no zone meets.
+- **`receivers_without_zone.csv`:** receivers that hear 7125-7400 MHz but have no
+  zone in the run. While this list isn't empty, the Day 1 list and the people
+  outside are upper limits.
+- **`links_to_check.csv`:** links that share a GMF number but not a path, or have
+  no usable number.
+- **`summary.csv`:** people outside every zone, as a count and a percentage.
+- **`clearing_lists.xlsx`:** the lists to read, in one workbook.
+
+A zone meets an urban area when it holds the centroid of at least one of its
+census tracts. It meets a PEA when it overlaps the PEA's area at all. Both ends
+of a link move, and the count is links. A receiver with no kept points has a 1 km
+circle as its zone. Day 1 covers only the receivers in the run, not other systems
+in the band. The lists hold GMF numbers, so keep
+them private.
+
 ## Stacked zones and error checks (part 5)
 
 Set `tf_part5 = true` in the runner, or call part 5 on a finished Rev folder:
@@ -138,8 +185,7 @@ to `<rev_folder>_part5`:
 The front and back distances use windows of the same width, within 3 degrees of
 the main beam and of straight behind. Part 0 places few points close to the
 receiver outside the main beam, so a distance of 0 behind means that the zone
-ends short of the first simulated point (`back_first_km`). A handoff doesn't
-turn part 5 on; set `tf_part5` yourself. The link check
+ends short of the first simulated point (`back_first_km`). The link check
 (`p5_link_check_rev1`) compares the path loss on each receiver's own link with
 free space, and the workbook's azimuth, length, and ground height with computed
 values. It needs only the workbook and terrain, so you can run it before a run.

@@ -336,6 +336,9 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "kml_reliability", 50), "p2pRun:Settings");
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "tf_part5", true, ...
                 "part5_folder", fullfile(rev, "p5")), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part4_zone_type", "radial"), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part4_zone_type", "radial", ...
+                "part4_reliability", 50, "part4_mitigation_dB", 0, "part4_folder", fullfile(rev, "p4")), "p2pRun:Settings");
             tc.verifyFalse(isfolder(rev));
             % Valid step 5 settings pass the check (an unknown setting would also raise p2pRun:Settings)
             r = tc.run_runner("workbook", wb, "rev_folder", rev, "stop_after", "code", "step5_zone_type", "convex", ...
@@ -351,14 +354,23 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             hand = fullfile(tc.Tmp, "handoff");
             r = tc.run_runner("workbook", wb, "rev_folder", rev, "make_handoff", hand, ...
                 "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10], ...
-                "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true);
+                "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true, ...
+                "part4_zone_type", "radial", "part4_reliability", 50, "part4_mitigation_dB", [0 10]);
+            % Part 4: one row for each mitigation, one receiver in each
+            tc.verifyEqual(r.part4.mitigation_dB, [0; 10]);
+            tc.verifyEqual(r.part4.receivers, [1; 1]);
+            tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part4", "radial_50pct_0dB", "pea_moves.csv")));
             % Part 5: the one site, its people counted once, next to the Rev folder
             tc.verifyEqual(r.part5.receivers, 1);
             tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part5", "V1_stack.png")));
             tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part5", "V7_people_by_angle.png")));
-            % Part 5 failing (its folder is a file) keeps the rest of the run
+            % Part 4 or 5 failing (its folder is a file) keeps the rest of the run
             blocked = fullfile(tc.Tmp, "p5_is_a_file");
             writelines("x", blocked);
+            rf = tc.verifyWarning(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part4_zone_type", "radial", ...
+                "part4_reliability", 50, "part4_mitigation_dB", 0, "part4_folder", blocked), "p2pRun:Part4");
+            tc.verifyEqual(rf.status, "done");
+            tc.verifyTrue(any(startsWith(rf.notes, "Part 4 failed")));
             rf = tc.verifyWarning(@() tc.run_runner("workbook", wb, "rev_folder", rev, "tf_part5", true, ...
                 "part5_folder", blocked), "p2pRun:Part5");
             tc.verifyEqual(rf.status, "done");
@@ -396,6 +408,17 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0);
             tc.verifyEqual(height(r2.step5), 4);
             tc.verifyTrue(r2.step5_match, "a recreated step 5 didn't match the reference");
+            % It repeats part 4, the KML files, and part 5 too, with the same results
+            tc.verifyEqual(r2.part4, r.part4);
+            tc.verifyEqual(height(r2.kml), 2);
+            tc.verifyEqual(r2.part5.receivers, 1);
+            % The same settings on another links list: it runs, with nothing to compare
+            wb2 = tc.workbook(fullfile(tc.Tmp, "wb2"), 7175);
+            r3 = run_7ghz_p2p_rev1("handoff_folder", hand, "workbook", wb2, "locations", "R1_A", ...
+                "rev_folder", fullfile(tc.Tmp, "Rev10"), "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0);
+            tc.verifyEqual(r3.status, "done");
+            tc.verifyTrue(ismissing(r3.match) && ismissing(r3.step5_match));
+            tc.verifyEqual([height(r3.step5), height(r3.part4), height(r3.kml), r3.part5.receivers], [4 2 2 1]);
         end
     end
 end

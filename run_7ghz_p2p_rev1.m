@@ -26,7 +26,12 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        KML files for each combination, convex hull and concave (part 2's
 %        radial zone), with one polygon per site location named by its GMF serial
 %        (p2p_zone_kml_rev1), in kml_folder (default <rev_folder>_kml).
-%     9. Optional, when tf_part5 is true: part 5 (part5_zone_visuals_rev1),
+%     9. Optional, when part4_zone_type, part4_reliability, and
+%        part4_mitigation_dB are set: part 4 (part4_clearing_lists_rev1), the
+%        links to move to clear each urban area and PEA, most people first, and
+%        the PEAs with no zone ("Day 1"), in part4_folder (default
+%        <rev_folder>_part4).
+%    10. Optional, when tf_part5 is true: part 5 (part5_zone_visuals_rev1),
 %        which stacks every zone with its main beam to north, compares front
 %        and back distances, and lists receivers to check, in part5_folder
 %        (default <rev_folder>_part5).
@@ -34,7 +39,13 @@ function result = run_7ghz_p2p_rev1(varargin)
 %   To recreate someone else's run, set handoff_folder to the folder they
 %   sent: their links workbook, run_settings.csv (the exact code commit and
 %   every setting), and reference_summary.csv (their results). Nothing else
-%   needs setting except rev_folder.
+%   needs setting except rev_folder. It turns on step 5, the KML files, part 4,
+%   and part 5 if their run had them.
+%
+%   To run the same settings on a different or updated links list, set
+%   handoff_folder and also set workbook to the new list. The settings, tables,
+%   and code commit come from the handoff, every location in the new list runs
+%   (or those in locations), and nothing is compared with the old results.
 %
 %   To make a handoff after your own run, set make_handoff to an empty
 %   folder. It holds the workbook and any F/B or channel table the run used:
@@ -81,6 +92,11 @@ s.step5_folder        = "";             % "" puts the tables in <rev_folder>_ste
 s.kml_reliability     = [];             % percent, for example 50
 s.kml_mitigation_dB   = [];             % dB, for example 0
 s.kml_folder          = "";             % "" puts the files in <rev_folder>_kml
+% Part 4 (optional; leave all three empty to skip it): links to move to clear each area
+s.part4_zone_type     = strings(1, 0);  % "radial", "convex", or both
+s.part4_reliability   = [];             % percent, for example 50
+s.part4_mitigation_dB = [];             % dB, for example 0
+s.part4_folder        = "";             % "" puts the lists in <rev_folder>_part4
 % Part 5 (optional): stacked zones, front and back distances, and error checks
 s.tf_part5            = false;
 s.part5_folder        = "";             % "" puts the results in <rev_folder>_part5
@@ -92,10 +108,11 @@ s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
 s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    step5=table(), step5_match=missing, kml=table(), part5=table(), pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
+handoff_sha = "";
 if s.handoff_folder ~= ""
     [s, ref_file, handoff_sha] = read_handoff(s);
 end
@@ -107,7 +124,7 @@ if s.workbook == "" && usejava("desktop") && ~isdeployed
     s.workbook = string(fullfile(p, f));
 end
 s = check_settings(s);
-if s.handoff_folder ~= "" && handoff_sha ~= file_sha256(s.workbook)
+if handoff_sha ~= "" && handoff_sha ~= file_sha256(s.workbook)
     error("p2pRun:Handoff", "The workbook in %s isn't the one run_settings.csv was made from (SHA-256 differs).", s.handoff_folder);
 end
 check_matlab(s);
@@ -204,13 +221,24 @@ if s.make_handoff ~= ""
     write_handoff(s, result.pipeline_commit, wb_sha, result.summary, result.step5, inputs);
     fprintf("Handoff written to %s\n", s.make_handoff);
 end
-% 9. Part 5 (optional), last, so its failure can't cost the results above
+% 9. Part 4 (optional). It and part 5 come last, so a failure can't cost the results above
+if ~isempty(s.part4_zone_type)
+    try
+        args = sheet_args(s);
+        links = read_p2p_links_rev1([], s.workbook, args{:});
+        out = part4_clearing_lists_rev1([], s.rev_folder, links, zone_type=s.part4_zone_type, ...
+            reliability=s.part4_reliability, mitigation_dB=s.part4_mitigation_dB, out_folder=s.part4_folder);
+        result.part4 = vertcat(out.summary);
+        fprintf("Clearing lists: %s\n", s.part4_folder);
+    catch err
+        result.notes(end + 1, 1) = "Part 4 failed: " + err.message;
+        warning("p2pRun:Part4", "Part 4 failed; the results above are complete. %s", err.message);
+    end
+end
+% 10. Part 5 (optional)
 if s.tf_part5
     try
-        args = {};
-        if isfield(s.cell_sim_data, "sheet")
-            args = {"sheet", string(s.cell_sim_data.sheet)};
-        end
+        args = sheet_args(s);
         csd = load(fullfile(s.rev_folder, "cell_sim_data.mat"), "cell_sim_data").cell_sim_data;
         out = part5_zone_visuals_rev1([], s.rev_folder, csd, "workbook", s.workbook, "out_folder", s.part5_folder, args{:});
         result.part5 = out.summary;
@@ -259,14 +287,15 @@ if s.code_folder == ""
 end
 s.code_folder = full_path(s.code_folder);
 % The parts treat every subfolder of the Rev folder as a site
-s = check_step5(s);
+s = check_zone_settings(s, "step5", "Step 5");
+s = check_zone_settings(s, "part4", "Part 4");
 s = check_kml(s);
 s.tf_part5 = logical(s.tf_part5);
 if s.part5_folder == ""
     s.part5_folder = s.rev_folder + "_part5";
 end
 s.part5_folder = full_path(s.part5_folder);
-for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder", "part5_folder"]
+for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder", "part4_folder", "part5_folder"]
     if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
         error("p2pRun:Settings", "%s can't be inside rev_folder: every subfolder of a Rev folder is treated as a site.", f);
     end
@@ -528,27 +557,28 @@ match = ~any(bad);
 end
 
 % ------------------------------------------------------------------------
-function s = check_step5(s)
-% All three step 5 settings, or none; step5_folder defaults to <rev_folder>_step5
-s.step5_zone_type = string(s.step5_zone_type);
-given = [~isempty(s.step5_zone_type), ~isempty(s.step5_reliability), ~isempty(s.step5_mitigation_dB)];
+function s = check_zone_settings(s, part, label)
+% All three settings of step 5 or part 4, or none; the folder defaults to
+% <rev_folder>_<part>
+f = part + ["_zone_type", "_reliability", "_mitigation_dB", "_folder"];
+s.(f(1)) = string(s.(f(1)));
+given = [~isempty(s.(f(1))), ~isempty(s.(f(2))), ~isempty(s.(f(3)))];
 if any(given) && ~all(given)
-    error("p2pRun:Settings", "Step 5 needs step5_zone_type, step5_reliability, and step5_mitigation_dB (or none of them).");
+    error("p2pRun:Settings", "%s needs %s, %s, and %s (or none of them).", label, f(1), f(2), f(3));
 end
 if ~any(given)
     return
 end
-if ~all(ismember(s.step5_zone_type, ["convex", "radial"]))
-    error("p2pRun:Settings", "step5_zone_type must be ""convex"", ""radial"", or both.");
+if ~all(ismember(s.(f(1)), ["convex", "radial"]))
+    error("p2pRun:Settings", "%s must be ""convex"", ""radial"", or both.", f(1));
 end
-if ~isnumeric(s.step5_reliability) || ~isnumeric(s.step5_mitigation_dB) || ...
-        any(~isfinite([s.step5_reliability(:); s.step5_mitigation_dB(:)]))
-    error("p2pRun:Settings", "step5_reliability and step5_mitigation_dB must be finite numbers.");
+if ~isnumeric(s.(f(2))) || ~isnumeric(s.(f(3))) || any(~isfinite([s.(f(2))(:); s.(f(3))(:)]))
+    error("p2pRun:Settings", "%s and %s must be finite numbers.", f(2), f(3));
 end
-if s.step5_folder == ""
-    s.step5_folder = s.rev_folder + "_step5";
+if s.(f(4)) == ""
+    s.(f(4)) = s.rev_folder + "_" + part;
 end
-s.step5_folder = full_path(s.step5_folder);
+s.(f(4)) = full_path(s.(f(4)));
 end
 
 function s = check_kml(s)
@@ -574,7 +604,8 @@ function T = write_zone_kml(s)
 % Convex hull and concave KML files for every reliability and mitigation
 [~, name] = fileparts(s.rev_folder);
 sim = str2double(extractAfter(name, "Rev"));
-links = read_p2p_links_rev1([], s.workbook);
+args = sheet_args(s);
+links = read_p2p_links_rev1([], s.workbook, args{:});
 types = ["convex", "radial"; "convex_hull", "concave"];
 rows = cell(0, 1);
 for r = s.kml_reliability(:).'
@@ -634,7 +665,18 @@ x = x(~startsWith(string({x.name}), "~$"));
 if numel(x) ~= 1
     error("p2pRun:Handoff", "%s must hold exactly one .xlsx workbook (found %d).", h, numel(x));
 end
-s.workbook = string(fullfile(h, x.name));
+theirs = string(fullfile(h, x.name));
+own_list = false;                    % a different links list with the handoff's settings (Nick, 2026-12-25)
+locations = s.locations;
+if s.workbook ~= ""
+    if ~isfile(s.workbook)
+        error("p2pRun:Settings", "workbook not found: %s", s.workbook);
+    end
+    own_list = file_sha256(s.workbook) ~= file_sha256(theirs);
+end
+if ~own_list
+    s.workbook = theirs;
+end
 c = readcell(settings_file, Delimiter=",", TextType="string");   % readcell undoes the doubled quotes;
 if size(c, 2) ~= 2 || ~isequal(string(c(1, :)), ["name", "value"])  % detectImportOptions misreads mixed rows
     error("p2pRun:Handoff", "run_settings.csv must have the columns name and value.");
@@ -652,9 +694,10 @@ for k = 1:height(t)                  % a few dozen rows
         wb_sha = string(v);
     elseif ismember(name, tab.option + "_sha256")
         tab.sha(tab.option + "_sha256" == name) = string(v);
-    elseif name == "step5_zone_type"
-        s.step5_zone_type = string(v);
-    elseif ismember(name, ["step5_reliability", "step5_mitigation_dB"])
+    elseif ismember(name, optional_settings())
+        if endsWith(name, "zone_type")
+            v = string(v);
+        end
         s.(name) = v;
     elseif ismember(name, ["pipeline_ref", "locations", "tf_plot"])
         s.(name) = string(v);
@@ -668,12 +711,22 @@ end
 if s.locations == "all"
     s.locations = "all";
 end
+if wb_sha == ""
+    error("p2pRun:Handoff", "run_settings.csv has no workbook_sha256.");
+end
 for k = find(tab.sha ~= "").'         % the handoff's own copies of the tables (red team RT-09)
     f = string(fullfile(h, tab.file(k)));
     if ~isfile(f) || file_sha256(f) ~= tab.sha(k)
         error("p2pRun:Handoff", "%s in %s is missing or isn't the one run_settings.csv was made from (SHA-256 differs).", tab.file(k), h);
     end
     s.cell_sim_data.(tab.option(k)) = f;
+end
+if own_list
+    s.locations = locations;
+    wb_sha = "";
+    ref_file = "";
+    fprintf("Using the handoff's settings with a different links list: %s\n", s.workbook);
+    return
 end
 ref_file = fullfile(h, "reference_summary.csv");
 if ~isfile(ref_file)
@@ -710,13 +763,31 @@ for k = 1:numel(f)                   % the cell_sim_data options this run used
     names(end + 1, 1) = "csd." + f(k); %#ok<AGROW>
     values(end + 1, 1) = encode_value(v); %#ok<AGROW>
 end
-if ~isempty(step5)                   % step 5 settings and results
-    names = [names; "step5_zone_type"; "step5_reliability"; "step5_mitigation_dB"];
-    values = [values; encode_value(s.step5_zone_type); encode_value(s.step5_reliability); encode_value(s.step5_mitigation_dB)];
+for name = optional_settings()       % step 5, KML files, part 4, and part 5, when they're on
+    if ~isempty(s.(name))
+        names(end + 1, 1) = name; %#ok<AGROW>
+        values(end + 1, 1) = encode_value(s.(name)); %#ok<AGROW>
+    end
+end
+if ~isempty(step5)                   % step 5 results
     writetable(removevars(step5, "folder"), fullfile(h, "reference_step5.csv"));
 end
 writetable(table(names, values, VariableNames=["name", "value"]), fullfile(h, "run_settings.csv"), QuoteStrings="all");
 writetable(summary, fullfile(h, "reference_summary.csv"));
+end
+
+function names = optional_settings()
+% Settings of the steps after part 2 that a handoff carries
+names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
+    "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5"];
+end
+
+function args = sheet_args(s)
+% The workbook sheet, for the steps that read the links again
+args = {};
+if isfield(s.cell_sim_data, "sheet")
+    args = {"sheet", string(s.cell_sim_data.sheet)};
+end
 end
 
 function t = table_options()

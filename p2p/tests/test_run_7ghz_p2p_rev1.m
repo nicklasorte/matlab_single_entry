@@ -366,9 +366,9 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true, ...
                 "part4_zone_type", "radial", "part4_reliability", 50, "part4_mitigation_dB", [0 10], ...
                 "part6_reliability", 50, "part6_mitigation_dB", 0, "part6_channels_mhz", [7125 7150; 7200 7300], "part6_compare_dB", []);
-            % Part 6: one limit case (no comparison) for the one receiver, with its figures
-            tc.verifyEqual(r.part6.limit_case, "limits");
-            tc.verifyEqual(r.part6.receivers, 1);
+            % Part 6: with and without the fill, one limit case (no 45 dB comparison) for the one receiver, with its figures
+            tc.verifyEqual(r.part6.zone_type, ["radial"; "radial_unfilled"]);
+            tc.verifyEqual(r.part6.receivers, [1; 1]);
             p6 = dir(fullfile(tc.Tmp, "Rev8_part6", "custom_*_limits_radial_50pct_0dB"));
             tc.assertNumElements(p6, 1);
             p6 = fullfile(p6.folder, p6.name);
@@ -399,13 +399,13 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(any(startsWith(rf.notes, "Part 5 failed")));
             % Zone KML files: convex hull and concave (radial), one polygon per
             % GMF serial; the one site run here is R1_A, serial "DOI 100001"
-            tc.verifyEqual(height(r.kml), 2);
-            for k = 1:2
+            tc.verifyEqual(height(r.kml), 3);
+            for k = 1:3
                 tc.verifyTrue(startsWith(r.kml.file(k), fullfile(tc.Tmp, "Rev8_kml")), r.kml.file(k));
                 T = readgeotable(r.kml.file(k));
                 tc.verifyEqual(string(T.Name), "DOI 100001");
             end
-            tc.verifyEqual(sort(extractAfter(r.kml.file, "10dB_")), ["concave.kml"; "convex_hull.kml"]);
+            tc.verifyEqual(sort(extractAfter(r.kml.file, "10dB_")), ["concave.kml"; "concave_unfilled.kml"; "convex_hull.kml"]);
             tc.verifyEqual(height(r.step5), 4);
             names = ["zone_population", "tract_encumbrance", "urban_area_encumbrance", "pea_encumbrance", "encumbrance_summary"];
             for k = 1:height(r.step5)
@@ -431,7 +431,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(r2.step5_match, "a recreated step 5 didn't match the reference");
             % It repeats part 4, the KML files, and part 5 too, with the same results
             tc.verifyEqual(r2.part4, r.part4);
-            tc.verifyEqual(height(r2.kml), 2);
+            tc.verifyEqual(height(r2.kml), 3);
             tc.verifyEqual(r2.part5.receivers, 1);
             tc.verifyEqual(r2.part6, r.part6);           % one case: the handoff kept part6_compare_dB = []
             % The same settings on another links list: it runs, with nothing to compare
@@ -440,7 +440,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "rev_folder", fullfile(tc.Tmp, "Rev10"), "pipeline_url", tc.Repo, "code_folder", tc.Code, "workers", 0);
             tc.verifyEqual(r3.status, "done");
             tc.verifyTrue(ismissing(r3.match) && ismissing(r3.step5_match));
-            tc.verifyEqual([height(r3.step5), height(r3.part4), height(r3.kml), r3.part5.receivers, height(r3.part6)], [4 2 2 1 1]);
+            tc.verifyEqual([height(r3.step5), height(r3.part4), height(r3.kml), r3.part5.receivers, height(r3.part6)], [4 2 3 1 2]);
         end
     end
 end

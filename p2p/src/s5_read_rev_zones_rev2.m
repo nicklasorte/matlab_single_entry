@@ -5,7 +5,8 @@ function zones = s5_read_rev_zones_rev2(rev_folders, zone_type, reliability, mit
 %   sites were run again in a new one. Each folder is named Rev<number>; the
 %   number is in its file names, so it isn't an input.
 %     rev_folders    one folder, or a list
-%     zone_type      "convex" or "radial"
+%     zone_type      "convex", "radial", or "radial_unfilled" (part 2 without its fill of
+%                    directions near the receiver)
 %     reliability    percent; mitigation_dB in dB
 %     empty_radius_m name-value, default 1000: the circle that stands in for an
 %                    empty zone, as in rev1
@@ -23,7 +24,7 @@ function zones = s5_read_rev_zones_rev2(rev_folders, zone_type, reliability, mit
 
 arguments
     rev_folders (:, 1) string {mustBeFolder, mustBeNonempty}
-    zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial"])}
+    zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial", "radial_unfilled"])}
     reliability (1, 1) double
     mitigation_dB (1, 1) double
     opts.empty_radius_m (1, 1) double {mustBeNonnegative} = 1000
@@ -38,6 +39,9 @@ for k = 1:n                                                   % one file each
     if numel(row) ~= 1
         error("p2p:Step5Inputs", "%s: %d zone rows at %g%% reliability and %g dB mitigation (expected 1).", ...
             rows.label(k), numel(row), reliability, mitigation_dB);
+    end
+    if ~ismember(zone_type, string(z.Properties.VariableNames))
+        error("p2p:Step5Inputs", "%s has no %s zone: run part 2 again with this code.", rows.label(k), zone_type);
     end
     p = z.(zone_type){row};
     if z.n_kept(row) == 0 || isempty(p)

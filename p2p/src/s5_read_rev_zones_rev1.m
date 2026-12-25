@@ -4,7 +4,8 @@ function zones = s5_read_rev_zones_rev1(rev_folder, sim_number, zone_type, relia
 %       reliability, mitigation_dB)
 %     rev_folder     the Rev folder (cell_sim_data.mat and one folder per location)
 %     sim_number     the run's sim number (file names <label>_ITM_<sim>_zones.mat)
-%     zone_type      "convex" or "radial"
+%     zone_type      "convex", "radial", or "radial_unfilled" (part 2 without its fill of
+%                    directions near the receiver)
 %     reliability    one reliability, percent (for example 50)
 %     mitigation_dB  one mitigation value, dB
 %     empty_radius_m name-value, default 1000: a location whose row kept no
@@ -28,7 +29,7 @@ function zones = s5_read_rev_zones_rev1(rev_folder, sim_number, zone_type, relia
 arguments
     rev_folder (1, 1) string {mustBeFolder}
     sim_number (1, 1) double
-    zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial"])}
+    zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial", "radial_unfilled"])}
     reliability (1, 1) double
     mitigation_dB (1, 1) double
     opts.empty_radius_m (1, 1) double {mustBeNonnegative} = 1000

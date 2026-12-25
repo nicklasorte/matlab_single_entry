@@ -92,8 +92,8 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             for k = 1:height(z)
                 mkdir(fullfile(f, z.label(k)));
                 n_kept = double(~isempty(z.polygon{k}));
-                zones = table([0; 10], [50; 50], [n_kept; 0], z.polygon([k; k]), z.polygon([k; k]), ...
-                    VariableNames=["mitigation_dB", "reliability", "n_kept", "convex", "radial"]);
+                zones = table([0; 10], [50; 50], [n_kept; 0], z.polygon([k; k]), z.polygon([k; k]), z.polygon([k; k]), ...
+                    VariableNames=["mitigation_dB", "reliability", "n_kept", "convex", "radial", "radial_unfilled"]);
                 save(fullfile(f, z.label(k), z.label(k) + "_ITM_" + sim + "_zones.mat"), "zones");
             end
         end
@@ -225,6 +225,27 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             [~] = evalc("o = part4_clearing_lists_rev1([], f, links(1, :), zone_type=""radial"", reliability=50, mitigation_dB=0, census=tc.census());");
             tc.verifyEqual([o.summary.day1_peas, o.summary.links_to_clear_peas], [3 1]);
             tc.verifyEqual(o.pea_order.gmf_numbers_to_move(2), "DOI 1; DOI 2");   % Pea A is second
+        end
+
+        function with_and_without_the_fill(tc)
+            % Without the fill, L3_A's zone is gone here (a zone far away), so PEA A
+            % and UA2 lose it, and one row of comparison.csv shows each version
+            z = tc.zone_list();
+            f = tc.rev(7, z, z.label);
+            file = fullfile(f, "L3_A", "L3_A_ITM_7_zones.mat");
+            zones = load(file).zones;
+            zones.radial_unfilled = repmat({tc.sq(-40, -40, 1)}, 2, 1);
+            save(file, "zones");
+            [~] = evalc("o = part4_clearing_lists_rev1([], f, tc.links(), zone_type=[""radial"", ""radial_unfilled""], reliability=50, mitigation_dB=0, census=tc.census());");
+            tc.verifyEqual(o(1).pea_order.links_to_clear(2), 3);
+            tc.verifyEqual(o(2).pea_order.links_to_clear(2), 1);     % L1 only
+            back = readtable(fullfile(f + "_part4", "comparison.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual(back.zone_type, ["radial"; "radial_unfilled"]);
+            tc.verifyEqual(back.links_to_clear_peas, [o(1).summary.links_to_clear_peas; o(2).summary.links_to_clear_peas]);
+            % A run made before the fill has no unfilled zone
+            zones.radial_unfilled = [];
+            save(file, "zones");
+            tc.verifyError(@() s5_read_rev_zones_rev2(f, "radial_unfilled", 50, 0), "p2p:Step5Inputs");
         end
 
         function two_rev_folders(tc)

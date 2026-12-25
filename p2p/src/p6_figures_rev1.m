@@ -15,6 +15,9 @@ T = q.pea_free_spectrum;                                      % already most pop
 C = size(edges, 1);
 files = strings(1, 2);
 note = "Only these P2P receivers, one base station at a time. " + limit_text(q.name);
+if q.zone_type == "radial_unfilled"
+    note = note + " Zones without the fill near the receiver.";
+end
 left = q.summary.in_band_receivers_without_zone;
 if left > 0
     note = note + " Upper limit: " + left + " receivers that hear the band have no zone yet.";

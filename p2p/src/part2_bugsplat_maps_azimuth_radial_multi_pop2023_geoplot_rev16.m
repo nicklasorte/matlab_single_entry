@@ -46,7 +46,9 @@ function part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev
 %         boundary check's boundary_status ("none", "pass", or
 %         "insufficient"), boundary_worst_ratio, and boundary_bins (its
 %         per-azimuth table), radial_filled (directions that the radial zone
-%         fills where part 0 thinned its lines); and part2_digest
+%         fills where part 0 thinned its lines), radial_unfilled and
+%         pop_radial_unfilled (the radial zone without the fill, for
+%         comparison); and part2_digest
 %     <label>_ITM_<sim>_contour_pop_status.mat  marker (comp_list,
 %         part2_digest), saved last
 %     Zones_<label>_ITM_<sim>.png        with tf_plot 1
@@ -256,6 +258,7 @@ for ri = 1:K                     % K reliabilities by M mitigations, each a zone
         bc = p2_boundary_check_rev1(bs, rx_pts, r.margin_db(:, ri), mitis(mi), azi, grid_km);
         [pop_c, geo_c] = p2_zone_population_rev1(z.convex, census(:, 2), census(:, 3), census(:, 4), census(:, 1));
         [pop_r, geo_r] = p2_zone_population_rev1(z.radial, census(:, 2), census(:, 3), census(:, 4), census(:, 1));
+        pop_u = p2_zone_population_rev1(z.radial_unfilled, census(:, 2), census(:, 3), census(:, 4), census(:, 1));
         if z.n_kept > 0          % rev15: a row with nothing kept stays empty (P2-12)
             cell_bound_miti(mi, :, ri) = {mitis(mi), z.max_knn_km, z.convex, z.max_margin_db, ...
                 sprintf('%g%%', rels(ri)), z.radial, geoids_or_nan(geo_c), pop_c, geoids_or_nan(geo_r), pop_r};
@@ -263,13 +266,14 @@ for ri = 1:K                     % K reliabilities by M mitigations, each a zone
         rows{(ri - 1)*M + mi} = {mitis(mi), rels(ri), z.n_kept, nan_if_empty(z.max_knn_km), nan_if_empty(z.max_margin_db), ...
             {z.convex}, {z.radial}, z.convex_from_radial, z.buffer_exceeded_convex, z.buffer_exceeded_radial, ...
             cc.simple, cc.contains_rx, cr.simple, cr.contains_rx, pop_c, pop_r, {geo_c}, {geo_r}, ...
-            bc.status, bc.worst_ratio, {bc.bins}, z.radial_filled};
+            bc.status, bc.worst_ratio, {bc.bins}, z.radial_filled, {z.radial_unfilled}, pop_u};
     end
 end
 zones = cell2table(vertcat(rows{:}), VariableNames=["mitigation_dB", "reliability", "n_kept", "max_knn_km", ...
     "max_margin_db", "convex", "radial", "convex_from_radial", "buffer_exceeded_convex", "buffer_exceeded_radial", ...
     "convex_simple", "convex_contains_rx", "radial_simple", "radial_contains_rx", "pop_convex", "pop_radial", ...
-    "geoids_convex", "geoids_radial", "boundary_status", "boundary_worst_ratio", "boundary_bins", "radial_filled"]);
+    "geoids_convex", "geoids_radial", "boundary_status", "boundary_worst_ratio", "boundary_bins", "radial_filled", ...
+    "radial_unfilled", "pop_radial_unfilled"]);
 zones.boundary_status = string(zones.boundary_status);
 buffer_any = any(zones.buffer_exceeded_convex | zones.buffer_exceeded_radial);
 checks_any = any(zones.n_kept > 0 & ~(zones.convex_simple & zones.convex_contains_rx & zones.radial_simple & zones.radial_contains_rx));

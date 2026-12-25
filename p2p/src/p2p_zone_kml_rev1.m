@@ -4,7 +4,7 @@ function out = p2p_zone_kml_rev1(rev_folder, sim_number, zone_type, reliability,
 %       mitigation_dB, links, kml_file)
 %     rev_folder     a Rev folder that part 2 rev16 finished
 %     sim_number     its sim number (the number in Rev<number>)
-%     zone_type      "convex" (convex hull) or "radial" (the concave zone)
+%     zone_type      "convex" (convex hull) or "radial" (the concave zone), or "radial_unfilled"
 %     reliability    one reliability, percent; mitigation_dB one mitigation, dB
 %     links          the links table (read_p2p_links_rev1), for each site's
 %                    GMF serial ("A_SITE_Serial Number", "B_SITE_Serial
@@ -41,7 +41,7 @@ function out = p2p_zone_kml_rev1(rev_folder, sim_number, zone_type, reliability,
 arguments
     rev_folder (1, 1) string
     sim_number (1, 1) double
-    zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial"])}
+    zone_type (1, 1) string {mustBeMember(zone_type, ["convex", "radial", "radial_unfilled"])}
     reliability (1, 1) double
     mitigation_dB (1, 1) double
     links table

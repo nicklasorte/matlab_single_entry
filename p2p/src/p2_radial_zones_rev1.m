@@ -11,7 +11,8 @@ function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km)
 %     n_kept, reach_km  1 by C: points with margin - offset >= 0, and the farthest
 %                       one (km, rounded up; 0 for none)
 %     filled            1 by C: directions that the fill made longer
-%     polygon           1 by C cell of [lat lon], closed: 360 directions
+%     polygon           1 by C cell of [lat lon], closed: 360 directions, filled
+%     polygon_unfilled  the same without the fill, for comparison
 %   A direction's distance is its farthest exceeding point, rounded up to a km, at
 %   least 1 km. A point counts for the whole degrees on both sides of it
 %   (radial_bound_rev2).
@@ -73,9 +74,15 @@ for s = at(2:end)                                             % lines that start
     long(start == s, :) = max(far(start == s, :), min(s, ceil(between - 1e-6)));
 end
 z.filled = sum(long > far, 1);
-[la, lo] = reckon(rx(1), rx(2), km2deg(long), repmat((0:359).', 1, C));
-z.polygon = cell(1, C);
-for k = 1:C                                                   % a cell for each offset
-    z.polygon{k} = [la(:, k), lo(:, k); la(1, k), lo(1, k)];
+z.polygon = outline(rx, long);
+z.polygon_unfilled = outline(rx, far);
+end
+
+function p = outline(rx, km)
+% A closed [lat lon] polygon for each column of distances
+[la, lo] = reckon(rx(1), rx(2), km2deg(km), repmat((0:359).', 1, size(km, 2)));
+p = cell(1, size(km, 2));
+for k = 1:size(km, 2)                                         % a cell for each offset
+    p{k} = [la(:, k), lo(:, k); la(1, k), lo(1, k)];
 end
 end

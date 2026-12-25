@@ -19,6 +19,7 @@ function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_tab
 %                     (farthest kept point on each whole degree, km rounded up,
 %                     1 km at least, thinned directions filled), convex hull
 %                     across receive points
+%     radial_unfilled the same without the fill, for comparison
 %     radial_filled   directions that the fill made longer, all receive points
 %     convex          [lat lon], closed: convex hull of the kept points and the
 %                     receive points (boundary(..., 0), as rev15)
@@ -49,7 +50,7 @@ arguments
     azi_table (:, :) double {mustBeNonempty}
     grid_km (1, 1) double {mustBePositive, mustBeFinite}
 end
-z = struct(n_kept=0, max_knn_km=[], convex=[], radial=[], radial_filled=0, convex_from_radial=false, ...
+z = struct(n_kept=0, max_knn_km=[], convex=[], radial=[], radial_unfilled=[], radial_filled=0, convex_from_radial=false, ...
     max_margin_db=[], buffer_exceeded_convex=false, buffer_exceeded_radial=false);
 keep = (margin_db - miti_dB) >= 0;
 z.n_kept = nnz(keep);
@@ -66,17 +67,23 @@ P = size(rx, 1);
 if P == 1
     one = p2_radial_zones_rev1(rx, bs, margin_db, miti_dB, grid_km);
     z.radial = one.polygon{1};
+    z.radial_unfilled = one.polygon_unfilled{1};
     z.radial_filled = one.filled;
 else
     parts = cell(P, 1);
+    bare = parts;
     for p = 1:P                                         % a few receive points: a loop is clearer
         one = p2_radial_zones_rev1(rx(p, :), bs, margin_pp_db(:, p), miti_dB, grid_km);
         parts{p} = one.polygon{1};
+        bare{p} = one.polygon_unfilled{1};
         z.radial_filled = z.radial_filled + one.filled;
     end
     all_pts = vertcat(parts{:});
     h = convhull(all_pts(:, 2), all_pts(:, 1));
     z.radial = all_pts(h, :);
+    all_pts = vertcat(bare{:});
+    h = convhull(all_pts(:, 2), all_pts(:, 1));
+    z.radial_unfilled = all_pts(h, :);
 end
 
 pts = [kept; rx];

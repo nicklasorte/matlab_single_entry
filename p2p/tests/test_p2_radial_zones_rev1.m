@@ -43,8 +43,22 @@ classdef test_p2_radial_zones_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(tc.lengths(z.polygon{1}), repmat(60, 360, 1));
             area = areaint(z.polygon{1}(:, 1), z.polygon{1}(:, 2), 6371);
             tc.verifyEqual(area, pi*60^2, RelTol=0.001);
+            tc.verifyLessThan(areaint(z.polygon_unfilled{1}(:, 1), z.polygon_unfilled{1}(:, 2), 6371), 0.3*pi*60^2);
             old = p2_zones_rev1(bs, tc.Rx, 60 - r, 60 - r, 0, [(0:359).', repmat([150 200], 360, 1)]);
             tc.verifyLessThan(areaint(old.radial(:, 1), old.radial(:, 2), 6371), 0.3*pi*60^2);
+        end
+
+        function unfilled_is_rev1(tc)
+            % Without the fill, it's rev1's zone, except that 0 and 360 degrees are one direction
+            [bs, ~, r] = tc.thinned(1, 90, 3);
+            s = RandStream("mrg32k3a", Seed=9);
+            m = 20 - r + 3*randn(s, numel(r), 1);                % about 20 km, inside where most lines start
+            t = [(0:359).', repmat([150 200], 360, 1)];
+            new = p2_zones_rev2(bs, tc.Rx, m, m, 0, t, 1);
+            old = p2_zones_rev1(bs, tc.Rx, m, m, 0, t);
+            tc.verifyEqual(new.radial_unfilled(2:360, :), old.radial(2:360, :), AbsTol=1e-9);
+            tc.verifyEqual(new.convex, old.convex);
+            tc.verifyGreaterThan(new.radial_filled, 0);
         end
 
         function several_offsets_at_once(tc)

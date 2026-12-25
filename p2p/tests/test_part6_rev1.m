@@ -146,7 +146,7 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
         end
 
         function q = part6(tc, rev, varargin) %#ok<STOUT>
-            a = [{"reliability", 50, "mitigation_dB", 0, "tf_plot", false, "census", tc.census()}, varargin]; %#ok<NASGU>
+            a = [{"reliability", 50, "mitigation_dB", 0, "tf_plot", false, "census", tc.census(), "zone_type", "radial"}, varargin]; %#ok<NASGU>
             [~] = evalc("q = part6_channel_zones_rev1([], rev, tc.links(), a{:});");
         end
     end
@@ -512,11 +512,44 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(c.summary.limits, "-Inf to Inf MHz: -40 dBm/MHz");
         end
 
+        function with_and_without_the_fill(tc)
+            % Both zone types by default, for each case. The laydown has points on every
+            % degree from 1 km, so there's nothing to fill and the results agree
+            rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
+            q = tc.part6(rev, "zone_type", ["radial", "radial_unfilled"]);
+            tc.verifyEqual([q.zone_type], ["radial", "radial", "radial_unfilled", "radial_unfilled"]);
+            tc.verifyEqual([q.name], ["limits", "down_45dB", "limits", "down_45dB"]);
+            tc.verifyEqual(q(3).pea_channels, q(1).pea_channels);
+            tc.verifyNumElements(unique([q.folder]), 4);
+            back = readtable(fullfile(rev + "_part6", "comparison.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual(back.zone_type, ["radial"; "radial"; "radial_unfilled"; "radial_unfilled"]);
+            % Take away the points from 80 to 100 degrees inside 9 km (a thinned gap toward
+            % the East PEA). The whole band reaches it at 10 km there. Channel 3 keeps
+            % 8 km: with the fill, it's 8 km there too; without it, 1 km
+            f = fullfile(rev, "L1_A");
+            S = load(fullfile(f, "L1_A_sim_array_list_bs.mat"));
+            [az, r] = meshgrid(0.5:1:359.5, 1:30);
+            drop = az(:) > 80 & az(:) < 100 & r(:) < 9;
+            sim_array_list_bs = S.sim_array_list_bs(~drop, :);
+            save(fullfile(f, "L1_A_sim_array_list_bs.mat"), "sim_array_list_bs");
+            for kind = ["ITM_pathloss", "ITM_prop_mode", "P2108_clutter_loss"]
+                file = fullfile(f, kind + "_1_" + tc.Sim + "_L1_A.mat");
+                S = load(file);
+                v = setdiff(string(fieldnames(S)), "part1_digest");
+                S.(v) = S.(v)(~drop, :);
+                save(file, "-struct", "S");
+            end
+            q = tc.part6(rev, "zone_type", ["radial", "radial_unfilled"], "compare_dB", []);
+            size_of = @(p) areaint(p(:, 1), p(:, 2), 6371);
+            a = arrayfun(@(s) size_of(s.zones.polygon{s.zones.channel == 3}), q);
+            tc.verifyEqual(a(2)/a(1), 1 - 18.5/360*(1 - 1/64), AbsTol=0.01);   % 18 to 19 of 360 degrees drop to 1 km
+        end
+
         function blank_gmf_number(tc)
             links = tc.links();
             links.("A_SITE_Serial Number")(1) = "";
             rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
-            [~] = evalc("q = part6_channel_zones_rev1([], rev, links, reliability=50, mitigation_dB=0, tf_plot=false, compare_dB=[], census=tc.census());");
+            [~] = evalc("q = part6_channel_zones_rev1([], rev, links, reliability=50, mitigation_dB=0, tf_plot=false, compare_dB=[], zone_type=""radial"", census=tc.census());");
             tc.verifyEqual(q.pea_channels.gmf_numbers(3), "no GMF number; DOI 2");
         end
 

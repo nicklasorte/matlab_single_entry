@@ -112,9 +112,10 @@ polygon placemark per site location (latitude and longitude). Sites at one
 location are merged into one polygon, named by the GMF serial number there
 (for example `DOI 123456`), or by every serial there joined with `; `. A
 location with no kept points gets a 1 km radius circle. From the runner, set
-`kml_reliability` and `kml_mitigation_dB`: it writes two files for each
-combination to `<rev_folder>_kml`, `..._convex_hull.kml` (convex zones) and
-`..._concave.kml` (part 2's radial zones). The serials and locations come
+`kml_reliability` and `kml_mitigation_dB`: it writes three files for each
+combination to `<rev_folder>_kml`, `..._convex_hull.kml` (convex zones),
+`..._concave.kml` (part 2's radial zones), and `..._concave_unfilled.kml` (radial zones
+without the fill near the receiver). The serials and locations come
 from the workbook's `_SITE_Serial Number`, `_LAT_WGS84`, and `_LON_WGS84`
 columns for sites A and B.
 
@@ -124,7 +125,11 @@ A radial zone has one distance for each whole degree: the farthest point that ex
 threshold. To save time, part 0 simulates only some directions close to the receiver.
 Part 2 fills the others from their neighbors (`p2_radial_zones_rev1`), up to where each
 direction's own points start. A direction that was simulated and doesn't exceed isn't
-filled. The zones table has the number of filled directions (`radial_filled`). A zone
+filled. The zones table has the number of filled directions (`radial_filled`). It also
+has the zone without the fill (`radial_unfilled`), for comparison. Step 5 and part 4 take
+`"radial"`, `"radial_unfilled"`, or both as the zone type, part 6 makes both unless
+`part6_zone_type` says otherwise, and parts 4 and 6 put one row for each version in
+`comparison.csv`. A zone
 with a radius under about 4 grid steps comes out too large, so use a smaller
 `grid_spacing` where that matters.
 

@@ -22,7 +22,9 @@ function out = part4_clearing_lists_rev1(app, rev_folders, links, opts)
 %                 one 5G channel's rows of part 6's zones output (zone_id,
 %                 polygon, circle_1km, source_folder). It can be empty. Then set
 %                 one combination and out_folder
-%     zone_type, reliability, mitigation_dB  required; every combination is made
+%     zone_type, reliability, mitigation_dB  required; every combination is made.
+%                 zone_type is "radial", "radial_unfilled" (without part 2's fill), or
+%                 "convex". comparison.csv in out_folder has one row for each
 %     out_folder  default <first Rev folder>_part4, one subfolder for each
 %                 combination, <type>_<rel>pct_<miti>dB
 %     census      struct with tracts, ua, pea (tests); by default the
@@ -62,7 +64,7 @@ arguments
     app
     rev_folders (:, 1) string {mustBeFolder}
     links table
-    opts.zone_type (1, :) string {mustBeMember(opts.zone_type, ["convex", "radial"]), mustBeNonempty}
+    opts.zone_type (1, :) string {mustBeMember(opts.zone_type, ["convex", "radial", "radial_unfilled"]), mustBeNonempty}
     opts.reliability (1, :) double {mustBeNonempty}
     opts.mitigation_dB (1, :) double {mustBeNonempty}
     opts.out_folder (1, 1) string = ""
@@ -130,6 +132,7 @@ for k = 1:numel(t)                                            % a few combinatio
     out{k} = o;
 end
 out = vertcat(out{:});
+writetable(vertcat(out.summary), fullfile(opts.out_folder, "comparison.csv"), QuoteStrings="all");
 end
 
 % ------------------------------------------------------------------------

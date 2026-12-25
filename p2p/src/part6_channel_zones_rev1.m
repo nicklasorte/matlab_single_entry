@@ -14,6 +14,8 @@ function out = part6_channel_zones_rev1(app, rev_folders, links, opts)
 %
 %   Name-value options
 %     reliability, mitigation_dB  required; every combination is made
+%     zone_type     ["radial", "radial_unfilled"] (default): with part 2's fill of
+%                   directions near the receiver, and without it
 %     channels_mhz  25 (default): channels of this width across band_mhz; or
 %                   channels by 2, low and high edges, which can overlap (for
 %                   example, every 100 MHz carrier)
@@ -39,7 +41,7 @@ function out = part6_channel_zones_rev1(app, rev_folders, links, opts)
 %                       threshold beyond 0.1 km. Points start at 1 km
 %     "clear"           neither
 %
-%   Returns a struct array, one per case and combination, with name, folder,
+%   Returns a struct array, one per case and combination, with name, zone_type, folder,
 %   reliability, mitigation_dB, and these tables, each also a CSV file:
 %     receiver_channels, pea_channels, urban_area_channels, pea_free_spectrum,
 %     channel_summary, summary
@@ -47,6 +49,7 @@ function out = part6_channel_zones_rev1(app, rev_folders, links, opts)
 %   columns that part4_clearing_lists_rev1's zones option takes, and channel.
 %   A zone that reaches under 30 km rests on few points (low_confidence).
 %   low_confidence_only marks an area and channel that only such zones block.
+%   comparison.csv in out_folder has every summary, one row each.
 %   channel_lists.xlsx has the ones to read. They hold GMF numbers: keep them
 %   private. "Free" covers only these receivers, one base station at a time. It says
 %   nothing about other systems in the band or interference into 5G.
@@ -66,6 +69,7 @@ arguments
     links table
     opts.reliability (1, :) double {mustBeNonempty, mustBeFinite}
     opts.mitigation_dB (1, :) double {mustBeNonempty, mustBeFinite, mustBeNonnegative}
+    opts.zone_type (1, :) string {mustBeMember(opts.zone_type, ["radial", "radial_unfilled"]), mustBeNonempty} = ["radial", "radial_unfilled"]
     opts.channels_mhz double {mustBeFinite, mustBeNonempty} = 25
     opts.band_mhz (1, 2) double {mustBeFinite} = [7125 7400]
     opts.limits (:, 3) double = [-Inf 7095 -40; 7095 7105 -30; 7105 7420 -13; 7420 7430 -30; 7430 Inf -40]
@@ -121,7 +125,8 @@ rels = opts.reliability;
 mitis = opts.mitigation_dB;
 shift = [zeros(n, 1), cell2mat(cellfun(@(q) q.offset_dB, off, UniformOutput=false))];   % n by 1 + X*C
 W = size(shift, 2);
-poly = cell(n, W, numel(rels), numel(mitis));
+Y = numel(opts.zone_type);
+poly = cell(n, W, numel(rels), numel(mitis), Y);
 kept = zeros(n, W, numel(rels), numel(mitis));
 reach = kept;
 need_db = zeros(n, 1);                                        % the run's largest required path loss
@@ -139,7 +144,13 @@ for k = 1:n                                                   % one receiver's f
     need_db(k) = max(L.azi(:, 2));
     for i = 1:numel(rels)
         z = p2_radial_zones_rev1(L.rx_pts(1, 1:2), L.bs, m.margin_db(:, col(i)), reshape(shift(k, :).' + mitis, 1, []), L.grid_km);
-        poly(k, :, i, :) = reshape(z.polygon, 1, W, 1, []);
+        for y = 1:Y
+            shape = z.polygon;
+            if opts.zone_type(y) == "radial_unfilled"
+                shape = z.polygon_unfilled;
+            end
+            poly(k, :, i, :, y) = reshape(shape, 1, W, 1, []);
+        end
         kept(k, :, i, :) = reshape(z.n_kept, 1, W, 1, []);
         reach(k, :, i, :) = reshape(z.reach_km, 1, W, 1, []);
     end
@@ -153,44 +164,43 @@ hears = [K.b_in_band, K.a_in_band];                           % at A, at B
 simulated = full(sparse(R.link_row, 1 + (R.receiver_end == "B"), 1, height(K), 2)) > 0;
 missing = nnz(hears & ~simulated);
 fspl_1km = 32.45 + 20*log10(R.FreqMHz);
-out = cell(numel(rels), numel(mitis), X);
-for i = 1:numel(rels)
-    for j = 1:numel(mitis)
-        for x = 1:X                                           % a few sets of tables
-            w = 1 + (x - 1)*C + (1:C);
-            miss_db = need_db - off{x}.offset_dB - mitis(j);
-            near_km = 10.^((miss_db - fspl_1km)/20);          % where free-space loss alone clears the threshold
-            q = one_set(R, K, c, edges, opts, off{x}, poly(:, [1, w], i, j), kept(:, [1, w], i, j), reach(:, [1, w], i, j), near_km);
-            q.name = case_name(x);
-            q.reliability = rels(i);
-            q.mitigation_dB = mitis(j);
-            q.folder = fullfile(opts.out_folder, channel_tag + "_" + q.name + limit_tag + "_radial_" + compose("%g", rels(i)) + "pct_" + compose("%g", mitis(j)) + "dB");
-            head = table(q.name, strjoin(compose("%g-%g", edges), "; "), strjoin(compose("%g to %g MHz: %g dBm/MHz", opts.limits), "; "), ...
-                rels(i), mitis(j), n, unfinished, nnz(hears), missing, VariableNames= ...
-                ["limit_case", "channels_mhz", "limits", "reliability", "mitigation_dB", "receivers", "receivers_unfinished", "in_band_receivers", "in_band_receivers_without_zone"]);
-            q.summary = [head, q.summary];
-            q.zones.source_folder = S.rev_folder(q.zones.receiver);
-            q.zones.receiver = [];
-            write_set(q);
-            if opts.tf_plot
-                try
-                    p6_figures_rev1(q.folder, q, c.pea, edges);
-                catch err
-                    warning("p2p:Part6Figures", "The part 6 figures failed; the tables are complete. %s", err.message);
-                end
-            end
-            s = q.summary;
-            show(app, sprintf("Part 6, %s, %g%%, %g dB: %d of %d PEAs have a free channel (%.1f million people), %d have none.", ...
-                q.name, rels(i), mitis(j), s.peas_with_a_free_channel, height(q.pea_free_spectrum), ...
-                s.people_with_a_free_channel/1e6, s.peas_with_no_free_channel));
-            out{i, j, x} = q;
+out = cell(numel(rels), numel(mitis), X, Y);
+for set = 1:numel(out)                                        % a few sets of tables
+    [i, j, x, y] = ind2sub([numel(rels), numel(mitis), X, Y], set);
+    w = 1 + (x - 1)*C + (1:C);
+    miss_db = need_db - off{x}.offset_dB - mitis(j);
+    near_km = 10.^((miss_db - fspl_1km)/20);                  % where free-space loss alone clears the threshold
+    q = one_set(R, K, c, edges, opts, off{x}, poly(:, [1, w], i, j, y), kept(:, [1, w], i, j), reach(:, [1, w], i, j), near_km);
+    q.name = case_name(x);
+    q.zone_type = opts.zone_type(y);
+    q.reliability = rels(i);
+    q.mitigation_dB = mitis(j);
+    q.folder = fullfile(opts.out_folder, channel_tag + "_" + q.name + limit_tag + "_" + q.zone_type + "_" + compose("%g", rels(i)) + "pct_" + compose("%g", mitis(j)) + "dB");
+    head = table(q.name, q.zone_type, strjoin(compose("%g-%g", edges), "; "), strjoin(compose("%g to %g MHz: %g dBm/MHz", opts.limits), "; "), ...
+        rels(i), mitis(j), n, unfinished, nnz(hears), missing, VariableNames= ...
+        ["limit_case", "zone_type", "channels_mhz", "limits", "reliability", "mitigation_dB", "receivers", "receivers_unfinished", "in_band_receivers", "in_band_receivers_without_zone"]);
+    q.summary = [head, q.summary];
+    q.zones.source_folder = S.rev_folder(q.zones.receiver);
+    q.zones.receiver = [];
+    write_set(q);
+    if opts.tf_plot
+        try
+            p6_figures_rev1(q.folder, q, c.pea, edges);
+        catch err
+            warning("p2p:Part6Figures", "The part 6 figures failed; the tables are complete. %s", err.message);
         end
     end
+    s = q.summary;
+    show(app, sprintf("Part 6, %s, %s, %g%%, %g dB: %d of %d PEAs have a free channel (%.1f million people), %d have none.", ...
+        q.name, q.zone_type, rels(i), mitis(j), s.peas_with_a_free_channel, height(q.pea_free_spectrum), ...
+        s.people_with_a_free_channel/1e6, s.peas_with_no_free_channel));
+    out{set} = q;
 end
 if missing > 0 || unfinished > 0
     show(app, sprintf("Part 6: %d receivers that hear the band have no zone here, so the free counts are upper limits.", missing));
 end
 out = vertcat(out{:});
+writetable(vertcat(out.summary), fullfile(opts.out_folder, "comparison.csv"), QuoteStrings="all");
 end
 
 % ------------------------------------------------------------------------

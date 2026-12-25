@@ -22,9 +22,9 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        combination of them, which writes the population, urban area, and
 %        PEA tables to step5_folder (default <rev_folder>_step5, next to the
 %        Rev folder, since every subfolder of a Rev folder is read as a site).
-%     8. Optional, when kml_reliability and kml_mitigation_dB are set: two
-%        KML files for each combination, convex hull and concave (part 2's
-%        radial zone), with one polygon per site location named by its GMF serial
+%     8. Optional, when kml_reliability and kml_mitigation_dB are set: three
+%        KML files for each combination, convex hull, concave (part 2's
+%        radial zone), and concave without the fill near the receiver, with one polygon per site location named by its GMF serial
 %        (p2p_zone_kml_rev1), in kml_folder (default <rev_folder>_kml).
 %     9. Optional, when part4_zone_type, part4_reliability, and
 %        part4_mitigation_dB are set: part 4 (part4_clearing_lists_rev1), the
@@ -89,7 +89,7 @@ s.tf_plot        = false;     % true saves a zone map per site
 s.tf_plot_part0  = false;     % true saves part 0's figures per site (about 4 s a site)
 s.make_handoff   = "";        % an empty folder: write a handoff of this run there
 % Step 5 (optional; leave all three empty to skip it)
-s.step5_zone_type     = strings(1, 0);  % "convex", "radial", or both
+s.step5_zone_type     = strings(1, 0);  % "convex", "radial", "radial_unfilled" (without the fill near the receiver), or several
 s.step5_reliability   = [];             % percent, for example 50
 s.step5_mitigation_dB = [];             % dB, for example [0 10]
 s.step5_folder        = "";             % "" puts the tables in <rev_folder>_step5
@@ -98,7 +98,7 @@ s.kml_reliability     = [];             % percent, for example 50
 s.kml_mitigation_dB   = [];             % dB, for example 0
 s.kml_folder          = "";             % "" puts the files in <rev_folder>_kml
 % Part 4 (optional; leave all three empty to skip it): links to move to clear each area
-s.part4_zone_type     = strings(1, 0);  % "radial", "convex", or both
+s.part4_zone_type     = strings(1, 0);  % "radial", "radial_unfilled", "convex", or several
 s.part4_reliability   = [];             % percent, for example 50
 s.part4_mitigation_dB = [];             % dB, for example 0
 s.part4_folder        = "";             % "" puts the lists in <rev_folder>_part4
@@ -108,6 +108,7 @@ s.part5_folder        = "";             % "" puts the results in <rev_folder>_pa
 % Part 6 (optional; leave reliability and mitigation empty to skip it): blocked and free 5G channels
 s.part6_reliability   = [];             % percent, for example 50
 s.part6_mitigation_dB = [];             % dB, for example 0
+s.part6_zone_type     = ["radial" "radial_unfilled"];   % with and without the fill near the receiver, or one of them
 s.part6_channels_mhz  = 25;             % one width, or rows of low and high edges, for example [7125 7225; 7150 7250]
 s.part6_limits        = [];             % rows of low MHz, high MHz, dBm/MHz outside a channel; [] is -13 in the band and the run's limits outside it
 s.part6_compare_dB    = 45;             % a second case, this many dB down outside a channel, inside the band; [] for none
@@ -269,7 +270,7 @@ if ~isempty(s.part6_reliability)
             args = {"limits", s.part6_limits};
         end
         out = part6_channel_zones_rev1([], s.rev_folder, links, "reliability", s.part6_reliability, "mitigation_dB", s.part6_mitigation_dB, ...
-            "channels_mhz", s.part6_channels_mhz, "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, args{:});
+            "zone_type", s.part6_zone_type, "channels_mhz", s.part6_channels_mhz, "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, args{:});
         result.part6 = vertcat(out.summary);
         fprintf("Channel lists: %s\n", s.part6_folder);
     catch err
@@ -554,12 +555,12 @@ function T = results_summary(rev_folder)
 % One row per site, mitigation, and reliability, from each site's zones file
 d = dir(fullfile(rev_folder, "*", "*_zones.mat"));
 parts = cell(numel(d), 1);
-keep = ["mitigation_dB", "reliability", "n_kept", "max_knn_km", "max_margin_db", "pop_convex", "pop_radial", ...
+keep = ["mitigation_dB", "reliability", "n_kept", "max_knn_km", "max_margin_db", "pop_convex", "pop_radial", "pop_radial_unfilled", ...
     "buffer_exceeded_convex", "buffer_exceeded_radial", "boundary_status", "boundary_worst_ratio"];
 for k = 1:numel(d)                   % one file per site
     z = load(fullfile(d(k).folder, d(k).name), "zones").zones;
     [~, label] = fileparts(d(k).folder);
-    t = z(:, keep);
+    t = z(:, intersect(keep, string(z.Properties.VariableNames), "stable"));   % older code has no unfilled zone
     t = addvars(t, repmat(string(label), height(t), 1), Before=1, NewVariableNames="data_label1");
     parts{k} = t;
 end
@@ -600,8 +601,8 @@ end
 if ~any(given)
     return
 end
-if ~all(ismember(s.(f(1)), ["convex", "radial"]))
-    error("p2pRun:Settings", "%s must be ""convex"", ""radial"", or both.", f(1));
+if ~all(ismember(s.(f(1)), ["convex", "radial", "radial_unfilled"]))
+    error("p2pRun:Settings", "%s must be ""convex"", ""radial"", ""radial_unfilled"", or several of them.", f(1));
 end
 if ~isnumeric(s.(f(2))) || ~isnumeric(s.(f(3))) || any(~isfinite([s.(f(2))(:); s.(f(3))(:)]))
     error("p2pRun:Settings", "%s and %s must be finite numbers.", f(2), f(3));
@@ -640,6 +641,10 @@ end
 if ~any(given)
     return
 end
+s.part6_zone_type = string(s.part6_zone_type);
+if isempty(s.part6_zone_type) || ~all(ismember(s.part6_zone_type, ["radial", "radial_unfilled"]))
+    error("p2pRun:Settings", "part6_zone_type must be ""radial"", ""radial_unfilled"", or both.");
+end
 for f = ["reliability", "mitigation_dB", "channels_mhz", "compare_dB"]
     v = s.("part6_" + f);
     if ~isnumeric(v) || any(~isfinite(v(:)))
@@ -674,11 +679,11 @@ function T = write_zone_kml(s)
 sim = str2double(extractAfter(name, "Rev"));
 args = sheet_args(s);
 links = read_p2p_links_rev1([], s.workbook, args{:});
-types = ["convex", "radial"; "convex_hull", "concave"];
+types = ["convex", "radial", "radial_unfilled"; "convex_hull", "concave", "concave_unfilled"];
 rows = cell(0, 1);
 for r = s.kml_reliability(:).'
     for m = s.kml_mitigation_dB(:).'
-        for t = 1:2
+        for t = 1:size(types, 2)
             file = fullfile(s.kml_folder, "zones_" + compose("%g", r) + "pct_" + compose("%g", m) + "dB_" + types(2, t) + ".kml");
             out = p2p_zone_kml_rev1(s.rev_folder, sim, types(1, t), r, m, links, file);
             rows{end + 1, 1} = table(types(2, t), r, m, file, height(out), nnz(out.circle_1km), ...
@@ -848,7 +853,7 @@ function names = optional_settings()
 % Settings of the steps after part 2 that a handoff carries
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
     "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5", ...
-    "part6_reliability", "part6_mitigation_dB", "part6_channels_mhz", "part6_limits", "part6_compare_dB"];
+    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_limits", "part6_compare_dB"];
 end
 
 function args = sheet_args(s)

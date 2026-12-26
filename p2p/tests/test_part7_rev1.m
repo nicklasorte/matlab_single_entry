@@ -65,6 +65,15 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(o.links{:, ["receivers_simulated", "tracts", "people", "urban_areas", "peas"]}, ...
                 [2 2 900 2 2; 1 1 1000 1 1; 1 1 300 1 1; 0 0 0 0 0; 1 0 0 0 1; 1 0 0 0 0; 0 0 0 0 0]);
             tc.verifyEqual(o.links.shares_gmf_number_with(3:4), ["L4"; "L3"]);
+            % A transmits at 7300 MHz in L1, L2, L5, and L6, and at 7600 in the rest. B is in
+            % the band at 7200 (L1, L5, L6) and 7150 (L3), not at 7430 (L2)
+            tc.verifyEqual(double(o.links{:, ["a_center_in_band", "b_center_in_band"]}), [1 1; 1 0; 0 1; 0 0; 1 1; 1 1; 0 0]);
+            % L4 shares a number with L3, so it moves wherever L3 does: T2, Ua B, and Pea A
+            tc.verifyEqual(o.tracts.links_to_move, [1; 3; 1; 0; 0]);
+            tc.verifyEqual(o.tracts.also_move_study_link_ids, [""; "L4"; ""; ""; ""]);
+            tc.verifyEqual(o.urban_areas.links_to_move, [1; 3; 1; 0]);
+            tc.verifyEqual(o.peas.links_to_move, [2; 3; 0; 1]);
+            tc.verifyEqual(o.peas.also_move_gmf_numbers, [""; "DOI 5 / DOI 7"; ""; ""]);
             s = o.summary;
             tc.verifyEqual([s.receivers, s.links_in_workbook, s.links_simulated, s.links_over_a_pea], [6 7 5 4]);
             tc.verifyEqual([s.tracts, s.tracts_encumbered, s.urban_areas_encumbered, s.peas_encumbered], [5 3 3 3]);
@@ -74,7 +83,7 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             o = tc.part7(test_part4_rev1.links());
             tc.verifyEqual(o.folder, fullfile(tc.Rev + "_part7", "radial_50pct_0dB"));
             f = fullfile(o.folder, "encumbrance.xlsx");
-            tc.verifyEqual(sheetnames(f), ["Census tracts"; "Urban areas"; "PEAs"; "Links"; "Summary"]);
+            tc.verifyEqual(sheetnames(f), ["Census tracts"; "Urban areas"; "PEAs"; "Links"; "Read me"]);
             x = readtable(f, Sheet="Census tracts", TextType="string");
             tc.verifyEqual(height(x), 5);
             tc.verifyEqual(string(x.geo_id), o.tracts.geo_id);    % text, so the leading zero stays
@@ -89,6 +98,45 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             q = p.zone_area_pairs(p.zone_area_pairs.area_type == "PEA", :);
             q = unique(table(extractBefore(q.data_label1, "_"), q.area_number, VariableNames=["link", "pea"]));
             tc.verifyEqual(sum(o.peas.links), height(q));
+            [~, at] = ismember(o.peas.pea_number, p.pea_order.area_number);
+            tc.verifyEqual(o.peas.links_to_move, p.pea_order.links_to_clear(at));
+            % The Read me sheet says what it is and what it was made from
+            x = readtable(f, Sheet="Read me", TextType="string");
+            tc.verifyTrue(startsWith(x.meaning(x.item == "Status"), "DRAFT//PRE-DECISIONAL"));
+            tc.verifyEqual(x.meaning(x.item == "Rev folders"), "Rev7");
+            tc.verifyEqual(x.meaning(x.item == "peas_encumbered"), "3");
+        end
+
+        function reruns_folders_and_mitigations(tc)
+            % A rerun replaces the workbook: with no L5 zone, only 2 PEAs are encumbered, and
+            % a sheet that someone added is gone
+            links = test_part4_rev1.links();
+            o = tc.part7(links, "source", "links.xlsx");
+            f = fullfile(o.folder, "encumbrance.xlsx");
+            writetable(table(1), f, Sheet="Old");
+            o = tc.part7(links);
+            tc.verifyFalse(any(sheetnames(f) == "Old"));
+            % Two Rev folders: L2_B, over PEA 4 and T5, is in the second
+            rev8 = fullfile(tc.Tmp, "Rev8");
+            mkdir(fullfile(rev8, "L2_B"));
+            cell_sim_data = {'data_label1', 'latitude', 'longitude', 'rx_height'; 'L2_B', 5, 5, 30};
+            save(fullfile(rev8, "cell_sim_data.mat"), "cell_sim_data");
+            sq = @test_part4_rev1.sq;
+            % At 10 dB its zone moves off T5 (25, 5) but stays in PEA 4
+            polygon = {sq(25, 5, 1); sq(22, 5, 1)};
+            zones = table([0; 10], [50; 50], [1; 1], polygon, polygon, polygon, ...
+                VariableNames=["mitigation_dB", "reliability", "n_kept", "convex", "radial", "radial_unfilled"]);
+            save(fullfile(rev8, "L2_B", "L2_B_ITM_8_zones.mat"), "zones");
+            [~] = evalc("p = part7_encumbrance_workbook_rev1([], [tc.Rev; rev8], links, zone_type=""radial"", reliability=50, mitigation_dB=0, census=test_part4_rev1.census());");
+            tc.verifyEqual(p.summary.receivers, 7);
+            tc.verifyEqual(p.peas.study_link_ids(3), "L2");        % Pea D
+            tc.verifyEqual(p.links.receivers_simulated(2), 2);
+            tc.verifyEqual(o.peas.links(3), 0);
+            [~] = evalc("p = part7_encumbrance_workbook_rev1([], rev8, links, zone_type=""radial"", reliability=50, mitigation_dB=[0 10], census=test_part4_rev1.census());");
+            tc.verifyEqual(arrayfun(@(q) q.tracts.links(5), p), [1; 0]);
+            tc.verifyEqual(arrayfun(@(q) q.peas.links(3), p), [1; 1]);
+            c = readtable(fullfile(rev8 + "_part7", "comparison.csv"));
+            tc.verifyEqual(c.mitigation_dB, [0; 10]);
         end
 
         function long_cells_and_bad_inputs(tc)
@@ -103,6 +151,15 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() part7_encumbrance_workbook_rev1([], tc.Rev, links, zone_type="radial", reliability=50), "p2p:Part7Inputs");
             tc.verifyError(@() tc.part7(links, "out_folder", fullfile(tc.Rev, "x")), "p2p:Part7Inputs");
             tc.verifyError(@() tc.part7(links([1 2 4:7], :)), "p2p:Part7Inputs");   % L3 ran but isn't listed
+            % Numbers with no digit read as none; a separator inside a number is an error
+            links.("B_SITE_Serial Number")(1:2) = ["N/A"; missing];
+            o = tc.part7(links);
+            tc.verifyEqual(o.tracts.link_gmf_numbers([1 3]), ["DOI 1 / (none)"; "DOI 3 / (none)"]);
+            links.("A_SITE_Serial Number")(1) = "DOI 1; DOI 2";
+            tc.verifyError(@() tc.part7(links), "p2p:Part7Inputs");
+            c = test_part4_rev1.census();
+            c.tracts(2, 1) = c.tracts(1, 1);
+            tc.verifyError(@() part7_encumbrance_workbook_rev1([], tc.Rev, test_part4_rev1.links(), zone_type="radial", reliability=50, mitigation_dB=0, census=c), "p2p:Part7Inputs");
         end
     end
 end

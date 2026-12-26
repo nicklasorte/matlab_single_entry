@@ -20,24 +20,33 @@ function out = part7_encumbrance_workbook_rev1(app, rev_folders, links, opts)
 %     out_folder   default <first Rev folder>_part7, one subfolder for each
 %                  combination, <type>_<rel>pct_<miti>dB
 %     census       struct with tracts, ua, pea (tests)
-%     band_mhz     [7125 7400], for the links' in-band columns
+%     band_mhz     [7125 7400], for the links' center-frequency columns
+%     source       text for the Read me sheet: the links file and code version
 %
 %   Files in each subfolder: encumbrance.xlsx, and each sheet as a CSV file
 %     Census tracts  one row per tract, every tract in the census file: geo_id (11
 %                    digits, as text), latitude, longitude, population, pea_number,
-%                    urban_area_number, links, link_gmf_numbers, study_link_ids
+%                    urban_area_number, and the link columns below
 %     Urban areas    one row per urban area, most populated first
 %     PEAs           one row per PEA, most populated first
 %     Links          one row per workbook link: its GMF numbers, the links that share
 %                    one and so move with it, and how many tracts, urban areas, and
 %                    PEAs it encumbers
-%   links counts links. link_gmf_numbers has one entry per link, "A / B", with "; "
-%   between links: the GMF numbers of its transmitters at ends A and B, since both ends
-%   move. study_link_ids is in the same order. A cell over Excel's 32,767
-%   characters points to the CSV file. The files hold GMF numbers: keep them private.
+%     Read me        what each sheet and column means, the settings, and the totals
+%   Link columns
+%     links              links that encumber the area
+%     link_gmf_numbers   one entry per link, "A / B", with "; " between links: the GMF
+%                        numbers of its transmitters at ends A and B, since both ends
+%                        move. "(none)" stands for a number with no digit in it
+%     study_link_ids     the same links, in the same order
+%     links_to_move      links, plus those below: part 4's links_to_clear
+%     also_move_gmf_numbers, also_move_study_link_ids   links that don't encumber the
+%                        area but share a GMF number with one that does, so they move too
+%   A cell over Excel's 32,767 characters points to the CSV file. The files hold GMF
+%   numbers: keep them private.
 %
 %   Returns a struct array, one per combination: tracts, urban_areas, peas, links,
-%   summary, folder. comparison.csv in out_folder has every summary.
+%   summary, read_me, folder. comparison.csv in out_folder has every summary.
 %
 %   Errors: p2p:Part7Inputs, and those of p4_link_table_rev1 and s5_read_rev_zones_rev2.
 %
@@ -56,6 +65,7 @@ arguments
     opts.out_folder (1, 1) string = ""
     opts.census struct = struct([])
     opts.band_mhz (1, 2) double = [7125 7400]
+    opts.source (1, 1) string = ""
 end
 if ~all(isfield(opts, ["zone_type", "reliability", "mitigation_dB"]))
     error("p2p:Part7Inputs", "Set zone_type, reliability, and mitigation_dB.");
@@ -68,6 +78,9 @@ if any(startsWith(full_path(opts.out_folder) + filesep, arrayfun(@full_path, rev
     error("p2p:Part7Inputs", "out_folder can't be inside a Rev folder: every subfolder there is read as a site.");
 end
 K = p4_link_table_rev1(links, opts.band_mhz);
+if any(contains([K.gmf_a; K.gmf_b], [";", " / "]))
+    error("p2p:Part7Inputs", "A GMF number holds "";"" or "" / "", which separate the numbers in the lists.");
+end
 c = opts.census;
 if isempty(c)
     c = p4_load_census_rev1();
@@ -86,6 +99,7 @@ for k = 1:numel(t)                                            % a few combinatio
     o = one_set(s5_read_rev_zones_rev2(rev_folders, type, rel, miti), K, c);
     o.summary = [table(type, rel, miti, VariableNames=["zone_type", "reliability", "mitigation_dB"]), o.summary];
     o.folder = fullfile(opts.out_folder, type + "_" + compose("%g", rel) + "pct_" + compose("%g", miti) + "dB");
+    o.read_me = read_me(o, rev_folders, opts);
     write_set(o);
     s = o.summary;
     show(app, sprintf("Part 7, %s, %g%%, %g dB: links over %d of %d tracts, %d of %d urban areas, and %d of %d PEAs, %.0f s.", type, rel, miti, ...
@@ -112,7 +126,7 @@ ua_hit = double(p4_members_in_zone_rev1(c.ua, geo, pop, tz) > 0) * link_zone > 0
 pea_hit = double(p4_zone_overlap_rev1(zones.polygon, c.pea(:, 3)) > 0) * link_zone > 0;
 
 both = [K.gmf_a, K.gmf_b];
-both(both == "") = "(none)";
+both(cellfun(@isempty, regexp(cellstr(both), "\d", "once"))) = "(none)";   % "", "N/A", and the like
 txt = both(:, 1) + " / " + both(:, 2);
 o.tracts = [table(compose("%011d", geo), c.tracts(:, 2), c.tracts(:, 3), pop, c.tracts(:, 6), c.tracts(:, 5), ...
     VariableNames=["geo_id", "latitude", "longitude", "population", "pea_number", "urban_area_number"]), lists(tract_hit, txt, K)];
@@ -121,7 +135,7 @@ o.peas = area_rows(c.pea, 4, "pea", pea_hit, txt, K);
 o.links = table(K.study_link_id, K.gmf_a, K.gmf_b, K.shares_with, K.a_mhz, K.b_mhz, K.a_in_band, K.b_in_band, ...
     full(sum(link_zone, 1)).', full(sum(tract_hit, 1)).', full(pop.' * tract_hit).', full(sum(ua_hit, 1)).', full(sum(pea_hit, 1)).', ...
     VariableNames=["study_link_id", "gmf_number_a", "gmf_number_b", "shares_gmf_number_with", "a_transmit_mhz", "b_transmit_mhz", ...
-    "a_transmits_in_band", "b_transmits_in_band", "receivers_simulated", "tracts", "people", "urban_areas", "peas"]);
+    "a_center_in_band", "b_center_in_band", "receivers_simulated", "tracts", "people", "urban_areas", "peas"]);
 any_of = @(T) nnz(T.links > 0);
 o.summary = table(n, height(K), nnz(any(link_zone, 1)), nnz(o.links.peas > 0), height(o.tracts), any_of(o.tracts), ...
     height(o.urban_areas), any_of(o.urban_areas), height(o.peas), any_of(o.peas), VariableNames=["receivers", "links_in_workbook", ...
@@ -136,11 +150,43 @@ T = [T, lists(hit(i, :), txt, K)];
 end
 
 function T = lists(hit, txt, K)
-% The links of each row of hit, in the workbook's order
+% The links of each row of hit, in the workbook's order, and those that move with them
+in_group = sparse(1:height(K), K.group, 1);
+extra = double(double(hit) * in_group > 0) * in_group.' > 0 & ~hit;
+[gmf, id] = joined(hit, txt, K);
+[more_gmf, more_id] = joined(extra, txt, K);
+n = full(sum(hit, 2));
+T = table(n, gmf, id, n + full(sum(extra, 2)), more_gmf, more_id, VariableNames=["links", "link_gmf_numbers", "study_link_ids", ...
+    "links_to_move", "also_move_gmf_numbers", "also_move_study_link_ids"]);
+end
+
+function [gmf, id] = joined(hit, txt, K)
 [l, a] = find(hit.');
-n = size(hit, 1);
-T = table(full(sum(hit, 2)), p4_join_by_rev1(txt(l), a, n), p4_join_by_rev1(K.study_link_id(l), a, n), ...
-    VariableNames=["links", "link_gmf_numbers", "study_link_ids"]);
+gmf = p4_join_by_rev1(txt(l), a, size(hit, 1));
+id = p4_join_by_rev1(K.study_link_id(l), a, size(hit, 1));
+end
+
+function T = read_me(o, rev_folders, opts)
+[~, name, ext] = fileparts(rev_folders);
+band = compose("%g-%g MHz", opts.band_mhz);
+T = [ ...
+    "Status", "DRAFT//PRE-DECISIONAL. Holds GMF numbers: keep it private."
+    "Made", string(datetime("now", Format="yyyy-MM-dd HH:mm")) + " by part7_encumbrance_workbook_rev1"
+    "Source", opts.source
+    "Rev folders", strjoin(name + ext, ", ")
+    "Link", "One row of the links workbook. Both ends move. A link encumbers what the zone of either of its receivers does."
+    "Census tracts", "Encumbered when a zone holds the tract's centroid (the Census Bureau's internal point). Latitude and longitude are in degrees. Every tract in the census file has a row, including Puerto Rico and the territories."
+    "Urban areas", "Encumbered when a zone holds the centroid of at least one of its tracts. Population is the published 2020 count, not the sum of the tracts."
+    "PEAs", "Encumbered when a zone overlaps the PEA at all, so a PEA can have links that none of its tracts has. Population is the sum of its tracts."
+    "links, link_gmf_numbers, study_link_ids", "The links that encumber the area. Each link_gmf_numbers entry is one link, A / B: the GMF number of the transmitter at each end. (none) means no usable number."
+    "links_to_move", "The links to move to clear the area: links, plus those in the also_move columns."
+    "also_move_gmf_numbers, also_move_study_link_ids", "Links that don't encumber the area but share a GMF number with one that does, so they move too."
+    "a_center_in_band, b_center_in_band", "1 when a center frequency of that end's transmitter is in " + band + ". A link with 0 in both can still encumber areas, so don't filter on these."
+    "receivers_simulated", "How many of the link's two receivers were in the run. 0 means that nothing is known about the link's zones."
+    "people", "2020 population of the tracts the link encumbers."];
+s = o.summary;
+v = string(s.Properties.VariableNames).';
+T = array2table([T; v, string(table2cell(s)).'], VariableNames=["item", "meaning"]);
 end
 
 function write_set(o)
@@ -157,11 +203,9 @@ if isfile(book)
     delete(book);
 end
 for k = 1:numel(names)
-    writetable(fit_cells(o.(names(k)), names(k)), book, Sheet=sheets(k));
+    writetable(fit_cells(o.(names(k)), names(k)), book, Sheet=sheets(k), AutoFitWidth=false);   % long lists would pass Excel's widest column
 end
-s = rows2vars(o.summary);
-s.Properties.VariableNames = ["item", "value"];
-writetable(s, book, Sheet="Summary");
+writetable(o.read_me, book, Sheet="Read me", AutoFitWidth=false);
 end
 
 function T = fit_cells(T, name)

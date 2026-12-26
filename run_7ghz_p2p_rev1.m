@@ -300,8 +300,10 @@ if ~isempty(s.part7_zone_type)
     try
         args = sheet_args(s);
         links = read_p2p_links_rev1([], s.workbook, args{:});
+        [~, wb_name, wb_ext] = fileparts(s.workbook);
         out = part7_encumbrance_workbook_rev1([], s.rev_folder, links, zone_type=s.part7_zone_type, ...
-            reliability=s.part7_reliability, mitigation_dB=s.part7_mitigation_dB, out_folder=s.part7_folder);
+            reliability=s.part7_reliability, mitigation_dB=s.part7_mitigation_dB, out_folder=s.part7_folder, ...
+            source=wb_name + wb_ext + " (SHA-256 " + extractBefore(wb_sha, 13) + "), matlab_single_entry " + result.pipeline_commit);
         result.part7 = vertcat(out.summary);
         fprintf("Encumbrance workbook: %s\n", s.part7_folder);
     catch err

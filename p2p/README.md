@@ -305,8 +305,11 @@ of settings. The workbook is the input for optimizing the order in which the lin
 - **Links:** one row for each link in the workbook, with the links that share a GMF number
   with it, and the tracts, people, urban areas, and PEAs it encumbers.
 
-Each entry in `link_gmf_numbers` is one link, written as its two GMF numbers: `A / B`. Each
-sheet is also a CSV file. They hold GMF numbers, so keep them private.
+- **Read me:** what each column means, the settings, and the totals.
+
+Each entry in `link_gmf_numbers` is one link, written as its two GMF numbers: `A / B`. The
+`also_move` columns list links that don't encumber the area but share a GMF number with one
+that does, so they have to move too. Each sheet is also a CSV file. They hold GMF numbers, so keep them private.
 
 ## Time and disk
 

@@ -1,0 +1,195 @@
+function out = part7_encumbrance_workbook_rev1(app, rev_folders, links, opts)
+%PART7_ENCUMBRANCE_WORKBOOK_REV1 Excel workbook of the links over each census tract, urban area, and PEA.
+%   out = PART7_ENCUMBRANCE_WORKBOOK_REV1([], rev_folders, links, zone_type="radial",
+%       reliability=50, mitigation_dB=0)
+%   Runs after part 2 and only reads the Rev folders. The workbook is the input to the
+%   optimization of the order in which the links move.
+%     rev_folders  one Rev folder, or the list that together holds the run
+%     links        the links table (read_p2p_links_rev1)
+%
+%   Rules, the same as part 4's (Nick, 2026-12-25)
+%     - A zone encumbers a census tract when it holds the tract's centroid, and an
+%       urban area when it holds the centroid of at least one of its tracts
+%     - A zone encumbers a PEA when it overlaps the PEA's area at all. So a PEA can
+%       have links that none of its tracts has
+%     - A link encumbers what either of its receivers' zones does
+%
+%   Name-value options
+%     zone_type, reliability, mitigation_dB  required; every combination is made.
+%                  zone_type is "radial", "radial_unfilled", or "convex"
+%     out_folder   default <first Rev folder>_part7, one subfolder for each
+%                  combination, <type>_<rel>pct_<miti>dB
+%     census       struct with tracts, ua, pea (tests)
+%     band_mhz     [7125 7400], for the links' in-band columns
+%
+%   Files in each subfolder: encumbrance.xlsx, and each sheet as a CSV file
+%     Census tracts  one row per tract, every tract in the census file: geo_id (11
+%                    digits, as text), latitude, longitude, population, pea_number,
+%                    urban_area_number, links, link_gmf_numbers, study_link_ids
+%     Urban areas    one row per urban area, most populated first
+%     PEAs           one row per PEA, most populated first
+%     Links          one row per workbook link: its GMF numbers, the links that share
+%                    one and so move with it, and how many tracts, urban areas, and
+%                    PEAs it encumbers
+%   links counts links. link_gmf_numbers has one entry per link, "A / B", with "; "
+%   between links: the GMF numbers of its transmitters at ends A and B, since both ends
+%   move. study_link_ids is in the same order. A cell over Excel's 32,767
+%   characters points to the CSV file. The files hold GMF numbers: keep them private.
+%
+%   Returns a struct array, one per combination: tracts, urban_areas, peas, links,
+%   summary, folder. comparison.csv in out_folder has every summary.
+%
+%   Errors: p2p:Part7Inputs, and those of p4_link_table_rev1 and s5_read_rev_zones_rev2.
+%
+%   Built-ins: sparse products, find, sortrows, compose, writetable. The zone tests are
+%   part 4's (s5_tract_zone_rev1, p4_members_in_zone_rev1, p4_zone_overlap_rev1).
+%
+%   DRAFT//PRE-DECISIONAL.
+
+arguments
+    app
+    rev_folders (:, 1) string {mustBeFolder, mustBeNonempty}
+    links table
+    opts.zone_type (1, :) string {mustBeMember(opts.zone_type, ["convex", "radial", "radial_unfilled"]), mustBeNonempty}
+    opts.reliability (1, :) double {mustBeNonempty}
+    opts.mitigation_dB (1, :) double {mustBeNonempty}
+    opts.out_folder (1, 1) string = ""
+    opts.census struct = struct([])
+    opts.band_mhz (1, 2) double = [7125 7400]
+end
+if ~all(isfield(opts, ["zone_type", "reliability", "mitigation_dB"]))
+    error("p2p:Part7Inputs", "Set zone_type, reliability, and mitigation_dB.");
+end
+rev_folders = strip(rev_folders, "right", filesep);
+if opts.out_folder == ""
+    opts.out_folder = rev_folders(1) + "_part7";
+end
+if any(startsWith(full_path(opts.out_folder) + filesep, arrayfun(@full_path, rev_folders) + filesep))
+    error("p2p:Part7Inputs", "out_folder can't be inside a Rev folder: every subfolder there is read as a site.");
+end
+K = p4_link_table_rev1(links, opts.band_mhz);
+c = opts.census;
+if isempty(c)
+    c = p4_load_census_rev1();
+end
+if numel(unique(c.tracts(:, 1))) ~= size(c.tracts, 1)
+    error("p2p:Part7Inputs", "The tract array has repeated geo IDs.");
+end
+
+[t, r, m] = ndgrid(1:numel(opts.zone_type), 1:numel(opts.reliability), 1:numel(opts.mitigation_dB));
+out = cell(numel(t), 1);
+for k = 1:numel(t)                                            % a few combinations
+    t0 = tic;
+    type = opts.zone_type(t(k));
+    rel = opts.reliability(r(k));
+    miti = opts.mitigation_dB(m(k));
+    o = one_set(s5_read_rev_zones_rev2(rev_folders, type, rel, miti), K, c);
+    o.summary = [table(type, rel, miti, VariableNames=["zone_type", "reliability", "mitigation_dB"]), o.summary];
+    o.folder = fullfile(opts.out_folder, type + "_" + compose("%g", rel) + "pct_" + compose("%g", miti) + "dB");
+    write_set(o);
+    s = o.summary;
+    show(app, sprintf("Part 7, %s, %g%%, %g dB: links over %d of %d tracts, %d of %d urban areas, and %d of %d PEAs, %.0f s.", type, rel, miti, ...
+        s.tracts_encumbered, s.tracts, s.urban_areas_encumbered, s.urban_areas, s.peas_encumbered, s.peas, toc(t0)));
+    out{k} = o;
+end
+out = vertcat(out{:});
+writetable(vertcat(out.summary), fullfile(opts.out_folder, "comparison.csv"), QuoteStrings="all");
+end
+
+% ------------------------------------------------------------------------
+function o = one_set(zones, K, c)
+n = height(zones);
+[found, at] = ismember(extractBefore(zones.zone_id, strlength(zones.zone_id) - 1), K.study_link_id);
+if ~all(found)
+    error("p2p:Part7Inputs", "%d receiver(s) have no row in the links table.", nnz(~found));
+end
+link_zone = sparse(1:n, at, 1, n, height(K));                 % zones by links
+geo = c.tracts(:, 1);
+pop = c.tracts(:, 4);
+tz = s5_tract_zone_rev1(zones.polygon, c.tracts(:, 2), c.tracts(:, 3));
+tract_hit = double(tz) * link_zone > 0;                       % areas by links, from either receiver
+ua_hit = double(p4_members_in_zone_rev1(c.ua, geo, pop, tz) > 0) * link_zone > 0;
+pea_hit = double(p4_zone_overlap_rev1(zones.polygon, c.pea(:, 3)) > 0) * link_zone > 0;
+
+both = [K.gmf_a, K.gmf_b];
+both(both == "") = "(none)";
+txt = both(:, 1) + " / " + both(:, 2);
+o.tracts = [table(compose("%011d", geo), c.tracts(:, 2), c.tracts(:, 3), pop, c.tracts(:, 6), c.tracts(:, 5), ...
+    VariableNames=["geo_id", "latitude", "longitude", "population", "pea_number", "urban_area_number"]), lists(tract_hit, txt, K)];
+o.urban_areas = area_rows(c.ua, 14, "urban_area", ua_hit, txt, K);   % column 14: the published count
+o.peas = area_rows(c.pea, 4, "pea", pea_hit, txt, K);
+o.links = table(K.study_link_id, K.gmf_a, K.gmf_b, K.shares_with, K.a_mhz, K.b_mhz, K.a_in_band, K.b_in_band, ...
+    full(sum(link_zone, 1)).', full(sum(tract_hit, 1)).', full(pop.' * tract_hit).', full(sum(ua_hit, 1)).', full(sum(pea_hit, 1)).', ...
+    VariableNames=["study_link_id", "gmf_number_a", "gmf_number_b", "shares_gmf_number_with", "a_transmit_mhz", "b_transmit_mhz", ...
+    "a_transmits_in_band", "b_transmits_in_band", "receivers_simulated", "tracts", "people", "urban_areas", "peas"]);
+any_of = @(T) nnz(T.links > 0);
+o.summary = table(n, height(K), nnz(any(link_zone, 1)), nnz(o.links.peas > 0), height(o.tracts), any_of(o.tracts), ...
+    height(o.urban_areas), any_of(o.urban_areas), height(o.peas), any_of(o.peas), VariableNames=["receivers", "links_in_workbook", ...
+    "links_simulated", "links_over_a_pea", "tracts", "tracts_encumbered", "urban_areas", "urban_areas_encumbered", "peas", "peas_encumbered"]);
+end
+
+function T = area_rows(cells, pop_col, kind, hit, txt, K)
+% One row per area, most populated first
+T = table(cell2mat(cells(:, 2)), string(cells(:, 1)), cell2mat(cells(:, pop_col)), VariableNames=[kind + "_number", kind + "_name", "population"]);
+[T, i] = sortrows(T, [3 1], ["descend", "ascend"]);
+T = [T, lists(hit(i, :), txt, K)];
+end
+
+function T = lists(hit, txt, K)
+% The links of each row of hit, in the workbook's order
+[l, a] = find(hit.');
+n = size(hit, 1);
+T = table(full(sum(hit, 2)), p4_join_by_rev1(txt(l), a, n), p4_join_by_rev1(K.study_link_id(l), a, n), ...
+    VariableNames=["links", "link_gmf_numbers", "study_link_ids"]);
+end
+
+function write_set(o)
+if ~isfolder(o.folder)
+    mkdir(o.folder);
+end
+names = ["tracts", "urban_areas", "peas", "links"];
+sheets = ["Census tracts", "Urban areas", "PEAs", "Links"];
+for f = names                                                 % the CSV files first: they're complete whatever Excel holds
+    writetable(o.(f), fullfile(o.folder, "encumbrance_" + f + ".csv"), QuoteStrings="all");
+end
+book = fullfile(o.folder, "encumbrance.xlsx");
+if isfile(book)
+    delete(book);
+end
+for k = 1:numel(names)
+    writetable(fit_cells(o.(names(k)), names(k)), book, Sheet=sheets(k));
+end
+s = rows2vars(o.summary);
+s.Properties.VariableNames = ["item", "value"];
+writetable(s, book, Sheet="Summary");
+end
+
+function T = fit_cells(T, name)
+% Excel holds 32,767 characters in a cell; point to the CSV instead of cutting
+for v = string(T.Properties.VariableNames)
+    if isstring(T.(v))
+        long = strlength(T.(v)) > 32767;
+        if any(long)
+            warning("p2p:Part7Cell", "%d cell(s) of %s are too long for Excel; encumbrance_%s.csv has them.", nnz(long), v, name);
+            T.(v)(long) = "Too long for Excel: see the CSV file";
+        end
+    end
+end
+end
+
+function p = full_path(p)
+% Absolute path from MATLAB's current folder
+f = java.io.File(char(p));
+if ~f.isAbsolute()
+    f = java.io.File(char(fullfile(pwd, p)));
+end
+p = string(f.getCanonicalPath());
+end
+
+function show(app, msg)
+if isempty(app) || isnumeric(app)
+    disp(msg);
+else
+    disp_TextArea_PastText(app, msg);
+end
+end

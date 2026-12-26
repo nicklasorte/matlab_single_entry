@@ -340,6 +340,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part4_zone_type", "radial", ...
                 "part4_reliability", 50, "part4_mitigation_dB", 0, "part4_folder", fullfile(rev, "p4")), "p2pRun:Settings");
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50), "p2pRun:Settings");
+            tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part7_zone_type", "radial"), "p2pRun:Settings");
             tc.verifyError(@() tc.run_runner("workbook", wb, "rev_folder", rev, "part6_reliability", 50, "part6_mitigation_dB", 0, ...
                 "part6_folder", fullfile(rev, "p6")), "p2pRun:Settings");
             for bad = {{"part6_channels_mhz", 300}, {"part6_channels_mhz", [25 25]}, {"part6_channels_mhz", [7000 7150]}, {"part6_step_mhz", 0}, {"part6_range_mhz", [7225 7125]}, {"part6_range_mhz", [7000 7225]}, {"part6_compare_dB", [40 45]}, ...
@@ -366,7 +367,11 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true, ...
                 "part4_zone_type", "radial", "part4_reliability", 50, "part4_mitigation_dB", [0 10], ...
                 "part6_reliability", 50, "part6_mitigation_dB", 0, "part6_channels_mhz", [7125 7225; 7200 7300], "part6_compare_dB", [], ...
-                "part6_range_mhz", [7200 7300; 7300 7400]);
+                "part6_range_mhz", [7200 7300; 7300 7400], "part7_zone_type", "radial", "part7_reliability", 50, "part7_mitigation_dB", 0);
+            % Part 7: the same encumbered PEAs as part 4, from one receiver
+            tc.verifyEqual([r.part7.receivers, r.part7.peas], [1 416]);
+            tc.verifyEqual(r.part7.peas_encumbered, r.part4.peas_with_zones(r.part4.mitigation_dB == 0));
+            tc.verifyTrue(isfile(fullfile(tc.Tmp, "Rev8_part7", "radial_50pct_0dB", "encumbrance.xlsx")));
             % Part 6: with and without the fill, one limit case (no 45 dB comparison) for the one receiver, with its figures
             tc.verifyEqual(r.part6.zone_type, ["radial"; "radial_unfilled"]);
             tc.verifyEqual(r.part6.receivers, [1; 1]);
@@ -441,6 +446,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyTrue(r2.step5_match, "a recreated step 5 didn't match the reference");
             % It repeats part 4, the KML files, and part 5 too, with the same results
             tc.verifyEqual(r2.part4, r.part4);
+            tc.verifyEqual(r2.part7, r.part7);
             tc.verifyEqual(height(r2.kml), 3);
             tc.verifyEqual(r2.part5.receivers, 1);
             tc.verifyEqual(r2.part6_range, r.part6_range);

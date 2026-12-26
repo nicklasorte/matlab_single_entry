@@ -283,6 +283,31 @@ marked `close-in check` could still get interference from a base station closer 
 points (`low_confidence`), and `summary.csv` also gives the free counts without those
 zones. Each set of channels and limits has its own folder. The lists hold GMF numbers, so keep them private.
 
+## Links over each census tract, urban area, and PEA (part 7)
+
+Set `part7_zone_type`, `part7_reliability`, and `part7_mitigation_dB` in the runner, or call
+part 7 on finished Rev folders. It needs part 2's zones:
+
+```matlab
+links = read_p2p_links_rev1([], "links.xlsx");
+out = part7_encumbrance_workbook_rev1([], rev_folder, links, ...
+    zone_type="radial", reliability=50, mitigation_dB=0);
+```
+
+It writes `encumbrance.xlsx` to `<rev_folder>_part7`, in one subfolder for each combination
+of settings. The workbook is the input for optimizing the order in which the links move:
+
+- **Census tracts:** one row for each tract in the census file, by geo ID, with the links
+  whose zone holds the tract's centroid.
+- **Urban areas:** one row for each urban area, most populated first.
+- **PEAs:** one row for each of the 416 PEAs, most populated first. A zone that crosses a
+  PEA's edge encumbers it even when it holds none of its tracts, as in part 4.
+- **Links:** one row for each link in the workbook, with the links that share a GMF number
+  with it, and the tracts, people, urban areas, and PEAs it encumbers.
+
+Each entry in `link_gmf_numbers` is one link, written as its two GMF numbers: `A / B`. Each
+sheet is also a CSV file. They hold GMF numbers, so keep them private.
+
 ## Time and disk
 
 With `tf_itm_dll = false`, path loss uses

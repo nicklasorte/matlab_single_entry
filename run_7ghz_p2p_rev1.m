@@ -41,6 +41,11 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        the free channels in each PEA, in part6_folder (default
 %        <rev_folder>_part6). It uses the saved path loss.
 %
+%    12. Optional, when part7_zone_type, part7_reliability, and
+%        part7_mitigation_dB are set: part 7 (part7_encumbrance_workbook_rev1),
+%        an Excel workbook of the links over each census tract, urban area, and
+%        PEA, in part7_folder (default <rev_folder>_part7).
+%
 %   To recreate someone else's run, set handoff_folder to the folder they
 %   sent: their links workbook, run_settings.csv (the exact code commit and
 %   every setting), and reference_summary.csv (their results). Nothing else
@@ -115,6 +120,11 @@ s.part6_limits        = [];             % rows of low MHz, high MHz, dBm/MHz out
 s.part6_compare_dB    = 45;             % a second case, this many dB down outside a channel, inside the band; [] for none
 s.part6_range_mhz     = [7125 7225];    % count the PEAs, and their share of the population, with all of this range free; rows for several, [] for none
 s.part6_folder        = "";             % "" puts the results in <rev_folder>_part6
+% Part 7 (optional; leave all three empty to skip it): workbook of the links over each tract, urban area, and PEA
+s.part7_zone_type     = strings(1, 0);  % "radial", "radial_unfilled", "convex", or several
+s.part7_reliability   = [];             % percent, for example 50
+s.part7_mitigation_dB = [];             % dB, for example 0
+s.part7_folder        = "";             % "" puts the workbook in <rev_folder>_part7
 % ----------------------------------------------------------------------------
 
 s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
@@ -123,7 +133,7 @@ s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
 s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), part6=table(), part6_range=table(), open_areas=table(), pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), part6=table(), part6_range=table(), open_areas=table(), part7=table(), pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
@@ -285,6 +295,20 @@ if ~isempty(s.part6_reliability)
         warning("p2pRun:Part6", "Part 6 failed; the results above are complete. %s", err.message);
     end
 end
+% 12. Part 7 (optional)
+if ~isempty(s.part7_zone_type)
+    try
+        args = sheet_args(s);
+        links = read_p2p_links_rev1([], s.workbook, args{:});
+        out = part7_encumbrance_workbook_rev1([], s.rev_folder, links, zone_type=s.part7_zone_type, ...
+            reliability=s.part7_reliability, mitigation_dB=s.part7_mitigation_dB, out_folder=s.part7_folder);
+        result.part7 = vertcat(out.summary);
+        fprintf("Encumbrance workbook: %s\n", s.part7_folder);
+    catch err
+        result.notes(end + 1, 1) = "Part 7 failed: " + err.message;
+        warning("p2pRun:Part7", "Part 7 failed; the results above are complete. %s", err.message);
+    end
+end
 result.status = "done";
 fprintf("Done: %d sites, results in %s\n", numel(unique(result.summary.data_label1)), s.rev_folder);
 end
@@ -352,6 +376,7 @@ s.code_folder = full_path(s.code_folder);
 % The parts treat every subfolder of the Rev folder as a site
 s = check_zone_settings(s, "step5", "Step 5");
 s = check_zone_settings(s, "part4", "Part 4");
+s = check_zone_settings(s, "part7", "Part 7");
 s = check_kml(s);
 s = check_part6(s);
 s.tf_part5 = logical(s.tf_part5);
@@ -359,7 +384,7 @@ if s.part5_folder == ""
     s.part5_folder = s.rev_folder + "_part5";
 end
 s.part5_folder = full_path(s.part5_folder);
-for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder", "part4_folder", "part5_folder", "part6_folder"]
+for f = ["code_folder", "terrain_folder", "step5_folder", "kml_folder", "part4_folder", "part5_folder", "part6_folder", "part7_folder"]
     if s.(f) ~= "" && startsWith(full_path(s.(f)) + filesep, s.rev_folder + filesep)
         error("p2pRun:Settings", "%s can't be inside rev_folder: every subfolder of a Rev folder is treated as a site.", f);
     end
@@ -622,7 +647,7 @@ end
 
 % ------------------------------------------------------------------------
 function s = check_zone_settings(s, part, label)
-% All three settings of step 5 or part 4, or none; the folder defaults to
+% All three settings of step 5, part 4, or part 7, or none; the folder defaults to
 % <rev_folder>_<part>
 f = part + ["_zone_type", "_reliability", "_mitigation_dB", "_folder"];
 s.(f(1)) = string(s.(f(1)));
@@ -895,7 +920,8 @@ function names = optional_settings()
 % Settings of the steps after part 2 that a handoff carries
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
     "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5", ...
-    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB", "part6_range_mhz"];
+    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB", "part6_range_mhz", ...
+    "part7_zone_type", "part7_reliability", "part7_mitigation_dB"];
 end
 
 function args = sheet_args(s)

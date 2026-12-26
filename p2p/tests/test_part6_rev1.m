@@ -397,7 +397,7 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
 
         function part4_takes_a_channel(tc)
             % Part 4's lists for channel 3's zones (Near only), and for channel 8, which
-            % nobody blocks: every PEA is then Day 1
+            % nobody blocks: then no PEA has a zone
             rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
             q = tc.part6(rev, "compare_dB", []);
             to = fullfile(tc.Tmp, "one_channel");
@@ -406,7 +406,7 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
             for k = 1:2
                 z = q.zones(q.zones.channel == ch(k), :);
                 [~] = evalc("o = part4_clearing_lists_rev1([], rev, tc.links(), zone_type=""radial"", reliability=50, mitigation_dB=0, census=tc.census(), zones=z, out_folder=to);");
-                tc.verifyEqual([o.summary.links_to_clear_peas, o.summary.day1_peas], want(k, :));
+                tc.verifyEqual([o.summary.links_to_clear_peas, o.summary.no_zone_peas], want(k, :));
             end
             tc.verifyError(@() part4_clearing_lists_rev1([], rev, tc.links(), zone_type="radial", reliability=50, mitigation_dB=0, ...
                 census=tc.census(), zones=z), "p2p:Part4Inputs");
@@ -474,6 +474,12 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(a.top.place, [1; 1; 1; 2]);
             back = readtable(fullfile(q.folder, "top_open_areas.csv"), TextType="string", Delimiter=",");
             tc.verifyEqual(back.population, a.top.population);
+            % Day 1 is 7125-7225 MHz free: Far and East, though only Far has no zone
+            back = readtable(fullfile(q.folder, "day1_peas.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual(back.area_name, ["Far"; "East"]);
+            tc.verifyEqual(back.day1_rank, [1; 2]);
+            back = readtable(fullfile(q.folder, "day1_urban_areas.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual([back.area_number, back.population], [12 30]);
             % One area for each test, and another range
             [~] = evalc("b = p6_open_areas_rev1([], o.folder, q.folder, top_n=1, range_mhz=[7225 7400]);");
             tc.verifyEqual(b.top.area_name, ["Ua1"; "Far"; "Near"]);

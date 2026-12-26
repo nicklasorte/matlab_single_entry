@@ -155,12 +155,12 @@ combination of settings:
   didn't already move.
 - **`urban_area_moves.csv` and `pea_moves.csv`:** the links in the order they
   move, with both GMF numbers.
-- **`day1_peas.csv`:** PEAs that no zone touches.
+- **`no_zone_peas.csv`:** PEAs that no zone touches.
 - **`zone_area_pairs.csv`:** one row for each zone and area, with the people and
   the share of the PEA in the zone.
-- **`day1_urban_areas.csv`:** urban areas that no zone meets.
+- **`no_zone_urban_areas.csv`:** urban areas that no zone meets.
 - **`receivers_without_zone.csv`:** receivers that hear 7125-7400 MHz but have no
-  zone in the run. While this list isn't empty, the Day 1 list and the people
+  zone in the run. While this list isn't empty, the no-zone lists and the people
   outside are upper limits.
 - **`links_to_check.csv`:** links that share a GMF number but not a path, or have
   no usable number.
@@ -170,7 +170,7 @@ combination of settings:
 A zone meets an urban area when it holds the centroid of at least one of its
 census tracts. It meets a PEA when it overlaps the PEA's area at all. Both ends
 of a link move, and the count is links. A receiver with no kept points has a 1 km
-circle as its zone. Day 1 covers only the receivers in the run, not other systems
+circle as its zone. The no-zone lists cover only the receivers in the run, not other systems
 in the band. The lists hold GMF numbers, so keep
 them private.
 
@@ -254,7 +254,9 @@ when both parts are on:
 out = p6_open_areas_rev1([], part4_set, part6_set, top_n=10);
 ```
 
-It writes `top_open_areas.csv`, `open_urban_areas.csv`, and `open_peas.csv`.
+It writes `top_open_areas.csv`, `open_urban_areas.csv`, `open_peas.csv`,
+`day1_urban_areas.csv`, and `day1_peas.csv`. A Day 1 area is one with all of
+7125-7225 MHz free and no link moved.
 
 For a table of areas against channels, with the number of links to move in each cell:
 

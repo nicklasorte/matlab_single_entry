@@ -29,7 +29,7 @@ function result = run_7ghz_p2p_rev1(varargin)
 %     9. Optional, when part4_zone_type, part4_reliability, and
 %        part4_mitigation_dB are set: part 4 (part4_clearing_lists_rev1), the
 %        links to move to clear each urban area and PEA, most people first, and
-%        the PEAs with no zone ("Day 1"), in part4_folder (default
+%        the PEAs with no zone, in part4_folder (default
 %        <rev_folder>_part4).
 %    10. Optional, when tf_part5 is true: part 5 (part5_zone_visuals_rev1),
 %        which stacks every zone with its main beam to north, compares front

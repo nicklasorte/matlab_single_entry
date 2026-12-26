@@ -14,7 +14,7 @@ function [order, link_rank] = p4_clearing_order_rev1(hit, population, number, gr
 %       links_to_clear  links to move to clear this area alone
 %       new_links       those that no earlier area already moved
 %       total_links     running total of new_links
-%       status          "day 1" (no zone), "needs moves", or "cleared by
+%       status          "no zone", "needs moves", or "cleared by
 %                       earlier moves"
 %
 %   Built-ins: sortrows, accumarray, cumsum. No loop: a link's rank is the
@@ -50,7 +50,7 @@ new_links = accumarray(moved(:), 1, [m, 1]);
 links_to_clear = links_to_clear(area_row);
 status = repmat("cleared by earlier moves", m, 1);
 status(new_links > 0) = "needs moves";
-status(links_to_clear == 0) = "day 1";
+status(links_to_clear == 0) = "no zone";
 order = table((1:m).', area_row, links_to_clear, new_links, cumsum(new_links), status, ...
     VariableNames=["rank", "area_row", "links_to_clear", "new_links", "total_links", "status"]);
 end

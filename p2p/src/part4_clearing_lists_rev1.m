@@ -1,5 +1,5 @@
 function out = part4_clearing_lists_rev1(app, rev_folders, links, opts)
-%PART4_CLEARING_LISTS_REV1 Links to move to clear each urban area and PEA, and the Day 1 PEAs.
+%PART4_CLEARING_LISTS_REV1 Links to move to clear each urban area and PEA, and those with no zone.
 %   out = PART4_CLEARING_LISTS_REV1(app, rev_folders, links, zone_type="radial",
 %       reliability=50, mitigation_dB=0)
 %   Runs after part 2 and before part 5. It only reads the Rev folders.
@@ -13,8 +13,10 @@ function out = part4_clearing_lists_rev1(app, rev_folders, links, opts)
 %       Bureau's published count.
 %     - Both ends of a link move, and the count is links (workbook rows). Links
 %       that share a GMF number move together.
-%     - "Day 1" PEAs have no zone, so 5G can deploy there without coordinating
-%       with these links. That says nothing about other systems in the band.
+%     - "No zone" PEAs have none on the whole band, so 5G can deploy there without
+%       coordinating with these links. That says nothing about other systems in the
+%       band. "Day 1" PEAs are the ones with 7125-7225 MHz free, which takes part 6's
+%       channels: p6_open_areas_rev1 lists them.
 %     - People are outside when their tract's centroid is outside every zone.
 %
 %   Name-value options
@@ -38,9 +40,9 @@ function out = part4_clearing_lists_rev1(app, rev_folders, links, opts)
 %     urban_area_order, pea_order    one row per area, in order
 %     urban_area_moves, pea_moves    one row per link, in the order it moves;
 %                         links that meet no area come last with no rank
-%     day1_peas, day1_urban_areas
+%     no_zone_peas, no_zone_urban_areas
 %     receivers_without_zone  receivers that hear band_mhz but have no zone in
-%                         these folders. While there are any, the Day 1 list and
+%                         these folders. While there are any, the no-zone lists and
 %                         the people outside are upper limits
 %     links_to_check      links that share a GMF number with a different path, or
 %                         have no usable number (such a link shares with nothing)
@@ -123,10 +125,10 @@ for k = 1:numel(t)                                            % a few combinatio
     o.summary = [table(type, rel, miti, VariableNames=["zone_type", "reliability", "mitigation_dB"]), o.summary];
     write_set(o);
     s = o.summary;
-    show(app, sprintf("Part 4, %s, %g%%, %g dB: %d Day 1 PEAs, %.1f%% of people outside every zone, %d links to clear every PEA, %.0f s.", ...
-        type, rel, miti, s.day1_peas, s.percent_outside, s.links_to_clear_peas, toc(t0)));
+    show(app, sprintf("Part 4, %s, %g%%, %g dB: %d PEAs with no zone, %.1f%% of people outside every zone, %d links to clear every PEA, %.0f s.", ...
+        type, rel, miti, s.no_zone_peas, s.percent_outside, s.links_to_clear_peas, toc(t0)));
     if s.in_band_receivers_without_zone > 0
-        show(app, sprintf("Part 4: %d of %d receivers that hear the band have no zone here, so Day 1 and the people outside are upper limits (receivers_without_zone.csv).", ...
+        show(app, sprintf("Part 4: %d of %d receivers that hear the band have no zone here, so the no-zone lists and the people outside are upper limits (receivers_without_zone.csv).", ...
             s.in_band_receivers_without_zone, s.in_band_receivers));
     end
     out{k} = o;
@@ -170,13 +172,13 @@ simulated = [full(sparse(at(is_a), 1, 1, L, 1)), full(sparse(at(~is_a), 1, 1, L,
 o.urban_area_moves = moves(ua_order, ua, ua_rank, ua_hit, K, at, is_a, simulated);
 o.pea_moves = moves(pea_order, pea, pea_rank, pea_hit, K, at, is_a, simulated);
 
-% Day 1
-d = o.pea_order(o.pea_order.status == "day 1", :);
-o.day1_peas = table((1:height(d)).', d.area_name, d.area_number, d.population, ...
-    VariableNames=["day1_rank", "pea_name", "pea_number", "population"]);
-d = o.urban_area_order(o.urban_area_order.status == "day 1", :);
-o.day1_urban_areas = table((1:height(d)).', d.area_name, d.area_number, d.population, ...
-    VariableNames=["day1_rank", "ua_name", "ua_number", "population"]);
+% Areas with no zone
+d = o.pea_order(o.pea_order.status == "no zone", :);
+o.no_zone_peas = table((1:height(d)).', d.area_name, d.area_number, d.population, ...
+    VariableNames=["rank", "pea_name", "pea_number", "population"]);
+d = o.urban_area_order(o.urban_area_order.status == "no zone", :);
+o.no_zone_urban_areas = table((1:height(d)).', d.area_name, d.area_number, d.population, ...
+    VariableNames=["rank", "ua_name", "ua_number", "population"]);
 
 % Receivers
 own = K.gmf_a(at);
@@ -212,12 +214,12 @@ outside = ~full(any(tz, 2));
 main = floor(geo / 1e9) <= 56;                                % 50 states and DC; the territories are 60 and up
 by = @(T, s) sum(T.population(T.status == s));
 o.summary = table(n, nnz(hears), height(o.receivers_without_zone), numel(unique(at)), L, nnz(any(hears, 2) & ~any(simulated, 2)), sum(pop), sum(pop(outside)), 100*sum(pop(outside))/sum(pop), nnz(outside), ...
-    100*sum(pop(outside & main))/sum(pop(main)), height(o.day1_peas), sum(o.day1_peas.population), ...
-    nnz(o.pea_order.status ~= "day 1"), nnz(~isnan(pea_rank)), nnz(o.urban_area_order.status ~= "day 1"), nnz(~isnan(ua_rank)), ...
+    100*sum(pop(outside & main))/sum(pop(main)), height(o.no_zone_peas), sum(o.no_zone_peas.population), ...
+    nnz(o.pea_order.status ~= "no zone"), nnz(~isnan(pea_rank)), nnz(o.urban_area_order.status ~= "no zone"), nnz(~isnan(ua_rank)), ...
     by(o.pea_order, "needs moves"), by(o.pea_order, "cleared by earlier moves"), nnz(pea_tracts > 0 & ~pea_hit), ...
     VariableNames=["receivers", "in_band_receivers", "in_band_receivers_without_zone", "links_simulated", ...
     "links_in_workbook", "in_band_links_without_zone", "population", "people_outside", "percent_outside", ...
-    "tracts_outside", "percent_outside_50_states_dc", "day1_peas", "day1_pea_population", "peas_with_zones", ...
+    "tracts_outside", "percent_outside_50_states_dc", "no_zone_peas", "no_zone_pea_population", "peas_with_zones", ...
     "links_to_clear_peas", "urban_areas_with_zones", "links_to_clear_urban_areas", "pea_population_needs_moves", ...
     "pea_population_cleared_by_earlier_moves", "pea_centroid_without_overlap"]);
 end
@@ -317,8 +319,8 @@ function write_set(o)
 if ~isfolder(o.folder)
     mkdir(o.folder);
 end
-names = ["zone_areas", "zone_area_pairs", "urban_area_order", "pea_order", "urban_area_moves", "pea_moves", "day1_peas", ...
-    "day1_urban_areas", "receivers_without_zone", "links_to_check", "summary"];
+names = ["zone_areas", "zone_area_pairs", "urban_area_order", "pea_order", "urban_area_moves", "pea_moves", "no_zone_peas", ...
+    "no_zone_urban_areas", "receivers_without_zone", "links_to_check", "summary"];
 for f = names
     writetable(o.(f), fullfile(o.folder, f + ".csv"), QuoteStrings="all");
 end
@@ -328,7 +330,7 @@ if isfile(book)
 end
 short = @(T) T(T.status == "needs moves", :);
 sheets = {"Summary", rows2vars(o.summary); "PEAs to clear", fit_cells(short(o.pea_order)); ...
-    "Urban areas to clear", fit_cells(short(o.urban_area_order)); "Day 1 PEAs", o.day1_peas; "PEA moves", o.pea_moves; ...
+    "Urban areas to clear", fit_cells(short(o.urban_area_order)); "PEAs with no zone", o.no_zone_peas; "PEA moves", o.pea_moves; ...
     "Urban area moves", o.urban_area_moves; "Zones", fit_cells(o.zone_areas); "Links to check", o.links_to_check};
 sheets{1, 2}.Properties.VariableNames = ["item", "value"];
 for k = 1:size(sheets, 1)

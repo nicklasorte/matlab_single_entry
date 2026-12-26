@@ -1,5 +1,5 @@
 function out = p6_open_areas_rev1(app, part4_folder, part6_folder, opts)
-%P6_OPEN_AREAS_REV1 The most populated urban areas and PEAs that no zone touches.
+%P6_OPEN_AREAS_REV1 The most populated urban areas and PEAs that no zone touches, and the Day 1 areas.
 %   out = P6_OPEN_AREAS_REV1([], part4_folder, part6_folder)
 %   out = P6_OPEN_AREAS_REV1([], part4_folder, part6_folder, top_n=25, range_mhz=[7125 7250])
 %
@@ -22,9 +22,13 @@ function out = p6_open_areas_rev1(app, part4_folder, part6_folder, opts)
 %     urban_areas, peas   every area that passes at least one test, most populated first:
 %                         area_name, area_number, population, rank_all (its place among
 %                         all areas of its type), no_zone, range_free, all_channels_free
+%     day1_peas, day1_urban_areas   the areas with range_mhz free, most populated first:
+%                         day1_rank, area_name, area_number, population. "Day 1" is the
+%                         areas where all of 7125-7225 MHz is free (Nick, 2026-12-25)
 %     top                 the top_n areas of each type for each test: area_type, test,
 %                         place, area_name, area_number, population, rank_all
-%   Files, in part6_folder: open_urban_areas.csv, open_peas.csv, top_open_areas.csv
+%   Files, in part6_folder: open_urban_areas.csv, open_peas.csv, top_open_areas.csv,
+%   day1_peas.csv, day1_urban_areas.csv
 %
 %   Errors: p2p:OpenAreas (a missing file, areas that differ between the folders, or
 %   channels that don't cover range_mhz).
@@ -45,6 +49,8 @@ if opts.range_mhz(2) <= opts.range_mhz(1)
 end
 out.urban_areas = open_areas(part4_folder, part6_folder, "urban_area", "ua_number", opts.range_mhz);
 out.peas = open_areas(part4_folder, part6_folder, "pea", "pea_number", opts.range_mhz);
+out.day1_urban_areas = day1(out.urban_areas);
+out.day1_peas = day1(out.peas);
 
 % The most populated ones for each test
 kinds = ["urban area", "PEA"];
@@ -66,8 +72,10 @@ out.top = vertcat(top{:});
 
 writetable(out.urban_areas, fullfile(part6_folder, "open_urban_areas.csv"), QuoteStrings="all");
 writetable(out.peas, fullfile(part6_folder, "open_peas.csv"), QuoteStrings="all");
+writetable(out.day1_urban_areas, fullfile(part6_folder, "day1_urban_areas.csv"), QuoteStrings="all");
+writetable(out.day1_peas, fullfile(part6_folder, "day1_peas.csv"), QuoteStrings="all");
 writetable(out.top, fullfile(part6_folder, "top_open_areas.csv"), QuoteStrings="all");
-show(app, sprintf("Open areas: %d urban areas (%.1f million people) and %d PEAs (%.1f million) have no zone; %d and %d have %s.", ...
+show(app, sprintf("Open areas: %d urban areas (%.1f million people) and %d PEAs (%.1f million) have no zone; %d and %d are Day 1 (%s).", ...
     nnz(out.urban_areas.no_zone), sum(out.urban_areas.population(out.urban_areas.no_zone))/1e6, ...
     nnz(out.peas.no_zone), sum(out.peas.population(out.peas.no_zone))/1e6, ...
     nnz(out.urban_areas.range_free), nnz(out.peas.range_free), range));
@@ -96,6 +104,12 @@ T = table(O.area_name, O.area_number, O.population, O.links_to_clear == 0, range
 T = sortrows(T, ["population", "area_number"], ["descend", "ascend"]);
 T = addvars(T, (1:height(T)).', After="population", NewVariableNames="rank_all");
 T = T(T.no_zone | T.range_free, :);
+end
+
+function T = day1(A)
+% The areas with the whole range free
+T = A(A.range_free, ["area_name", "area_number", "population"]);
+T = addvars(T, (1:height(T)).', Before=1, NewVariableNames="day1_rank");
 end
 
 function T = read(file)

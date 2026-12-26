@@ -1,5 +1,5 @@
 classdef test_part4_rev1 < matlab.unittest.TestCase
-    %TEST_PART4_REV1 Part 4: links to move to clear each urban area and PEA, and Day 1.
+    %TEST_PART4_REV1 Part 4: links to move to clear each urban area and PEA, and areas with no zone.
     %   Made-up zones, tracts, areas, and links. Laydown, [lat lon] in degrees:
     %     PEA 1 "Pea A" lat 0-10, lon 0-10     pop 900   PEA 3 "Pea C" lat 0-10, lon 20-30  pop 50
     %     PEA 2 "Pea B" lat 0-10, lon 10-20    pop 1000  PEA 4 "Pea D" lat 20-30, lon 0-10  pop 300
@@ -115,7 +115,7 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(p.links_to_clear, [2; 3; 0; 1]);
             tc.verifyEqual(p.new_links, [2; 2; 0; 1]);
             tc.verifyEqual(p.total_links, [2; 4; 4; 5]);
-            tc.verifyEqual(p.status, ["needs moves"; "needs moves"; "day 1"; "needs moves"]);
+            tc.verifyEqual(p.status, ["needs moves"; "needs moves"; "no zone"; "needs moves"]);
             tc.verifyEqual(p.gmf_numbers_to_move, ["DOI 1; DOI 2; DOI 3; DOI 4"; "DOI 5; DOI 6; DOI 7"; ""; "DOI 10; DOI 9"]);
             tc.verifyEqual(p.new_gmf_numbers, [4; 3; 0; 2]);
             % People outside: T4 and T5 (350 of 2250) at first. After L1 and L2, T1
@@ -124,15 +124,15 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(o.summary.percent_outside, 100*350/2250, AbsTol=1e-12);
             tc.verifyEqual(o.summary.percent_outside_50_states_dc, 100*50/1950, AbsTol=1e-12);
             tc.verifyEqual(p.percent_outside_after, 100*[1950; 2250; 2250; 2250]/2250, AbsTol=1e-9);
-            % Day 1
-            tc.verifyEqual(o.day1_peas.pea_name, "Pea D");
-            tc.verifyEqual(o.summary.day1_pea_population, 300);
+            % No zone on the whole band
+            tc.verifyEqual(o.no_zone_peas.pea_name, "Pea D");
+            tc.verifyEqual(o.summary.no_zone_pea_population, 300);
             % Urban areas by the published count: C 1000, B 700, A 500, D 300
             u = o.urban_area_order;
             tc.verifyEqual(u.area_name, ["Ua C"; "Ua B"; "Ua A"; "Ua D"]);
             tc.verifyEqual(u.links_to_clear, [1; 3; 1; 0]);          % B: L1, L3, and L4
             tc.verifyEqual(u.new_links, [1; 3; 0; 0]);
-            tc.verifyEqual(u.status, ["needs moves"; "needs moves"; "cleared by earlier moves"; "day 1"]);
+            tc.verifyEqual(u.status, ["needs moves"; "needs moves"; "cleared by earlier moves"; "no zone"]);
         end
 
         function moves_list(tc)
@@ -205,7 +205,7 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             back = readtable(fullfile(o.folder, "pea_order.csv"), TextType="string", Delimiter=",");
             tc.verifyEqual(back.gmf_numbers_to_move(1), "DOI 1; DOI 2; DOI 3; DOI 4");
             tc.verifyEqual(sheetnames(fullfile(o.folder, "clearing_lists.xlsx")), ["Summary"; "PEAs to clear"; ...
-                "Urban areas to clear"; "Day 1 PEAs"; "PEA moves"; "Urban area moves"; "Zones"; "Links to check"]);
+                "Urban areas to clear"; "PEAs with no zone"; "PEA moves"; "Urban area moves"; "Zones"; "Links to check"]);
             x = readtable(fullfile(o.folder, "clearing_lists.xlsx"), Sheet="PEAs to clear", TextType="string");
             tc.verifyEqual(x.area_name, ["Pea B"; "Pea A"; "Pea C"]);
             tc.verifyError(@() part4_clearing_lists_rev1([], f, tc.links(), zone_type="radial", reliability=50, mitigation_dB=0, ...
@@ -219,11 +219,11 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             z = tc.zone_list();
             f = tc.rev(7, z(6, :), z.label(6));
             [~] = evalc("o = part4_clearing_lists_rev1([], f, links(6, :), zone_type=""radial"", reliability=50, mitigation_dB=0, census=tc.census());");
-            tc.verifyEqual([o.summary.day1_peas, o.summary.links_to_clear_peas], [4 0]);
+            tc.verifyEqual([o.summary.no_zone_peas, o.summary.links_to_clear_peas], [4 0]);
             tc.verifyEqual(o.pea_order.gmf_numbers_to_move, strings(4, 1));
             f = tc.rev(8, z(1, :), z.label(1));
             [~] = evalc("o = part4_clearing_lists_rev1([], f, links(1, :), zone_type=""radial"", reliability=50, mitigation_dB=0, census=tc.census());");
-            tc.verifyEqual([o.summary.day1_peas, o.summary.links_to_clear_peas], [3 1]);
+            tc.verifyEqual([o.summary.no_zone_peas, o.summary.links_to_clear_peas], [3 1]);
             tc.verifyEqual(o.pea_order.gmf_numbers_to_move(2), "DOI 1; DOI 2");   % Pea A is second
         end
 
@@ -362,7 +362,7 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
                 t = s5_encumbrance_tables_rev1(s5_tract_zone_rev1(z.polygon(left), c.tracts(:, 2), c.tracts(:, 3)), z.label(left), c);
                 if q == 0
                     tc.verifyEqual(t.summary.uncovered_population, o.summary.people_outside);
-                    hit = o.urban_area_order.area_name(o.urban_area_order.status ~= "day 1");
+                    hit = o.urban_area_order.area_name(o.urban_area_order.status ~= "no zone");
                     tc.verifyEqual(sort(t.urban_area.ua_name(t.urban_area.zone_ids ~= "")), sort(hit));
                 else
                     done = o.urban_area_order.area_name(1:q);

@@ -365,13 +365,17 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "step5_zone_type", ["convex", "radial"], "step5_reliability", 50, "step5_mitigation_dB", [0 10], ...
                 "kml_reliability", 50, "kml_mitigation_dB", 10, "tf_part5", true, ...
                 "part4_zone_type", "radial", "part4_reliability", 50, "part4_mitigation_dB", [0 10], ...
-                "part6_reliability", 50, "part6_mitigation_dB", 0, "part6_channels_mhz", [7125 7150; 7200 7300], "part6_compare_dB", [], ...
-                "part6_range_mhz", [7200 7300; 7125 7225]);
+                "part6_reliability", 50, "part6_mitigation_dB", 0, "part6_channels_mhz", [7125 7225; 7200 7300], "part6_compare_dB", [], ...
+                "part6_range_mhz", [7200 7300; 7300 7400]);
             % Part 6: with and without the fill, one limit case (no 45 dB comparison) for the one receiver, with its figures
             tc.verifyEqual(r.part6.zone_type, ["radial"; "radial_unfilled"]);
             tc.verifyEqual(r.part6.receivers, [1; 1]);
-            % Free ranges: two for each zone type; no channels cover 7125-7225 MHz here
-            tc.verifyEqual(r.part6_range.low_mhz, [7200; 7125; 7200; 7125]);
+            % Free ranges: two for each zone type; no channels cover 7300-7400 MHz here
+            % Open areas: 10 for each of 2 tests, 2 area types, and 2 zone types
+            tc.verifyEqual(height(r.open_areas), 80);
+            tc.verifyEqual(r.open_areas.place(1:10), (1:10).');
+            tc.verifyTrue(all(diff(r.open_areas.population(1:10)) <= 0));
+            tc.verifyEqual(r.part6_range.low_mhz, [7200; 7300; 7200; 7300]);
             tc.verifyEqual(isnan(r.part6_range.peas_range_free), logical([0; 1; 0; 1]));
             p6 = dir(fullfile(tc.Tmp, "Rev8_part6", "custom_*_limits_radial_50pct_0dB"));
             tc.assertNumElements(p6, 1);
@@ -438,6 +442,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(height(r2.kml), 3);
             tc.verifyEqual(r2.part5.receivers, 1);
             tc.verifyEqual(r2.part6_range, r.part6_range);
+            tc.verifyEqual(r2.open_areas(:, 2:end), r.open_areas(:, 2:end));
             tc.verifyEqual(r2.part6, r.part6);           % one case: the handoff kept part6_compare_dB = []
             % The same settings on another links list: it runs, with nothing to compare
             wb2 = tc.workbook(fullfile(tc.Tmp, "wb2"), 7175);

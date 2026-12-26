@@ -123,7 +123,7 @@ s.stop_after    = "";         % "", "code", or "rev_folder" (tests)
 s.step5_reference = "";       % reference_step5.csv from a handoff (set by read_handoff)
 s = apply_overrides(s, varargin);
 result = struct(status="started", rev_folder="", summary=table(), match=missing, differences=table(), ...
-    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), part6=table(), part6_range=table(), pipeline_commit="", notes=strings(0, 1));
+    step5=table(), step5_match=missing, kml=table(), part4=table(), part5=table(), part6=table(), part6_range=table(), open_areas=table(), pipeline_commit="", notes=strings(0, 1));
 
 % 1. Handoff, settings, and the computer
 ref_file = "";
@@ -279,6 +279,7 @@ if ~isempty(s.part6_reliability)
             result.part6_range = p6_free_range_rev1([], vertcat(out.folder), s.part6_range_mhz);
         end
         fprintf("Channel lists: %s\n", s.part6_folder);
+        result.open_areas = open_areas(s, out);
     catch err
         result.notes(end + 1, 1) = "Part 6 failed: " + err.message;
         warning("p2pRun:Part6", "Part 6 failed; the results above are complete. %s", err.message);
@@ -289,6 +290,30 @@ fprintf("Done: %d sites, results in %s\n", numel(unique(result.summary.data_labe
 end
 
 % ========================================================================
+function T = open_areas(s, out)
+% The most populated urban areas and PEAs with no zone, and with 7125-7225 MHz free, for
+% each part 6 set at the limits that part 4 also made. Channels that don't cover that
+% range are skipped
+T = table();
+for q = out.'                                                 % a few sets
+    f = fullfile(s.part4_folder, q.zone_type + "_" + compose("%g", q.reliability) + "pct_" + compose("%g", q.mitigation_dB) + "dB");
+    if q.name ~= "limits" || s.part4_folder == "" || ~isfolder(f)
+        continue
+    end
+    try
+        a = p6_open_areas_rev1([], f, q.folder);
+    catch err
+        if err.identifier ~= "p2p:OpenAreas"
+            rethrow(err)
+        end
+        fprintf("No list of open areas: %s\n", err.message);
+        continue
+    end
+    [~, name, ext] = fileparts(q.folder);
+    T = [T; addvars(a.top, repmat(name + ext, height(a.top), 1), Before=1, NewVariableNames="set_folder")]; %#ok<AGROW>
+end
+end
+
 function s = apply_overrides(s, args)
 if mod(numel(args), 2) ~= 0
     error("p2pRun:Settings", "Overrides come as name-value pairs.");

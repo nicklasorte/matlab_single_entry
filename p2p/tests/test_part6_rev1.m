@@ -414,6 +414,42 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
                 census=tc.census(), zones=z, out_folder=to), "p2p:Part4Inputs");
         end
 
+        function open_areas(tc)
+            % As in channels_and_areas. Whole band: the zone (10 km) meets Near and East and
+            % holds T1 and T2, so only Far has no zone, and no urban area does. Channels 3 and
+            % 4 reach 9 km at most: they meet Near, and hold T1 (Ua1) but not T2 (Ua2). So
+            % 7125-7225 is free in Far (50 people), East (5), and Ua2 (30), and 7225-7400 in
+            % every area
+            rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
+            q = tc.part6(rev, "compare_dB", []);
+            o.folder = fullfile(tc.Tmp, "p4");                % part 4's columns that it reads
+            mkdir(o.folder);
+            cols = ["area_name", "area_number", "population", "links_to_clear"];
+            writetable(table(["Near"; "Far"; "East"], [1; 3; 2], [120; 50; 5], [1; 0; 1], VariableNames=cols), fullfile(o.folder, "pea_order.csv"));
+            writetable(table(["Ua1"; "Ua2"], [11; 12], [90; 30], [1; 1], VariableNames=cols), fullfile(o.folder, "urban_area_order.csv"));
+            [~] = evalc("a = p6_open_areas_rev1([], o.folder, q.folder);");
+            tc.verifyEqual(a.peas.area_name, ["Far"; "East"]);
+            tc.verifyEqual(a.peas.no_zone, [true; false]);
+            tc.verifyEqual(a.peas.range_free, [true; true]);
+            tc.verifyEqual(a.peas.rank_all, [2; 3]);          % Near, with 120, is first
+            tc.verifyEqual(a.urban_areas.area_name, "Ua2");
+            tc.verifyFalse(a.urban_areas.no_zone);
+            tc.verifyTrue(a.urban_areas.range_free);
+            tc.verifyEqual(a.top.area_type, ["urban area"; "PEA"; "PEA"; "PEA"]);
+            tc.verifyEqual(a.top.test, ["7125-7225 MHz free"; "no zone"; "7125-7225 MHz free"; "7125-7225 MHz free"]);
+            tc.verifyEqual(a.top.area_name, ["Ua2"; "Far"; "Far"; "East"]);
+            tc.verifyEqual(a.top.place, [1; 1; 1; 2]);
+            back = readtable(fullfile(q.folder, "top_open_areas.csv"), TextType="string", Delimiter=",");
+            tc.verifyEqual(back.population, a.top.population);
+            % One area for each test, and another range
+            [~] = evalc("b = p6_open_areas_rev1([], o.folder, q.folder, top_n=1, range_mhz=[7225 7400]);");
+            tc.verifyEqual(b.top.area_name, ["Ua1"; "Far"; "Near"]);
+            tc.verifyError(@() p6_open_areas_rev1([], o.folder, q.folder, range_mhz=[7125 7160]), "p2p:OpenAreas");
+            tc.verifyError(@() p6_open_areas_rev1([], tc.Tmp, q.folder), "p2p:OpenAreas");
+            writetable(table("Ua1", 11, 90, 1, VariableNames=cols), fullfile(o.folder, "urban_area_order.csv"));   % not the same areas
+            tc.verifyError(@() p6_open_areas_rev1([], o.folder, q.folder), "p2p:OpenAreas");
+        end
+
         function close_in_check(tc)
             % Free-space loss at 1 km and 7125 MHz is 32.45 + 77.06 = 109.5 dB. The
             % required 150 dB less 55 dB is 95, which is met at 10^((95 - 109.5)/20) = 0.19 km

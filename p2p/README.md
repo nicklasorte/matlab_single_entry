@@ -246,6 +246,16 @@ T = p6_free_range_rev1([], rev_folder + "_part6", [7125 7225]);
 It writes `free_range.csv`, and `free_range_peas.csv` with each PEA. A PEA counts with all
 of its people.
 
+To list the most populated urban areas and PEAs that no zone touches, and those with
+7125-7225 MHz free, use a set of part 4 and the matching set of part 6. The runner does this
+when both parts are on:
+
+```matlab
+out = p6_open_areas_rev1([], part4_set, part6_set, top_n=10);
+```
+
+It writes `top_open_areas.csv`, `open_urban_areas.csv`, and `open_peas.csv`.
+
 Channels that don't overlap a receiver depend on how much power a base station may
 emit outside its channel, so always give the limit with the number. When a receiver's
 band ends exactly at a channel's edge, the receiver's own filter matters more. There are

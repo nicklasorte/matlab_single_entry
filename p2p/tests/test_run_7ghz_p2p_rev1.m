@@ -370,11 +370,12 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             % Part 6: with and without the fill, one limit case (no 45 dB comparison) for the one receiver, with its figures
             tc.verifyEqual(r.part6.zone_type, ["radial"; "radial_unfilled"]);
             tc.verifyEqual(r.part6.receivers, [1; 1]);
-            % Free ranges: two for each zone type; no channels cover 7300-7400 MHz here
-            % Open areas: 10 for each of 2 tests, 2 area types, and 2 zone types
-            tc.verifyEqual(height(r.open_areas), 80);
+            % Open areas: 10 for each of 2 tests and 2 area types. Only the radial set, which
+            % part 4 made too
+            tc.verifyEqual(height(r.open_areas), 40);
             tc.verifyEqual(r.open_areas.place(1:10), (1:10).');
             tc.verifyTrue(all(diff(r.open_areas.population(1:10)) <= 0));
+            % Free ranges: two for each zone type; no channels cover 7300-7400 MHz here
             tc.verifyEqual(r.part6_range.low_mhz, [7200; 7300; 7200; 7300]);
             tc.verifyEqual(isnan(r.part6_range.peas_range_free), logical([0; 1; 0; 1]));
             p6 = dir(fullfile(tc.Tmp, "Rev8_part6", "custom_*_limits_radial_50pct_0dB"));

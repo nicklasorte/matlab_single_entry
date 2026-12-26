@@ -413,14 +413,25 @@ receivers = accumarray(row, 1, [m*C, 1]);
 overlap = accumarray(row, double(over(z)), [m*C, 1]) > 0;
 sure = accumarray(row, double(~low(z)), [m*C, 1]) > 0;
 links = accumarray(u(:, 1), 1, [m*C, 1]);
+group = K.group(R.link_row(r(z)));                            % links that share a GMF number move together
+in_group = accumarray(K.group, 1);
+to_clear = group_links(row, group, in_group, m*C);
+at = over(z);
+to_clear_overlap = group_links(row(at), group(at), in_group, m*C);
 ends = [K.gmf_a, K.gmf_b];
 ends(ends == "") = "no GMF number";
 gmf = p4_join_by_rev1(ends(u(:, 2), 1) + "; " + ends(u(:, 2), 2), u(:, 1), m*C);
 i = repelem((1:m).', C);
 j = repmat((1:C).', m, 1);
-T = table(A.number(i), A.name(i), A.population(i), j, edges(j, 1), edges(j, 2), receivers == 0, ~overlap, receivers > 0 & ~sure, receivers, links, gmf, ...
+T = table(A.number(i), A.name(i), A.population(i), j, edges(j, 1), edges(j, 2), receivers == 0, ~overlap, receivers > 0 & ~sure, receivers, links, to_clear, to_clear_overlap, gmf, ...
     VariableNames=["number", "name", "population", "channel", "low_mhz", "high_mhz", "free", "free_overlap_only", ...
-    "low_confidence_only", "receivers_blocking", "links_blocking", "gmf_numbers"]);
+    "low_confidence_only", "receivers_blocking", "links_blocking", "links_to_clear", "links_to_clear_overlap", "gmf_numbers"]);
+end
+
+function n = group_links(row, group, in_group, rows)
+% Links in the groups that each row needs, each group once
+v = unique([row(:), group(:)], "rows");
+n = accumarray(v(:, 1), reshape(in_group(v(:, 2)), [], 1), [rows, 1]);
 end
 
 function T = area_table(cells, pop_col)

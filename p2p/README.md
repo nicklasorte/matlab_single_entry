@@ -256,6 +256,15 @@ out = p6_open_areas_rev1([], part4_set, part6_set, top_n=10);
 
 It writes `top_open_areas.csv`, `open_urban_areas.csv`, and `open_peas.csv`.
 
+For a table of areas against channels, with the number of links to move in each cell:
+
+```matlab
+out = p6_links_by_channel_rev1([], part4_set, part6_set);
+```
+
+It writes `links_by_channel.xlsx`, with PEAs and urban areas, and the same tables counting
+only links whose receiver overlaps the channel.
+
 Channels that don't overlap a receiver depend on how much power a base station may
 emit outside its channel, so always give the limit with the number. When a receiver's
 band ends exactly at a channel's edge, the receiver's own filter matters more. There are

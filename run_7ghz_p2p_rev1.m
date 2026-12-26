@@ -291,15 +291,16 @@ end
 
 % ========================================================================
 function T = open_areas(s, out)
-% The most populated urban areas and PEAs with no zone, and with 7125-7225 MHz free, for
-% each part 6 set at the limits that part 4 also made. Channels that don't cover that
-% range are skipped
+% For each part 6 set at the limits that part 4 also made: the links to move by area and
+% channel, and the most populated urban areas and PEAs with no zone, and with 7125-7225 MHz
+% free (skipped when the channels don't cover that range)
 T = table();
 for q = out.'                                                 % a few sets
     f = fullfile(s.part4_folder, q.zone_type + "_" + compose("%g", q.reliability) + "pct_" + compose("%g", q.mitigation_dB) + "dB");
     if q.name ~= "limits" || s.part4_folder == "" || ~isfolder(f)
         continue
     end
+    p6_links_by_channel_rev1([], f, q.folder);
     try
         a = p6_open_areas_rev1([], f, q.folder);
     catch err

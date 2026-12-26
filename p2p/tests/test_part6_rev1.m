@@ -414,6 +414,39 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
                 census=tc.census(), zones=z, out_folder=to), "p2p:Part4Inputs");
         end
 
+        function links_by_channel(tc)
+            % 20 dB down: L1_A blocks every channel in Near, but it overlaps only 3 and 4.
+            % There the leakage makes the offset 10*log10(1/(0.5 + 0.005)) = 2.97 dB, not 3.01,
+            % so (30 - 2.97)/3 = 9.01 keeps the 9 km ring too, and the zone meets East.
+            % With L2 sharing DOI 1 with L1, both links have to move
+            rev = tc.make_rev(tc.Sim, "L1_A", "L1_A");
+            k = tc.links();
+            k.("A_SITE_Serial Number")(2) = "DOI 1"; %#ok<NASGU>
+            [~] = evalc("q = part6_channel_zones_rev1([], rev, k, reliability=50, mitigation_dB=0, tf_plot=false, census=tc.census(), zone_type=""radial"", compare_dB=20);");
+            near = q(2).pea_channels(q(2).pea_channels.pea_name == "Near", :);
+            tc.verifyEqual(near.links_blocking, ones(11, 1));
+            tc.verifyEqual(near.links_to_clear, repmat(2, 11, 1));
+            tc.verifyEqual(near.links_to_clear_overlap, 2*ismember(1:11, [3 4]).');
+            to = fullfile(tc.Tmp, "p4b");
+            mkdir(to);
+            cols = ["area_name", "area_number", "population", "links_to_clear"];
+            % Not in order of population, to test that the names keep their own numbers
+            writetable(table(["East"; "Near"; "Far"], [2; 1; 3], [5; 120; 50], [2; 2; 0], VariableNames=cols), fullfile(to, "pea_order.csv"));
+            writetable(table(["Ua2"; "Ua1"], [12; 11], [30; 90], [2; 2], VariableNames=cols), fullfile(to, "urban_area_order.csv"));
+            [~] = evalc("a = p6_links_by_channel_rev1([], to, q(2).folder);");
+            tc.verifyEqual(a.peas.area_name, ["Near"; "Far"; "East"]);
+            tc.verifyEqual(a.peas.whole_band, [2; 0; 2]);
+            tc.verifyEqual(a.peas{:, 5:15}, [repmat(2, 1, 11); zeros(1, 11); 2*ismember(1:11, [3 4])]);
+            tc.verifyEqual(a.peas_overlap{1, 5:15}, 2*ismember(1:11, [3 4]));
+            tc.verifyEqual(string(a.peas.Properties.VariableNames([5 15])), ["mhz_7125_7150", "mhz_7375_7400"]);
+            tc.verifyEqual(a.urban_areas_overlap{:, 5:15}, repmat(2*ismember(1:11, [3 4]), 2, 1));   % Ua1, and Ua2, whose tract is 9.3 km out
+            [~] = evalc("b = p6_links_by_channel_rev1([], to, q(2).folder, 1);");
+            tc.verifyEqual(b.peas, a.peas(1, :));
+            back = readtable(fullfile(q(2).folder, "links_by_channel.xlsx"), Sheet="PEAs", TextType="string");
+            tc.verifyEqual(back.mhz_7175_7200, 2);
+            tc.verifyError(@() p6_links_by_channel_rev1([], tc.Tmp, q(2).folder), "p2p:LinksByChannel");
+        end
+
         function open_areas(tc)
             % As in channels_and_areas. Whole band: the zone (10 km) meets Near and East and
             % holds T1 and T2, so only Far has no zone, and no urban area does. Channels 3 and

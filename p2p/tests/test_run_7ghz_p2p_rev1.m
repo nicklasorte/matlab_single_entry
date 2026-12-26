@@ -381,6 +381,7 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
             tc.assertNumElements(p6, 1);
             p6 = fullfile(p6.folder, p6.name);
             tc.verifyTrue(isfile(fullfile(p6, "V19_free_mhz_map.png")));
+            tc.verifyTrue(isfile(fullfile(p6, "links_by_channel.xlsx")));
             % Its whole-band row is the run's own zone: step 5's people
             cs = readtable(fullfile(p6, "channel_summary.csv"));
             m = r.step5.zone_type == "radial" & r.step5.mitigation_dB == 0;

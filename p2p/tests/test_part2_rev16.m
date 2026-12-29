@@ -227,6 +227,30 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             tc.verifyEqual(load(tc.out(rev, "L2", "zones")).zones.n_kept, 720);
         end
 
+        function clutter_added_for_urban_and_suburban(tc)
+            % tf_clutter 3: part 1 writes clutter for urban and suburban
+            % points and 0 dB for the rest, so the file is added as it is.
+            % 6 dB on every point keeps 576, as with tf_clutter 1. 0 dB on
+            % every point (all rural) keeps 720, as with tf_clutter 0
+            [rev, csd] = tc.make_rev(tc.loc("L1", "tf_clutter", 3, "clutter_db", 6, "mitigation_dB", 0));
+            tc.run_part2(rev, csd);
+            tc.verifyEqual(load(tc.out(rev, "L1", "zones")).zones.n_kept, 576);
+            [rev, csd] = tc.make_rev(tc.loc("L2", "tf_clutter", 3, "clutter_db", 0, "mitigation_dB", 0));
+            tc.run_part2(rev, csd);
+            tc.verifyEqual(load(tc.out(rev, "L2", "zones")).zones.n_kept, 720);
+            % The clutter file has to be from part 1's run, and has to exist
+            [rev, csd] = tc.make_rev(tc.loc("L3", "tf_clutter", 3, "clutter_db", 6, "clutter_digest", "other"));
+            tc.verifyEqual(tc.failure_id(rev, csd, "L3"), "p2p:Part2Inputs");
+            [rev, csd] = tc.make_rev(tc.loc("L4", "tf_clutter", 3, "clutter_db", 6));
+            delete(fullfile(rev, "L4", "P2108_clutter_loss_1_*.mat"));
+            tc.verifyEqual(tc.failure_id(rev, csd, "L4"), "p2p:Part2Inputs");
+        end
+
+        function other_clutter_values_stop(tc)
+            [rev, csd] = tc.make_rev(tc.loc("L1", "tf_clutter", 2, "clutter_db", 6));
+            tc.verifyEqual(tc.failure_id(rev, csd, "L1"), "p2p:Part2Inputs");
+        end
+
         function clutter_digest_mismatch_fails(tc)
             L = tc.loc("L1", "tf_clutter", 1, "clutter_db", 6, "clutter_digest", "other");
             [rev, csd] = tc.make_rev(L);

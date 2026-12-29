@@ -8,7 +8,9 @@ function L = p2_load_site_rev1(app, folder, label, sim_number, csd_rows)
 %     - part 1's marker and inputs record must exist
 %     - the row must equal the one that part 0 used
 %     - every part 1 file must carry the record's part1_digest
-%     - with tf_clutter 1, P.2108 clutter is added to the path loss
+%     - with tf_clutter 1 (every point) or 3 (urban and suburban points only),
+%       part 1's P.2108 clutter is added to the path loss. With 3, part 1 has
+%       written 0 dB for the other points
 %   Fields: rx_pts (P by 2 or 3), bs (N by 3), azi, grid_km, pathloss (N by P
 %   by K), prop_mode (N by P), reliability (1 by K), mitigation_dB, tf_clutter,
 %   part1_files, part1_record.
@@ -51,8 +53,8 @@ rels = double(row_inputs.reliability(:).');
 mitis = double(row_inputs.mitigation_dB(:).');
 grid_km = double(row_inputs.grid_spacing);
 tf_clutter = double(row_inputs.tf_clutter);
-if ~isscalar(tf_clutter) || ~ismember(tf_clutter, [0 1])
-    error("p2p:Part2Inputs", "%s: tf_clutter must be 0 or 1.", label);
+if ~isscalar(tf_clutter) || ~ismember(tf_clutter, [0 1 3])
+    error("p2p:Part2Inputs", "%s: tf_clutter must be 0, 1, or 3.", label);
 end
 
 % 2. Part 0's points and table, part 1's files
@@ -82,7 +84,7 @@ for k = 1:P                      % P receive points, each its own files
     if ~isequal(size(pl), [N K]) || size(pm, 1) ~= N
         error("p2p:Part2Inputs", "%s: receive point %d's path loss is %s, expected %d by %d.", label, k, mat2str(size(pl)), N, K);
     end
-    if tf_clutter == 1
+    if tf_clutter ~= 0
         cl = load_digest(p1_files(k, 3), "clutter_loss", p1_record.digest, label);
         if ~isequal(size(cl), [N K])
             error("p2p:Part2Inputs", "%s: receive point %d's clutter is %s, expected %d by %d.", label, k, mat2str(size(cl)), N, K);
@@ -101,7 +103,7 @@ function files = part1_files(folder, label, sim_number, P, tf_clutter)
 % P by 3: path loss, mode, clutter file of each receive point
 files = fullfile(folder, ["ITM_pathloss", "ITM_prop_mode", "P2108_clutter_loss"] + "_" + (1:P).' + ...
     "_" + sim_number + "_" + label + ".mat");
-need = files(:, 1:2 + (tf_clutter == 1));
+need = files(:, 1:2 + (tf_clutter ~= 0));
 missing = need(~isfile(need));
 if ~isempty(missing)
     [~, n] = fileparts(missing(1));

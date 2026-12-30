@@ -1,14 +1,18 @@
-function out = p7_simple_links_rev1(o, c, out_file, template_file)
+function out = p7_simple_links_rev1(o, c, out_file, opts)
 %P7_SIMPLE_LINKS_REV1 Simple workbook: one row per area, and one list of the links over it.
-%   out = P7_SIMPLE_LINKS_REV1(o, c, out_file) writes part 7's result for people to read.
+%   out = P7_SIMPLE_LINKS_REV1(o, c, out_file, ua_test=boundary, tract_test=center) writes part 7's result for people to read.
 %     o         struct with part 7's tables tracts, urban_areas, peas, and links
-%     c         census struct (p4_load_census_rev1), for the centroids
-%   Sheets: PEAs, Urban areas, Census tracts, Links in several areas, and Read me.
+%     c         census struct with ua_boundary (p7_boundaries_rev1), for the centroids
+%     ua_test, tract_test, max_rx_freq_mhz  part 7's options, for the Read me
+%   Sheets: Read me, PEAs, Urban areas, Census tracts, Links in several areas, and Links,
+%   both ends.
 %   Columns of the first three:
 %     PEA number and PEA; Urban area number and Urban area; or Census tract, and the four
 %     Latitude, Longitude       PEAs and urban areas: centroid of the boundary (column 5 of
 %                               the census cell). Tracts: the Census Bureau's internal point
-%     Population, Links
+%     Population
+%     Land encumbered, People encumbered   PEAs and urban areas: shares inside any zone
+%     Links
 %     P2P links (GMF numbers)   one entry per link, "A / B". Links with the same two GMF
 %                               numbers are listed once, "A / B (2 links)", so the list
 %                               adds up to Links
@@ -20,12 +24,15 @@ function out = p7_simple_links_rev1(o, c, out_file, template_file)
 %   second, from row 6, has a row for each link over two or more of any of them, the most
 %   PEAs first, with the numbers of all its PEAs, urban areas, and census tracts. A list of
 %   more than 2,500 tracts goes on in the next column.
+%   Links, both ends has a row for every link, over an area or not: the GMF number at each
+%   end, what each end listens to (the other end's transmitter), and whether each end has a
+%   zone, or why not.
 %
-%   template_file has the header format, column widths, and frozen header row, and no data
+%   opts.template_file has the header format, column widths, and frozen header row, and no data
 %   (default: p7_links_by_area_template.xlsx on the path, made by p2p/tools).
 %
-%   Returns out.peas, out.urban_areas, out.tracts, out.shared, and out.shared_links, the
-%   tables written.
+%   Returns out.peas, out.urban_areas, out.tracts, out.shared, out.shared_links,
+%   out.ends, and out.read_me, the tables written.
 %   Errors: p2p:Part7Simple when the template is missing, a list doesn't add up to its count,
 %   the areas and the links table disagree, or an area isn't in the census tables. Warning p2p:Part7Cell when a list is too long for
 %   an Excel cell, which then points to the CSV file.
@@ -38,21 +45,27 @@ arguments
     o (1, 1) struct
     c (1, 1) struct
     out_file (1, 1) string
-    template_file (1, 1) string = string(which("p7_links_by_area_template.xlsx"))
+    opts.ua_test (1, 1) string {mustBeMember(opts.ua_test, ["boundary", "center"])} = "boundary"
+    opts.tract_test (1, 1) string {mustBeMember(opts.tract_test, ["center", "boundary"])} = "center"
+    opts.max_rx_freq_mhz (1, 1) double = NaN
+    opts.template_file (1, 1) string = string(which("p7_links_by_area_template.xlsx"))
 end
-if ~isfile(template_file)
+if ~isfile(opts.template_file)
     error("p2p:Part7Simple", "Can't find p7_links_by_area_template.xlsx (p2p/src).");
 end
 P = o.peas;
 U = o.urban_areas;
 T = sortrows(o.tracts, "geo_id");
 out.peas = [table(P.pea_number, P.pea_name, VariableNames=["PEA number", "PEA"]), rest(P, centroid(P.pea_number, c.pea), "peas")];
-out.urban_areas = [table(U.urban_area_number, U.urban_area_name, VariableNames=["Urban area number", "Urban area"]), rest(U, centroid(U.urban_area_number, c.ua), "urban_areas")];
+out.urban_areas = [table(U.urban_area_number, U.urban_area_name, VariableNames=["Urban area number", "Urban area"]), rest(U, centroid(U.urban_area_number, c.ua_boundary), "urban_areas")];
 out.tracts = [table(T.geo_id, T.pea_number, name_of(T.pea_number, P.pea_number, P.pea_name), T.urban_area_number, ...
     name_of(T.urban_area_number, U.urban_area_number, U.urban_area_name), VariableNames=["Census tract", "PEA number", "PEA", "Urban area number", "Urban area"]), rest(T, [T.latitude, T.longitude], "tracts")];
 [out.shared, out.shared_links] = shared_links(o);
 
-copyfile(template_file, out_file, "f");
+out.ends = both_ends(o.links, opts.max_rx_freq_mhz);
+out.read_me = read_me(o, out.ends, opts);
+
+copyfile(opts.template_file, out_file, "f");
 fileattrib(out_file, "+w");
 put = @(X, sheet) writetable(X, out_file, Sheet=sheet, WriteMode="inplace", PreserveFormat=true, AutoFitWidth=false);
 put(out.peas, "PEAs");
@@ -61,6 +74,65 @@ put(out.tracts, "Census tracts");
 put_at = @(X, corner) writetable(X, out_file, Sheet="Links in several areas", Range=corner, PreserveFormat=true, AutoFitWidth=false);
 put_at(out.shared, "A1");
 put_at(out.shared_links, "A6");
+put(out.ends, "Links, both ends");
+writematrix(out.read_me, out_file, Sheet="Read me", WriteMode="inplace", PreserveFormat=true, AutoFitWidth=false);
+end
+
+function T = both_ends(L, limit)
+% Every link. An end listens to what the other end sends
+T = table(L.study_link_id, L.gmf_number_a, L.gmf_number_b, L.b_transmit_mhz, L.a_transmit_mhz, ...
+    zone_at(L.a_receiver_simulated, L.b_transmit_mhz, limit), zone_at(L.b_receiver_simulated, L.a_transmit_mhz, limit), L.peas, L.urban_areas, L.tracts, ...
+    VariableNames=["Study link number", "GMF number, end A", "GMF number, end B", "End A listens at (MHz)", "End B listens at (MHz)", ...
+    "Zone at end A", "Zone at end B", "PEAs", "Urban areas", "Census tracts"]);
+end
+
+function s = zone_at(simulated, mhz, limit)
+s = repmat("Yes", numel(simulated), 1);
+s(~simulated) = "No: not in the run";
+lowest = arrayfun(@(f) min([str2double(split(f, " ")); Inf], [], "omitnan"), mhz);
+above = ~simulated & isfinite(lowest) & lowest > limit;       % never when the limit is NaN
+s(above) = "No: listens above " + limit + " MHz";
+s(~simulated & ~isfinite(lowest)) = "No: no frequency listed";
+end
+
+function R = read_me(o, E, opts)
+% What the sheets mean, in plain language, with this run's rules and settings
+s = o.summary;
+none = nnz(~startsWith(E.("Zone at end A"), "Yes") & ~startsWith(E.("Zone at end B"), "Yes"));
+one = nnz(xor(E.("Zone at end A") == "Yes", E.("Zone at end B") == "Yes"));
+if opts.ua_test == "boundary"
+    ua_rule = "the zone overlaps any part of the urban area";
+else
+    ua_rule = "the zone covers the center point of at least one of its census tracts, so 0 doesn't mean that no zone reaches the city";
+end
+if opts.tract_test == "boundary"
+    tract_rule = "the zone overlaps any part of the tract";
+else
+    tract_rule = "the zone covers the center point of the tract";
+end
+R = ["DRAFT//PRE-DECISIONAL. This file has GMF numbers, so keep it private.", ""
+    "What this is", "The federal fixed radio links in the 7 GHz band, and the places that each one affects. Fixed radio links are pairs of towers that send signals to each other."
+    "Zone", sprintf("The area around a link's receiver where a cell tower could interfere with it. Settings: %s zones, %g%% reliability, and %g dB of mitigation.", replace(s.zone_type, "_", " "), s.reliability, s.mitigation_dB)
+    "PEA", "Partial Economic Area. The FCC divides the country into 416 of them to sell licenses."
+    "Links", "How many links have a zone over the area. 0 means none of the zones in this run. A link over several areas is in the row of each, so don't add up this column."
+    "When a link counts", "PEA: the zone overlaps any part of the PEA. Urban area: " + ua_rule + ". Census tract: " + tract_rule + "."
+    "Land encumbered", "Share of the PEA or urban area that is inside at least one zone. 0.0% beside a link means that the zone only touches the edge."
+    "People encumbered", "Share of its people inside at least one zone, from the 2020 Census. For a PEA, people are counted at the center of their census tract. For an urban area, they're counted by blocks."
+    "P2P links (GMF numbers)", "Those links. Each one is A / B: the GMF number at each end. A semicolon separates the links."
+    "(2 links), (3 links)", "Two or three links have the same GMF numbers. Each one counts in the Links column."
+    "Study link numbers", "The same links, by their number in the study. Each number is one link."
+    "Links not in the lists", sprintf("%d of the %s links have no zone at either end, so they're in no list. %s more have a zone at only one end. That doesn't mean they have no effect: those ends weren't simulated. The tab ""Links, both ends"" shows every link and the reason.", none, commas(height(E)), commas(one))
+    "Links in several areas", "The top table counts the links over two or more PEAs, urban areas, or census tracts. The list below it has each of those links, with the numbers of all its areas. More than 2,500 census tracts go on in the last column."
+    "Clearing an area", "A few more links can have to move with the ones listed, because they share a GMF number with one of them."
+    "Population", "From the 2020 Census. PEA: the sum of its census tracts. Urban area: its published count. That isn't the sum of its tracts, because a tract can be partly outside the urban area."
+    "Area numbers", "The FCC's number for the PEA, and the Census Bureau's numbers for the urban area (without leading zeros) and the tract."
+    "Latitude, Longitude", "In degrees. PEA and urban area: the centroid of the boundary, which can fall outside an area with an odd shape or several parts. Census tract: the Census Bureau's center point for the tract."
+    "Blank urban area", "The tract isn't in an urban area."
+    "Made", string(datetime("now", Format="MMMM d, yyyy"))];
+end
+
+function s = commas(n)
+s = string(regexprep(sprintf("%d", n), "(\d)(?=(\d{3})+$)", "$1,"));
 end
 
 function [S, L] = shared_links(o)
@@ -114,8 +186,11 @@ end
 function T = rest(A, point, name)
 % The columns that every sheet has
 [gmf, id] = short_lists(A, name);
-T = table(point(:, 1), point(:, 2), A.population, A.links, gmf, id, ...
-    VariableNames=["Latitude", "Longitude", "Population", "Links", "P2P links (GMF numbers)", "Study link numbers"]);
+T = table(point(:, 1), point(:, 2), A.population, VariableNames=["Latitude", "Longitude", "Population"]);
+if ismember("land_encumbered", A.Properties.VariableNames)    % not for tracts
+    T = [T, table(A.land_encumbered, A.people_encumbered, VariableNames=["Land encumbered", "People encumbered"])];
+end
+T = [T, table(A.links, gmf, id, VariableNames=["Links", "P2P links (GMF numbers)", "Study link numbers"])];
 end
 
 function p = centroid(number, cells)

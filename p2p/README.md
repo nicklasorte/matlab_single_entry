@@ -298,8 +298,9 @@ It writes `encumbrance.xlsx` to `<rev_folder>_part7`, in one subfolder for each 
 of settings. The workbook is the input for optimizing the order in which the links move:
 
 - **Census tracts:** one row for each tract in the census file, by geo ID, with the links
-  whose zone holds the tract's centroid.
-- **Urban areas:** one row for each urban area, most populated first.
+  whose zone holds the tract's centroid, or overlaps the tract.
+- **Urban areas:** one row for each urban area, most populated first, with the share of its
+  land and people inside a zone.
 - **PEAs:** one row for each of the 416 PEAs, most populated first. A zone that crosses a
   PEA's edge encumbers it even when it holds none of its tracts, as in part 4.
 - **Links:** one row for each link in the workbook, with the links that share a GMF number
@@ -309,13 +310,20 @@ of settings. The workbook is the input for optimizing the order in which the lin
 
 Next to it, `links_by_area.xlsx` is a simple version to read and share inside the project. It
 has a tab each for PEAs, urban areas, and census tracts. Each row has the area's name,
-centroid, population, number of links, and one list of the links by GMF number, with the
+centroid, population, share of land and people inside a zone (not for tracts), number of links, and one list of the links by GMF number, with the
 study link numbers beside it. A link over several areas is in the row of each, and
 the tab **Links in several areas** counts and lists those links.
 
+The tab **Links, both ends** has every link, with the GMF number at each end, what each end
+listens to, and whether it has a zone or why not.
+
+`ua_test` and `tract_test` choose when a zone counts: `"boundary"` when it overlaps the area at
+all, and `"center"` when it holds a tract's center point. Urban areas use the boundary by default,
+and tracts use the center. In the runner, they're `part7_ua_test` and `part7_tract_test`. Parts 4
+and 6 always use the center.
+
 Two maps show the zone of the link over the most PEAs: `most_PEAs_link_map_PEAs.png` and
-`most_PEAs_link_map_urban_areas.png`. The first run downloads the Census Bureau's urban area
-boundaries (9 MB) to the part 7 folder. To map another link, call `p7_link_maps_rev1` with
+`most_PEAs_link_map_urban_areas.png`. To map another link, call `p7_link_maps_rev1` with
 `link="<study link ID>"`. The maps show a real link's location, so keep them private.
 
 Each entry in `link_gmf_numbers` is one link, written as its two GMF numbers: `A / B`. The

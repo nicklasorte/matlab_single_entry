@@ -3,16 +3,13 @@ function out = p7_link_maps_rev1(o, c, zones, links, folder, opts)
 %   out = P7_LINK_MAPS_REV1(o, c, zones, links, folder) picks the link over the most PEAs
 %   (then the most urban areas, then the most tracts, then the first in the workbook).
 %     o       struct with part 7's tables links, tracts, peas, and urban_areas
-%     c       census struct (p4_load_census_rev1)
+%     c       census struct with ua_boundary (p7_boundaries_rev1)
 %     zones   the run's zones (s5_read_rev_zones_rev2)
 %     links   the links table (read_p2p_links_rev1), for the location of each end
 %     folder  folder for the PNG files
 %   Name-value options
 %     link            study link ID to map instead ("" picks)
-%     boundary_folder where the urban area boundary file is kept (default folder). When it
-%                     isn't there, it's downloaded from the Census Bureau, about 9 MB:
-%                     cb_2020_us_ua20_corrected_500k (public). Boundaries in column 3 of
-%                     c.ua are used instead when they're there
+%     ua_test         part 7's rule for urban areas, for the footnote: "boundary" or "center"
 %
 %     map_only        true leaves out the title, the table, and the footnote, for a figure in a
 %                     document
@@ -25,14 +22,14 @@ function out = p7_link_maps_rev1(o, c, zones, links, folder, opts)
 %   The maps show a real link's location: keep them private.
 %
 %   Which areas are listed is part 7's rule: a PEA when the zone overlaps it at all, and an
-%   urban area when the zone holds the center of one of its tracts.
+%   urban area by ua_test.
 %
 %   Returns link, peas, urban_areas (the tables on the maps; covered_pct is the share of
 %   the area's land and water inside the zone), and files. With no link over a PEA, link is
 %   "" and nothing is drawn.
 %   Errors: p2p:Part7Map.
 %
-%   Built-ins: polyshape, geopolyshape, geoaxes, geoplot, readgeotable, websave, unzip.
+%   Built-ins: polyshape, geopolyshape, geoaxes, geoplot.
 %   Shares are measured on longitude and the sine of latitude, an equal-area projection.
 %   p4_zone_overlap_rev1 was considered: its shares are in degrees.
 %
@@ -45,11 +42,8 @@ arguments
     links table
     folder (1, 1) string {mustBeFolder}
     opts.link (1, 1) string = ""
-    opts.boundary_folder (1, 1) string = ""
+    opts.ua_test (1, 1) string {mustBeMember(opts.ua_test, ["boundary", "center"])} = "boundary"
     opts.map_only (1, 1) logical = false
-end
-if opts.boundary_folder == ""
-    opts.boundary_folder = folder;
 end
 out = struct(link="", peas=table(), urban_areas=table(), files=strings(0, 1));
 [k, name] = pick(o.links, opts.link);
@@ -76,14 +70,17 @@ out.files(1, 1) = draw(P, Z, ends, c, text_in, opts.map_only, folder, name + "_m
 
 number = o.urban_areas.urban_area_number(has_link(o.urban_areas, id));
 if ~isempty(number)
-    U = area_table(number, o.urban_areas.urban_area_name(has_link(o.urban_areas, id)), ua_shapes(number, c, opts.boundary_folder), Z, ...
+    U = area_table(number, o.urban_areas.urban_area_name(has_link(o.urban_areas, id)), ua_shapes(number, c), Z, ...
         @(n) people("urban_area_number", n));
     out.urban_areas = removevars(U, "shape");
     s = numel(number);
     text_in.title = sprintf("The same link reaches %d urban %s", s, plural(s, "area"));
     text_in.subtitle = "Link " + id + ". The map labels are the first column of the table.";
     text_in.key = "Map";
-    text_in.note = "People: 2020 population of the tracts whose center is in the zone. An urban area counts when the zone holds the center of one of its tracts, which can be outside the urban area itself.";
+    text_in.note = "People: 2020 population of the tracts whose center is in the zone. An urban area counts when the zone overlaps it at all.";
+    if opts.ua_test == "center"
+        text_in.note = "People: 2020 population of the tracts whose center is in the zone. An urban area counts when the zone holds the center of one of its tracts, which can be outside the urban area itself.";
+    end
     out.files(2, 1) = draw(U, Z, ends, c, text_in, opts.map_only, folder, name + "_map_urban_areas");
 end
 out.link = id;
@@ -157,27 +154,11 @@ q = p;
 q.Vertices = [p.Vertices(:, 1), rad2deg(sind(p.Vertices(:, 2)))];
 end
 
-function b = ua_shapes(number, c, folder)
+function b = ua_shapes(number, c)
 % Boundaries of the urban areas, [lat lon] rows
-[found, at] = ismember(number, cell2mat(c.ua(:, 2)));
-must(all(found), "An urban area isn't in the census cell.");
-b = c.ua(at, 3);
-if ~any(cellfun(@isempty, b))
-    return
-end
-base = "cb_2020_us_ua20_corrected_500k";
-file = fullfile(folder, base + ".shp");
-if ~isfile(file)
-    zip_file = string(tempname) + ".zip";
-    remove = onCleanup(@() delete(zip_file));
-    websave(zip_file, "https://www2.census.gov/geo/tiger/GENZ2020/shp/" + base + ".zip", weboptions(Timeout=120));
-    unzip(zip_file, folder);
-end
-G = readgeotable(file);
-[found, at] = ismember(number, str2double(string(G.UACE20)));
+[found, at] = ismember(number, cell2mat(c.ua_boundary(:, 2)));
 must(all(found), "An urban area isn't in the boundary file.");
-G = geotable2table(G(at, :), ["lat", "lon"]);
-b = cellfun(@(y, x) [y(:), x(:)], G.lat, G.lon, UniformOutput=false);
+b = c.ua_boundary(at, 3);
 end
 
 % ------------------------------------------------------------------------

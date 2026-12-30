@@ -125,6 +125,8 @@ s.part7_zone_type     = strings(1, 0);  % "radial", "radial_unfilled", "convex",
 s.part7_reliability   = [];             % percent, for example 50
 s.part7_mitigation_dB = [];             % dB, for example 0
 s.part7_folder        = "";             % "" puts the workbook in <rev_folder>_part7
+s.part7_ua_test       = "boundary";     % an urban area counts when a zone overlaps its "boundary", or holds the "center" of one of its tracts
+s.part7_tract_test    = "center";       % a tract counts when a zone holds its "center", or overlaps its "boundary" (slower)
 % ----------------------------------------------------------------------------
 
 s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
@@ -303,6 +305,7 @@ if ~isempty(s.part7_zone_type)
         [~, wb_name, wb_ext] = fileparts(s.workbook);
         out = part7_encumbrance_workbook_rev1([], s.rev_folder, links, zone_type=s.part7_zone_type, ...
             reliability=s.part7_reliability, mitigation_dB=s.part7_mitigation_dB, out_folder=s.part7_folder, ...
+            ua_test=s.part7_ua_test, tract_test=s.part7_tract_test, max_rx_freq_mhz=str2double(option_used(s, "max_rx_freq_mhz")), ...
             source=wb_name + wb_ext + " (SHA-256 " + extractBefore(wb_sha, 13) + "), matlab_single_entry " + result.pipeline_commit);
         result.part7 = vertcat(out.summary);
         fprintf("Encumbrance workbook: %s\n", s.part7_folder);
@@ -379,6 +382,9 @@ s.code_folder = full_path(s.code_folder);
 s = check_zone_settings(s, "step5", "Step 5");
 s = check_zone_settings(s, "part4", "Part 4");
 s = check_zone_settings(s, "part7", "Part 7");
+if ~all(ismember([s.part7_ua_test, s.part7_tract_test], ["boundary", "center"]))
+    error("p2pRun:Settings", "part7_ua_test and part7_tract_test must be ""boundary"" or ""center"".");
+end
 s = check_kml(s);
 s = check_part6(s);
 s.tf_part5 = logical(s.tf_part5);
@@ -923,7 +929,7 @@ function names = optional_settings()
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
     "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5", ...
     "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB", "part6_range_mhz", ...
-    "part7_zone_type", "part7_reliability", "part7_mitigation_dB"];
+    "part7_zone_type", "part7_reliability", "part7_mitigation_dB", "part7_ua_test", "part7_tract_test"];
 end
 
 function args = sheet_args(s)

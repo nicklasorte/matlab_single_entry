@@ -235,6 +235,13 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             [~] = evalc("o = part4_clearing_lists_rev1([], f, links(1, :), zone_type=""radial"", reliability=50, mitigation_dB=0, census=tc.census());");
             tc.verifyEqual([o.summary.no_zone_peas, o.summary.links_to_clear_peas], [3 1]);
             tc.verifyEqual(o.pea_order.gmf_numbers_to_move(2), "DOI 1; DOI 2");   % Pea A is second
+            % Both ends have a zone, so no receiver is missing: find returns rows, 1 by 0
+            both = startsWith(z.label, "L1_");
+            tc.assertEqual(nnz(both), 2);
+            f = tc.rev(9, z(both, :), z.label(both));
+            [~] = evalc("o = part4_clearing_lists_rev1([], f, links(1, :), zone_type=""radial"", reliability=50, mitigation_dB=0, census=tc.census());");
+            tc.verifySize(o.receivers_without_zone, [0 2]);
+            tc.verifyEqual(o.summary.receivers, 2);
         end
 
         function with_and_without_the_fill(tc)

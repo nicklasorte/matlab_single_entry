@@ -224,7 +224,7 @@ if any(header == "gs_azimuth")
 end
 azimuth = (0:1:360).';
 named = cell_option_rev1(app, header, row, "Antenna_Pattern_Str");
-if ismember(named, ["sector_sweep", "tabulated"]) & get("TF_Custom_Ant_Pattern") ~= 1 %#ok<AND2> named can be []
+if (isequal(named, "sector_sweep") || isequal(named, "tabulated")) && get("TF_Custom_Ant_Pattern") ~= 1
     error("p2p:Part0Pattern", "%s: Antenna_Pattern_Str is %s, so TF_Custom_Ant_Pattern must be 1.", label, named);
 end
 sector = {cell_option_rev1(app, header, row, "sector_start_deg"), cell_option_rev1(app, header, row, "sector_width_deg")};

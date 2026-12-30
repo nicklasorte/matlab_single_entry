@@ -109,7 +109,7 @@ classdef test_part0_sector_rev1 < matlab.unittest.TestCase
             end
             tc.verifyEqual(tc.need_at(rev, "S1", 7.5), 208, AbsTol=1e-9);         % 3 out: 12 dB less
             bs = tc.value(rev, "S1", "sim_array_list_bs");
-            az = azimuth(38.5, -98.5, bs(:, 1), bs(:, 2));
+            az = azimuth(38.5, -98.5, bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
             tc.verifyLessThan(min(abs(az - 10.5)), 1e-6);
         end
 
@@ -163,6 +163,19 @@ classdef test_part0_sector_rev1 < matlab.unittest.TestCase
             s = tc.Flat;
             s.rx_loss_dB = 2;
             tc.stops(s, "single_entry:RxLimit");
+        end
+
+        function blank_pattern_name_is_an_older_row(tc)
+            % The first version stopped here (caught by the frozen results)
+            for blank = {'', [], NaN, missing, ""}
+                rev = tc.go(struct(Antenna_Pattern_Str=blank{1}));
+                tc.verifyEqual(tc.need_at(rev, "S1", 90), 180);
+            end
+            % The other modes get past the check too, to the next one: no tower pattern file
+            rev = fullfile(tc.Tmp, "Rev7");
+            mkdir(rev);
+            csd = [tc.make(struct(Antenna_Pattern_Str=[])), {'tx_source'; 'base_stations'}];
+            tc.verifyError(@() part0_sim_points_rev15(1, rev, csd, table()), "MATLAB:load:couldNotReadFile");
         end
 
         function other_modes_refuse_them(tc)

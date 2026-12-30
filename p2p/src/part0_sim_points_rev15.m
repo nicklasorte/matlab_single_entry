@@ -136,7 +136,8 @@ for k = find(mode ~= "grid").'                      % single entry's options do 
             error("agg:Part0NotSupported", "%s: %s is only for a single-entry grid, not tx_source %s.", labels(k), name, mode(k));
         end
     end
-    if ismember(cell_option_rev1(app, header, cell_sim_data(k + 1, :), "Antenna_Pattern_Str"), ["sector_sweep", "tabulated"])
+    named = cell_option_rev1(app, header, cell_sim_data(k + 1, :), "Antenna_Pattern_Str");       % [] when blank
+    if isequal(named, "sector_sweep") || isequal(named, "tabulated")
         error("agg:Part0NotSupported", "%s: this antenna pattern is only for a single-entry grid, not tx_source %s.", labels(k), mode(k));
     end
 end

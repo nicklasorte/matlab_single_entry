@@ -66,7 +66,7 @@ classdef test_backward_compat_rev1 < matlab.unittest.TestCase
                 part = part + any(z.n_kept > 0 & z.n_kept < n);
                 need{end + 1} = r.(label).(label + "_azi_required_pathloss").azi_required_pathloss(:, 2); %#ok<AGROW>
             end
-            tc.verifyGreaterThanOrEqual(part, numel(need) - 3);
+            tc.verifyGreaterThanOrEqual(part, numel(need) - 1)              % one site has no grid;
             for k = 5:11                                    % f1245 through two_satellites
                 for m = k + 1:11
                     tc.verifyFalse(isequal(need{k}, need{m}), "patterns " + k + " and " + m);

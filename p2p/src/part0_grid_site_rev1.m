@@ -278,7 +278,8 @@ elseif name == "sector_sweep"
         error("p2p:Part0Pattern", "%s: sector_sweep needs sector_start_deg and sector_width_deg, one number each.", label);
     end
     table_in = pattern_table(app, label, header, row, get, 180);
-    [start_deg, width_deg] = deal(double(sector{:}));
+    start_deg = double(sector{1});
+    width_deg = double(sector{2});
     if width_deg < 360                          % the radials, the edges, and the pattern's angles past each edge
         gs_azimuth = start_deg;
         azimuth = azimuths_with([start_deg + (0:359).'; start_deg - table_in(:, 1); start_deg + width_deg + table_in(:, 1)]);

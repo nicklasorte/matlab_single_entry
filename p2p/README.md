@@ -18,7 +18,10 @@ You need:
 - The links workbook, from whoever asked you to run the analysis. It isn't
   in this repo.
 
-Steps:
+To run every part with a short list of inputs, use the starter,
+[`init_7ghz_p2p_starter_rev1.m`](../init_7ghz_p2p_starter_rev1.m). The code, census
+shapes, terrain, and results all go in the starter's folder, so put it on a drive
+with plenty of space. For every option, follow these steps:
 
 1. Download [`run_7ghz_p2p_rev1.m`](../run_7ghz_p2p_rev1.m). You don't need
    to clone this repo.

@@ -1,0 +1,145 @@
+%INIT_7GHZ_P2P_STARTER_REV1 Run the entire 7 GHz P2P pipeline from one Excel workbook.
+%   1. Put this file and your links workbook in one folder. Use a drive with
+%      plenty of space: the code, the census shapes, the terrain tiles, and
+%      the results all go in this folder.
+%   2. Set the inputs below. As they are, it runs one made-up link.
+%   3. Press Run.
+%
+%   It downloads run_7ghz_p2p_rev1.m from GitHub, and that function
+%   downloads the rest of the code, checks the workbook, and runs:
+%     Parts 0 to 2   grid, path loss, and the zone around each receiver
+%     Step 5         people, urban areas, and PEAs in the zones
+%     KML files      the zones, for a map
+%     Part 4         the links to move to clear each urban area and PEA
+%     Part 5         stacked zones, and front and back distances
+%     Part 6         blocked and free 5G channels
+%     Part 7         Excel workbook of the links over each PEA, urban area,
+%                    and census tract
+%   The results are in runs\Rev<rev_number> and in the folders beside it that
+%   start with the same name, and in the variable result. The total time is
+%   printed at the end. Keep the results private.
+%
+%   To continue a run that stopped, press Run again with the same inputs.
+%   For the settings that aren't here, see run_7ghz_p2p_rev1.
+%
+%   Needs MATLAB R2025b, Mapping Toolbox, and Statistics and Machine Learning
+%   Toolbox. No GitHub account and no Git are needed.
+%
+%   DRAFT//PRE-DECISIONAL.
+
+clear;
+clc;
+close all force;
+format shortG
+top_start_clock=datetime('now');
+disp(strcat('Start Time:',string(top_start_clock)))
+folder1=fileparts(mfilename('fullpath'));   %%%%%%%%The folder that holds this file
+cd(folder1)
+addpath(folder1)
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Inputs
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+excel_file='example.xlsx';   %%%%%%%%The links workbook, in this folder. 'example.xlsx' makes one made-up link
+rev_number=1;                %%%%%%%%The results go in runs\Rev<rev_number>. Use a new number for a new workbook or new inputs
+stop_after='part7';          %%%%%%%%'part7' the entire pipeline, or 'part2' to stop after the zones
+check_only=false;            %%%%%%%%true: check the workbook, build the Rev folder, and stop
+workers=0;                   %%%%%%%%Parallel workers. 0 for none. More than 0 needs Parallel Computing Toolbox
+zone_type='radial';          %%%%%%%%The zones that the lists use: 'radial', 'radial_unfilled', or 'convex'
+reliability=50;              %%%%%%%%Percent, or several, for example [10 50]
+mitigation_dB=0;             %%%%%%%%dB, or several, for example [0 10]
+grid_spacing=1;              %%%%%%%%km between simulation points
+if strcmp(excel_file,'example.xlsx')
+    grid_spacing=20;         %%%%%%%%Coarse, so that the example is quick
+end
+terrain_folder=fullfile(folder1,'terrain');   %%%%%%%%The terrain tiles are downloaded here
+code_folder=fullfile(folder1,'code');         %%%%%%%%The code and the census shapes are downloaded here
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Check the inputs
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+if ~ismember(stop_after,{'part2','part7'})
+    error('p2pStart:Inputs','stop_after must be ''part2'' or ''part7''.')
+end
+workbook=fullfile(folder1,excel_file);
+if ~isfile(workbook)
+    if ~strcmp(excel_file,'example.xlsx')
+        error('p2pStart:Workbook','Can''t find %s. Put it in the same folder as this file.',workbook)
+    end
+    make_example_workbook(workbook)
+end
+if ~isfolder(terrain_folder)
+    mkdir(terrain_folder)
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Download the function
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+run_file=fullfile(folder1,'run_7ghz_p2p_rev1.m');
+run_url='https://raw.githubusercontent.com/nicklasorte/matlab_single_entry/main/run_7ghz_p2p_rev1.m';
+try
+    websave([run_file '.txt'],run_url);   %%%%%%%%Under another name first, so that a failed download can't replace a good copy
+    movefile([run_file '.txt'],run_file,'f');
+    clear run_7ghz_p2p_rev1
+    rehash
+catch download_error
+    if ~isfile(run_file)
+        error('p2pStart:Download','Can''t download %s: %s',run_url,download_error.message)
+    end
+    warning('p2pStart:Offline','Can''t download the newest run_7ghz_p2p_rev1.m, so this uses the copy in this folder.')
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Now running the simulation
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+cell_settings={'workbook',workbook,'rev_folder',fullfile(folder1,'runs',strcat('Rev',num2str(rev_number))), ...
+    'code_folder',code_folder,'terrain_folder',terrain_folder,'workers',workers, ...
+    'cell_sim_data',struct('reliability',reliability,'mitigation_dB',mitigation_dB,'grid_spacing',grid_spacing)};
+if strcmp(stop_after,'part7')
+    cell_settings=[cell_settings,{ ...
+        'step5_zone_type',zone_type,'step5_reliability',reliability,'step5_mitigation_dB',mitigation_dB, ...
+        'kml_reliability',reliability,'kml_mitigation_dB',mitigation_dB, ...
+        'part4_zone_type',zone_type,'part4_reliability',reliability,'part4_mitigation_dB',mitigation_dB, ...
+        'tf_part5',true, ...
+        'part6_reliability',reliability,'part6_mitigation_dB',mitigation_dB, ...
+        'part7_zone_type',zone_type,'part7_reliability',reliability,'part7_mitigation_dB',mitigation_dB}];
+end
+if check_only
+    cell_settings=[cell_settings,{'stop_after','rev_folder'}];
+end
+result=run_7ghz_p2p_rev1(cell_settings{:});
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Results and the total time
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+disp(result.summary)
+failed_parts=result.notes(contains(result.notes,'failed'));   %%%%%%%%A part that fails doesn't stop the others
+if ~isempty(failed_parts)
+    disp(failed_parts)
+end
+disp(strcat('Status:',result.status,'. Results:',result.rev_folder))
+end_clock=datetime('now');
+total_seconds=seconds(end_clock-top_start_clock);
+disp(strcat('Stop Time:',string(end_clock)))
+if total_seconds>3600
+    disp(strcat('Total Hours:',num2str(total_seconds/3600)))
+elseif total_seconds>60
+    disp(strcat('Total Minutes:',num2str(total_seconds/60)))
+else
+    disp(strcat('Total Seconds:',num2str(total_seconds)))
+end
+disp('Done')
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%The made-up example
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function make_example_workbook(file)
+% One made-up link in Kansas, with the columns that the pipeline reads
+cell_link={'Study LINK ID','EXAMPLE1'; 'A_SITE_Serial Number','XX 000001'; 'B_SITE_Serial Number','XX 000002'; ...
+    'A_LAT_WGS84',38.5; 'A_LON_WGS84',-98.5; 'B_LAT_WGS84',38.9; 'B_LON_WGS84',-98.1; ...   %%%%%%%%Degrees
+    'A_RAD_BW',30; 'B_RAD_BW',30; 'A_Original Freq1',7150; 'B_Original Freq1',7300; ...      %%%%%%%%MHz
+    'A_ANT_GAIN',40.8; 'B_ANT_GAIN',40.8; 'A_ANT_DIA',1.8; 'B_ANT_DIA',1.8; ...              %%%%%%%%dBi, m
+    'A_ANT_HT',30; 'B_ANT_HT',30; 'A_ANT_3DBBW',1.5; 'B_ANT_3DBBW',1.5; ...                  %%%%%%%%m, degrees
+    'A_SITE_GND_HT',400; 'B_SITE_GND_HT',400}.';                                            %%%%%%%%m
+writecell(cell_link,file,'Sheet','Revised Table for FCC');
+end

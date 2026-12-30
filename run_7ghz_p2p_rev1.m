@@ -843,7 +843,7 @@ for k = 1:height(t)                  % a few dozen rows
     elseif ismember(name, tab.option + "_sha256")
         tab.sha(tab.option + "_sha256" == name) = string(v);
     elseif ismember(name, optional_settings())
-        if endsWith(name, "zone_type")
+        if endsWith(name, ["zone_type", "_test"])   % one word reads as char
             v = string(v);
         end
         s.(name) = v;

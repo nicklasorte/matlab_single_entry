@@ -17,7 +17,12 @@ shared `rev_folder`.
 
 ## 7 GHz point-to-point zones
 
-To run the 7 GHz P2P analysis from a links workbook, download the one file
+The shortest way to run the entire pipeline is
+[`init_7ghz_p2p_starter_rev1.m`](init_7ghz_p2p_starter_rev1.m). Put it in a folder with
+your links workbook, set the inputs at the top, and press **Run**. As it is, it
+runs one made-up link.
+
+To set every option yourself, download the one file
 [`run_7ghz_p2p_rev1.m`](run_7ghz_p2p_rev1.m), set its settings, and run
 it: it downloads this repo and the other code it needs. See
 [p2p/README.md](p2p/README.md) for the steps, the requirements, and how to

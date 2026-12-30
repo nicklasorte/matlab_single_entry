@@ -129,7 +129,8 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(string(U(1, :)), ["Urban area number", "Urban area", place, share, tail]);
             tc.verifyEqual(cell2mat(U(2:6, 3:4)), [5 15; 9 9; 5 5; 25 5; 15 5]);   % C, B, A, D, E
             T = readcell(f, Sheet="Census tracts");
-            tc.verifyEqual(string(T(1, :)), ["Census tract", "PEA number", "PEA", "Urban area number", "Urban area", place, tail]);
+            tc.verifyEqual(string(T(1, :)), ["Census tract", "PEA number", "PEA", "Urban area number", "Urban area", place, share(1), tail]);
+            tc.verifyTrue(all(cellfun(@(v) isa(v, "missing"), T(2:end, 9))));          % no share with the center rule
             tc.verifyEqual(string(T(2, 1:5)), ["01001000001", "1", "Pea A", "1", "Ua A"]);
             tc.verifyEqual(cell2mat(T(2:6, 6:7)), [5 5; 9 9; 5 15; 5 25; 25 5]);
             tc.verifyTrue(ismissing(T{5, 4}) && ismissing(T{5, 5}));                          % T4 is in no urban area
@@ -206,6 +207,26 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             % T2 is 8 to 10 by 8 to 10. L2 (4 to 6 by 14 to 16) is exactly T3. T5 has no
             % boundary, so its center decides, and no zone holds it
             tc.verifyEqual(o.tracts.study_link_ids([1 2 3 5]), ["L1"; "L1; L3"; "L2"; ""]);
+            % L5_A covers 25.5 to 26 of T4's 24 to 26. L1_B covers T2 from 8.5. T5 has no shape
+            tc.verifyEqual(o.tracts.land_encumbered, [1; 0.75; 1; 0.25; NaN], AbsTol=1e-9);
+            f = fullfile(o.folder, "links_by_area.xlsx");
+            T = readcell(f, Sheet="Census tracts");
+            tc.verifyEqual(cell2mat(T(2:5, 9)), [1; 0.75; 1; 0.25], AbsTol=1e-9);
+            tc.verifyTrue(ismissing(T{6, 9}));
+            R = readcell(f, Sheet="Read me");
+            txt = join(string(R(~cellfun(@(v) isa(v, "missing"), R))));
+            tc.verifyTrue(contains(txt, "overlaps any part of the tract, or covers its center point"));
+            tc.verifyTrue(contains(txt, "don't add up tract populations"));
+            % L6_A simulated with nothing to protect: the 1 km circle stands in, and the tab says so
+            file = fullfile(tc.Rev, "L6_A", "L6_A_ITM_7_zones.mat");
+            zones = load(file).zones;
+            zones.n_kept(1) = 0;
+            save(file, "zones");
+            q = tc.part7(links);
+            tc.verifyEqual(q.links.a_zone_is_1km_circle, [false(5, 1); true; false]);
+            E = readcell(fullfile(q.folder, "links_by_area.xlsx"), Sheet="Links, both ends");
+            tc.verifyEqual(string(E{7, 6}), "Yes: 1 km circle only");
+            tc.verifyTrue(all(contains(o.maps.notes, "whole tracts that the zone overlaps")));   % not tract centers
         end
 
         function simple_lists(tc)
@@ -253,6 +274,7 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(m.link, "L1");                              % 2 PEAs; the others have 1 at most
             tc.verifyEqual(m.files, fullfile(o.folder, ["most_PEAs_link_map_PEAs.png"; "most_PEAs_link_map_urban_areas.png"]));
             tc.verifyTrue(all(isfile(m.files)));
+            tc.verifyTrue(all(contains(m.notes, "tracts whose center is in the zone")));
             % L1_A is 2 by 2 degrees, all in Pea A (10 by 10). L1_B is 8 to 10 by 8.5 to 10.5: 1.5
             % wide in A and 0.5 in B. T1 and T2 (600 + 300) are in A, and no tract of B is in the zone
             w = @(a, b) sind(b) - sind(a);                             % equal-area height

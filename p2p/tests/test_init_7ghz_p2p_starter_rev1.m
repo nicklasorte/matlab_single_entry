@@ -42,7 +42,7 @@ classdef test_init_7ghz_p2p_starter_rev1 < matlab.unittest.TestCase
                 "result = struct(summary=table(1), status=""stand-in"", rev_folder=""R"", notes=strings(0, 1));"
                 "end"], fullfile(tc.Tmp, "run_7ghz_p2p_rev1.m"));
             clear run_7ghz_p2p_rev1
-            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("p2pStart:Offline"));
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture(["p2pStart:Offline", "p2pStart:Missing"]));
             tc.run_script(fullfile(tc.Tmp, "init_7ghz_p2p_starter_rev1.m"));
             v = load(fullfile(tc.Tmp, "given.mat")).varargin;
             got = cell2struct(v(2:2:end), cellstr(string(v(1:2:end))), 2);
@@ -66,6 +66,7 @@ classdef test_init_7ghz_p2p_starter_rev1 < matlab.unittest.TestCase
             end
             tc.verifyEqual([g.kml_reliability, g.kml_mitigation_dB], [50 0]);
             tc.verifyTrue(g.tf_part5);
+            tc.verifyEqual(string(g.part7_tract_test), "boundary");      % as the PEAs and urban areas
             tc.verifyEqual(string(g.locations), "all");
             tc.verifyEqual([g.cell_sim_data.reliability, g.cell_sim_data.mitigation_dB, g.cell_sim_data.grid_spacing], [50 0 20]);
             tc.verifyEqual(height(readtable(g.workbook)), 1);           % one made-up link

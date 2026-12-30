@@ -6,7 +6,7 @@ PLACE = [('Latitude', 10), ('Longitude', 11), ('Population', 13)]
 SHARE = [('Land encumbered', 17), ('People encumbered', 19)]
 LINKS = [('Links', 8), ('P2P links (GMF numbers)', 80), ('Study link numbers', 60)]
 SHEETS = {'PEAs': [('PEA number', 12), ('PEA', 34)] + PLACE + SHARE + LINKS, 'Urban areas': [('Urban area number', 19), ('Urban area', 46)] + PLACE + SHARE + LINKS,
-          'Census tracts': [('Census tract', 15), ('PEA number', 12), ('PEA', 34), ('Urban area number', 19), ('Urban area', 46)] + PLACE + LINKS}
+          'Census tracts': [('Census tract', 15), ('PEA number', 12), ('PEA', 34), ('Urban area number', 19), ('Urban area', 46)] + PLACE + SHARE[:1] + LINKS}
 ENDS = [('Study link number', 20), ('GMF number, end A', 19), ('GMF number, end B', 19), ('End A listens at (MHz)', 23), ('End B listens at (MHz)', 23), ('Zone at end A', 30),
         ('Zone at end B', 30), ('PEAs', 8), ('Urban areas', 13), ('Census tracts', 14)]
 wb = Workbook(); wb.remove(wb.active)
@@ -15,7 +15,7 @@ def put(c, v, **k):
     c.value = v
     for a, b in k.items(): setattr(c, a, b)
 ws = wb.create_sheet('Read me'); ws.column_dimensions['A'].width = 28; ws.column_dimensions['B'].width = 95
-for i in range(1, 25):                                        # the text comes from MATLAB (p7_simple_links_rev1)
+for i in range(1, 22):                                        # the text comes from MATLAB (p7_simple_links_rev1)
     put(ws.cell(i, 1), None, font=Font(bold=True), alignment=Alignment(vertical='top')); put(ws.cell(i, 2), None, alignment=Alignment(wrap_text=True, vertical='top'))
 for name, cols in SHEETS.items():
     ws = wb.create_sheet(name); ws.freeze_panes = 'A2'
@@ -26,7 +26,7 @@ for name, cols in SHEETS.items():
         if h.endswith('encumbered'): d.number_format = '0.0%'
         if h in ('Links', 'PEA number', 'Urban area number') or h.endswith('encumbered'): d.alignment = Alignment(horizontal='center')
         if h in ('PEA number', 'Urban area number', 'Latitude', 'Longitude', 'Links', 'Population') or h.endswith('encumbered'): ws.cell(1, i).alignment = Alignment(horizontal='right' if h in ('Latitude', 'Longitude', 'Population') else 'center', vertical='center')
-ws = wb.create_sheet('Links in several areas')
+ws = wb.create_sheet('Links in several areas'); ws.freeze_panes = 'A7'
 for row, names in ((1, ['Links over', 'At least one', 'Two or more', 'Most for one link']),
                    (6, ['Study link number', 'GMF numbers', 'PEAs', 'Urban areas', 'Census tracts', 'PEA numbers', 'Urban area numbers', 'Census tract numbers', None])):
     for i, h in enumerate(names, 1):                          # None: formatted, for MATLAB to fill if a list is long

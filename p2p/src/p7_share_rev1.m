@@ -4,9 +4,10 @@ function share = p7_share_rev1(zones, areas, hit)
 %     zones, areas  cell arrays of [lat lon] polygons
 %     hit           areas by zones: the zones to count for each area
 %   Returns a column, 0 to 1. Zones that overlap each other count once. An area with no
-%   zone is 0.
+%   zone is 0. An area with no polygon is NaN.
 %   Shares are measured on longitude and the sine of latitude, an equal-area projection.
-%   Built-ins: polyshape, union, intersect, area.
+%   Built-ins: polyshape, subtract, area. union was considered: taking each zone away in
+%   turn stops at the first zone that covers the area, which matters for 85,000 tracts.
 %
 %   DRAFT//PRE-DECISIONAL.
 
@@ -24,8 +25,16 @@ end
 share = zeros(numel(areas), 1);
 for k = find(any(hit, 2)).'                                   % each area has its own zones
     P = equal_area(areas{k});
-    share(k) = min(1, area(intersect(P, union(Z(hit(k, :) > 0)))) / area(P));   % 1 + 1e-9 is roundoff
+    left = P;
+    for z = find(hit(k, :))
+        left = subtract(left, Z(z));
+        if left.NumRegions == 0
+            break
+        end
+    end
+    share(k) = 1 - area(left) / area(P);
 end
+share(cellfun(@isempty, areas)) = NaN;
 end
 
 function p = equal_area(b)

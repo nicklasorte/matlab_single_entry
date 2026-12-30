@@ -11,7 +11,8 @@ function out = p7_simple_links_rev1(o, c, out_file, opts)
 %     Latitude, Longitude       PEAs and urban areas: centroid of the boundary (column 5 of
 %                               the census cell). Tracts: the Census Bureau's internal point
 %     Population
-%     Land encumbered, People encumbered   PEAs and urban areas: shares inside any zone
+%     Land encumbered           share inside any zone; blank for tracts with tract_test center
+%     People encumbered         PEAs and urban areas: share inside any zone
 %     Links
 %     P2P links (GMF numbers)   one entry per link, "A / B". Links with the same two GMF
 %                               numbers are listed once, "A / B (2 links)", so the list
@@ -81,13 +82,14 @@ end
 function T = both_ends(L, limit)
 % Every link. An end listens to what the other end sends
 T = table(L.study_link_id, L.gmf_number_a, L.gmf_number_b, L.b_transmit_mhz, L.a_transmit_mhz, ...
-    zone_at(L.a_receiver_simulated, L.b_transmit_mhz, limit), zone_at(L.b_receiver_simulated, L.a_transmit_mhz, limit), L.peas, L.urban_areas, L.tracts, ...
+    zone_at(L.a_receiver_simulated, L.a_zone_is_1km_circle, L.b_transmit_mhz, limit), zone_at(L.b_receiver_simulated, L.b_zone_is_1km_circle, L.a_transmit_mhz, limit), L.peas, L.urban_areas, L.tracts, ...
     VariableNames=["Study link number", "GMF number, end A", "GMF number, end B", "End A listens at (MHz)", "End B listens at (MHz)", ...
     "Zone at end A", "Zone at end B", "PEAs", "Urban areas", "Census tracts"]);
 end
 
-function s = zone_at(simulated, mhz, limit)
+function s = zone_at(simulated, circle, mhz, limit)
 s = repmat("Yes", numel(simulated), 1);
+s(circle) = "Yes: 1 km circle only";
 s(~simulated) = "No: not in the run";
 lowest = arrayfun(@(f) min([str2double(split(f, " ")); Inf], [], "omitnan"), mhz);
 above = ~simulated & isfinite(lowest) & lowest > limit;       % never when the limit is NaN
@@ -99,16 +101,22 @@ function R = read_me(o, E, opts)
 % What the sheets mean, in plain language, with this run's rules and settings
 s = o.summary;
 none = nnz(~startsWith(E.("Zone at end A"), "Yes") & ~startsWith(E.("Zone at end B"), "Yes"));
-one = nnz(xor(E.("Zone at end A") == "Yes", E.("Zone at end B") == "Yes"));
+one = nnz(xor(startsWith(E.("Zone at end A"), "Yes"), startsWith(E.("Zone at end B"), "Yes")));
 if opts.ua_test == "boundary"
     ua_rule = "the zone overlaps any part of the urban area";
 else
     ua_rule = "the zone covers the center point of at least one of its census tracts, so 0 doesn't mean that no zone reaches the city";
 end
 if opts.tract_test == "boundary"
-    tract_rule = "the zone overlaps any part of the tract";
+    tract_rule = "the zone overlaps any part of the tract, or covers its center point";
 else
     tract_rule = "the zone covers the center point of the tract";
+end
+land_text = "Share of the PEA or urban area that is inside at least one zone. 0.0% beside a link means less than 0.05%.";
+differ = "A tract can list a link that its urban area doesn't, because the zone reaches only the part of the tract outside the urban area. For the links over an urban area, use the Urban areas tab.";
+if opts.tract_test == "boundary"
+    land_text = "Share of the area that is inside at least one zone. 0.0% beside a link means less than 0.05%. Blank for a tract that is all water.";
+    differ = differ + " Along the edge of a PEA, a tract can list a link that the PEA doesn't, because the boundaries come from different maps. A tract is listed even when a zone touches only a sliver of it, so don't add up tract populations. Use People encumbered instead.";
 end
 R = ["DRAFT//PRE-DECISIONAL. This file has GMF numbers, so keep it private.", ""
     "What this is", "The federal fixed radio links in the 7 GHz band, and the places that each one affects. Fixed radio links are pairs of towers that send signals to each other."
@@ -116,12 +124,14 @@ R = ["DRAFT//PRE-DECISIONAL. This file has GMF numbers, so keep it private.", ""
     "PEA", "Partial Economic Area. The FCC divides the country into 416 of them to sell licenses."
     "Links", "How many links have a zone over the area. 0 means none of the zones in this run. A link over several areas is in the row of each, so don't add up this column."
     "When a link counts", "PEA: the zone overlaps any part of the PEA. Urban area: " + ua_rule + ". Census tract: " + tract_rule + "."
-    "Land encumbered", "Share of the PEA or urban area that is inside at least one zone. 0.0% beside a link means that the zone only touches the edge."
-    "People encumbered", "Share of its people inside at least one zone, from the 2020 Census. For a PEA, people are counted at the center of their census tract. For an urban area, they're counted by blocks."
+    "Land encumbered", land_text
+    "People encumbered", "Share of its people inside at least one zone, from the 2020 Census. For a PEA, people are counted at the center of their census tract. For an urban area, they're counted by block group, a smaller area. So 0.0% beside a link doesn't mean that nobody lives there. Blank: the area has no people."
     "P2P links (GMF numbers)", "Those links. Each one is A / B: the GMF number at each end. A semicolon separates the links."
     "(2 links), (3 links)", "Two or three links have the same GMF numbers. Each one counts in the Links column."
     "Study link numbers", "The same links, by their number in the study. Each number is one link."
     "Links not in the lists", sprintf("%d of the %s links have no zone at either end, so they're in no list. %s more have a zone at only one end. That doesn't mean they have no effect: those ends weren't simulated. The tab ""Links, both ends"" shows every link and the reason.", none, commas(height(E)), commas(one))
+    "Yes: 1 km circle only", "That end was simulated, and no cell tower would interfere with it. The study keeps a circle of 1 km around it."
+    "Why the tabs can differ", differ
     "Links in several areas", "The top table counts the links over two or more PEAs, urban areas, or census tracts. The list below it has each of those links, with the numbers of all its areas. More than 2,500 census tracts go on in the last column."
     "Clearing an area", "A few more links can have to move with the ones listed, because they share a GMF number with one of them."
     "Population", "From the 2020 Census. PEA: the sum of its census tracts. Urban area: its published count. That isn't the sum of its tracts, because a tract can be partly outside the urban area."
@@ -187,8 +197,14 @@ function T = rest(A, point, name)
 % The columns that every sheet has
 [gmf, id] = short_lists(A, name);
 T = table(point(:, 1), point(:, 2), A.population, VariableNames=["Latitude", "Longitude", "Population"]);
-if ismember("land_encumbered", A.Properties.VariableNames)    % not for tracts
+if ismember("people_encumbered", A.Properties.VariableNames)  % not for tracts
     T = [T, table(A.land_encumbered, A.people_encumbered, VariableNames=["Land encumbered", "People encumbered"])];
+else
+    land = NaN(height(A), 1);                                 % blank in Excel
+    if ismember("land_encumbered", A.Properties.VariableNames)
+        land = A.land_encumbered;
+    end
+    T.("Land encumbered") = land;
 end
 T = [T, table(A.links, gmf, id, VariableNames=["Links", "P2P links (GMF numbers)", "Study link numbers"])];
 end

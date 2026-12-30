@@ -41,7 +41,8 @@ function out = part7_encumbrance_workbook_rev1(app, rev_folders, links, opts)
 %                    one and so move with it, and how many tracts, urban areas, and
 %                    PEAs it encumbers
 %     Read me        what each sheet and column means, the settings, and the totals
-%   Share columns of urban areas and PEAs (last), 0 to 1
+%   Share columns of urban areas and PEAs (last), and of tracts with tract_test boundary
+%   (land only; NaN with no boundary), 0 to 1
 %     land_encumbered    share of the area inside any zone
 %     people_encumbered  share of its people whose tract center (PEAs) or block point (urban
 %                        areas) is inside any zone
@@ -130,7 +131,7 @@ for k = 1:numel(t)                                            % a few combinatio
     o.maps = struct([]);
     if opts.tf_maps
         try                                                   % the workbooks are complete without the maps
-            o.maps = p7_link_maps_rev1(o, c, zones, links, o.folder, ua_test=opts.ua_test);
+            o.maps = p7_link_maps_rev1(o, c, zones, links, o.folder, ua_test=opts.ua_test, tract_test=opts.tract_test);
         catch err
             warning("p2p:Part7Map", "The workbooks are complete, but the maps failed: %s", err.message);
         end
@@ -181,6 +182,9 @@ o.tracts = [table(compose("%011d", geo), c.tracts(:, 2), c.tracts(:, 3), pop, c.
 o.urban_areas = area_rows(ua, ua_pop, "urban_area", ua_hit, txt, K);
 o.peas = area_rows(c.pea, 4, "pea", pea_hit, txt, K);
 in_any = any(tz, 2);
+if opts.tract_test == "boundary"
+    o.tracts.land_encumbered = p7_share_rev1(zones.polygon, c.tract_boundary, tract_by);
+end
 number = cell2mat(c.pea(:, 2));
 o.peas = add_shares(o.peas, "pea_number", number, p7_share_rev1(zones.polygon, c.pea(:, 3), pea_by), ...
     sums(c.tracts(:, 6), pop .* in_any, number) ./ sums(c.tracts(:, 6), pop, number));
@@ -194,8 +198,9 @@ o.urban_areas = add_shares(o.urban_areas, "urban_area_number", cell2mat(ua(:, 2)
     accumarray(of_ua, people .* in_points) ./ accumarray(of_ua, people));
 o.links = table(K.study_link_id, K.gmf_a, K.gmf_b, K.shares_with, K.a_mhz, K.b_mhz, K.a_in_band, K.b_in_band, ...
     ends(K, zones, "_A"), ends(K, zones, "_B"), full(sum(link_zone, 1)).', full(sum(tract_hit, 1)).', full(pop.' * tract_hit).', full(sum(ua_hit, 1)).', full(sum(pea_hit, 1)).', ...
+    ends(K, zones(zones.circle_1km, :), "_A"), ends(K, zones(zones.circle_1km, :), "_B"), ...
     VariableNames=["study_link_id", "gmf_number_a", "gmf_number_b", "shares_gmf_number_with", "a_transmit_mhz", "b_transmit_mhz", ...
-    "a_center_in_band", "b_center_in_band", "a_receiver_simulated", "b_receiver_simulated", "receivers_simulated", "tracts", "people", "urban_areas", "peas"]);
+    "a_center_in_band", "b_center_in_band", "a_receiver_simulated", "b_receiver_simulated", "receivers_simulated", "tracts", "people", "urban_areas", "peas", "a_zone_is_1km_circle", "b_zone_is_1km_circle"]);
 any_of = @(T) nnz(T.links > 0);
 o.summary = table(n, height(K), nnz(any(link_zone, 1)), nnz(o.links.peas > 0), height(o.tracts), any_of(o.tracts), ...
     height(o.urban_areas), any_of(o.urban_areas), height(o.peas), any_of(o.peas), VariableNames=["receivers", "links_in_workbook", ...
@@ -255,13 +260,14 @@ T = [ ...
     "Urban areas", ua_rule(opts) + " Population is the published 2020 count, not the sum of the tracts."
     "PEAs", "Encumbered when a zone overlaps the PEA at all, so a PEA can have links that none of its tracts has. Population is the sum of its tracts."
     "links, link_gmf_numbers, study_link_ids", "The links that encumber the area. Each link_gmf_numbers entry is one link, A / B: the GMF number of the transmitter at each end. (none) means no usable number."
-    "land_encumbered, people_encumbered", "Share, 0 to 1, of the area's land, and of its people, inside any zone. People are counted at tract centers for PEAs, and at the points of their blocks for urban areas."
+    "land_encumbered, people_encumbered", "Share, 0 to 1, of the area's land, and of its people, inside any zone. Tracts have only land, and only with the boundary rule. People are counted at tract centers for PEAs, and at the points of their block groups for urban areas."
     "links_to_move", "The links to move to clear the area: links, plus those in the also_move columns."
     "also_move_gmf_numbers, also_move_study_link_ids", "Links that don't encumber the area but share a GMF number with one that does, so they move too."
     "a_center_in_band, b_center_in_band", "1 when a center frequency of that end's transmitter is in " + band + ". A link with 0 in both can still encumber areas, so don't filter on these."
     "a_receiver_simulated, b_receiver_simulated", "1 when the receiver at that end was in the run, so it has a zone."
     "receivers_simulated", "How many of the link's two receivers were in the run. 0 means that nothing is known about the link's zones."
-    "people", "2020 population of the tracts the link encumbers."];
+    "people", "2020 population of the tracts the link encumbers. Whole tracts, so more people than its zone holds when the tract rule is the boundary."
+    "a_zone_is_1km_circle, b_zone_is_1km_circle", "1 when the receiver was simulated and no cell site would interfere with it. A 1 km circle around it stands in for its zone."];
 s = o.summary;
 v = string(s.Properties.VariableNames).';
 T = array2table([T; v, string(table2cell(s)).'], VariableNames=["item", "meaning"]);
@@ -270,7 +276,7 @@ end
 function s = tract_rule(opts)
 s = "Encumbered when a zone holds the tract's centroid (the Census Bureau's internal point).";
 if opts.tract_test == "boundary"
-    s = "Encumbered when a zone overlaps the tract at all (Census Bureau boundaries, 1:500,000). A tract that is all water has no boundary, so its center point decides.";
+    s = "Encumbered when a zone overlaps the tract at all (Census Bureau boundaries, 1:500,000), or holds its centroid. A tract that is all water has no boundary, so only its centroid counts.";
 end
 end
 

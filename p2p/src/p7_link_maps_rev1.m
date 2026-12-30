@@ -9,7 +9,8 @@ function out = p7_link_maps_rev1(o, c, zones, links, folder, opts)
 %     folder  folder for the PNG files
 %   Name-value options
 %     link            study link ID to map instead ("" picks)
-%     ua_test         part 7's rule for urban areas, for the footnote: "boundary" or "center"
+%     ua_test, tract_test   part 7's rules for urban areas and tracts, for the footnote and the
+%                     people column: "boundary" or "center"
 %
 %     map_only        true leaves out the title, the table, and the footnote, for a figure in a
 %                     document
@@ -25,7 +26,7 @@ function out = p7_link_maps_rev1(o, c, zones, links, folder, opts)
 %   urban area by ua_test.
 %
 %   Returns link, peas, urban_areas (the tables on the maps; covered_pct is the share of
-%   the area's land and water inside the zone), and files. With no link over a PEA, link is
+%   the area's land and water inside the zone), files, and notes (the footnotes). With no link over a PEA, link is
 %   "" and nothing is drawn.
 %   Errors: p2p:Part7Map.
 %
@@ -43,9 +44,16 @@ arguments
     folder (1, 1) string {mustBeFolder}
     opts.link (1, 1) string = ""
     opts.ua_test (1, 1) string {mustBeMember(opts.ua_test, ["boundary", "center"])} = "boundary"
+    opts.tract_test (1, 1) string {mustBeMember(opts.tract_test, ["center", "boundary"])} = "center"
     opts.map_only (1, 1) logical = false
 end
-out = struct(link="", peas=table(), urban_areas=table(), files=strings(0, 1));
+out = struct(link="", peas=table(), urban_areas=table(), files=strings(0, 1), notes=strings(0, 1));
+counted = "People: 2020 population of the tracts whose center is in the zone.";
+text_in.people = "People in zone";
+if opts.tract_test == "boundary"                              % whole tracts, so more people than the zone holds
+    counted = "People: 2020 population of the whole tracts that the zone overlaps, so it's more than the people in the zone.";
+    text_in.people = "Tract people";
+end
 [k, name] = pick(o.links, opts.link);
 if k == 0
     return
@@ -65,7 +73,8 @@ s = o.links.peas(k);
 text_in.title = sprintf("One link reaches into %d %s", s, plural(s, "PEA"));
 text_in.subtitle = "Link " + id + why(opts.link, "No link in this run is over more PEAs.");
 text_in.key = "PEA";
-text_in.note = "People: 2020 population of the tracts whose center is in the zone. A PEA counts when the zone overlaps it at all.";
+text_in.note = counted + " A PEA counts when the zone overlaps it at all.";
+out.notes(1, 1) = text_in.note;
 out.files(1, 1) = draw(P, Z, ends, c, text_in, opts.map_only, folder, name + "_map_PEAs");
 
 number = o.urban_areas.urban_area_number(has_link(o.urban_areas, id));
@@ -77,10 +86,11 @@ if ~isempty(number)
     text_in.title = sprintf("The same link reaches %d urban %s", s, plural(s, "area"));
     text_in.subtitle = "Link " + id + ". The map labels are the first column of the table.";
     text_in.key = "Map";
-    text_in.note = "People: 2020 population of the tracts whose center is in the zone. An urban area counts when the zone overlaps it at all.";
+    text_in.note = counted + " An urban area counts when the zone overlaps it at all.";
     if opts.ua_test == "center"
-        text_in.note = "People: 2020 population of the tracts whose center is in the zone. An urban area counts when the zone holds the center of one of its tracts, which can be outside the urban area itself.";
+        text_in.note = counted + " An urban area counts when the zone holds the center of one of its tracts, which can be outside the urban area itself.";
     end
+    out.notes(2, 1) = text_in.note;
     out.files(2, 1) = draw(U, Z, ends, c, text_in, opts.map_only, folder, name + "_map_urban_areas");
 end
 out.link = id;
@@ -241,12 +251,12 @@ legend(gx, Position=[box_at(1) 0.03 box_at(3) 0.065], Orientation="horizontal", 
 if ~map_only
     annotation(f, "textbox", [0.025 0.925 0.95 0.06], String=words.title, EdgeColor="none", FontSize=23, FontWeight="bold", Color=dark, Interpreter="none", VerticalAlignment="middle");
     annotation(f, "textbox", [0.025 0.885 0.95 0.04], String=words.subtitle, EdgeColor="none", FontSize=13, Color=[0.2 0.2 0.2], Interpreter="none", VerticalAlignment="middle");
-    list_areas(f, T, words.key, is_ua, dark);
+    list_areas(f, T, words, is_ua, dark);
 end
 file = p5_fig_save_rev1(f, folder, name, words.note);
 end
 
-function list_areas(f, T, key, is_ua, dark)
+function list_areas(f, T, words, is_ua, dark)
 % The table beside the map
 most = 40;
 n = min(height(T), most);
@@ -255,11 +265,11 @@ ax = axes(f, Position=[0.61 0.10 0.375 0.76], XLim=[0 1], YLim=[-0.6, rows], YDi
 hold(ax, "on")
 size_pt = min(12, 330/rows);
 at = [0.09 0.12 0.75 1];
-head = [key, "Name", "Area covered", "People in zone"];
+head = [words.key, "Name", "Area covered", words.people];
 first = string(T.number);
 if is_ua
     at = [0.06 0.18 0.21 0.79 1];
-    head = [key, "Number", "Name", "Area covered", "People in zone"];
+    head = [words.key, "Number", "Name", "Area covered", words.people];
 end
 put = @(x, y, s, side, varargin) text(ax, x, y, s, varargin{:}, HorizontalAlignment=side, FontSize=size_pt, Interpreter="none");
 side = ["right", repmat("right", 1, is_ua), "left", "right", "right"];

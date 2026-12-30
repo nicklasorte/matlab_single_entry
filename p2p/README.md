@@ -313,7 +313,7 @@ of settings. The workbook is the input for optimizing the order in which the lin
 
 Next to it, `links_by_area.xlsx` is a simple version to read and share inside the project. It
 has a tab each for PEAs, urban areas, and census tracts. Each row has the area's name,
-centroid, population, share of land and people inside a zone (not for tracts), number of links, and one list of the links by GMF number, with the
+centroid, population, share of land and people inside a zone (land only for tracts, and only with the boundary rule), number of links, and one list of the links by GMF number, with the
 study link numbers beside it. A link over several areas is in the row of each, and
 the tab **Links in several areas** counts and lists those links.
 
@@ -322,7 +322,7 @@ listens to, and whether it has a zone or why not.
 
 `ua_test` and `tract_test` choose when a zone counts: `"boundary"` when it overlaps the area at
 all, and `"center"` when it holds a tract's center point. Urban areas use the boundary by default,
-and tracts use the center. In the runner, they're `part7_ua_test` and `part7_tract_test`. Parts 4
+and tracts use the center. The starter script sets both to the boundary. In the runner, they're `part7_ua_test` and `part7_tract_test`. Parts 4
 and 6 always use the center.
 
 Two maps show the zone of the link over the most PEAs: `most_PEAs_link_map_PEAs.png` and

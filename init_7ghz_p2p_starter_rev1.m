@@ -12,13 +12,15 @@
 %     Step 5         people, urban areas, and PEAs in the zones
 %     KML files      the zones, for a map
 %     Part 4         the links to move to clear each urban area and PEA
-%     Part 5         stacked zones, and front and back distances
-%     Part 6         blocked and free 5G channels
-%     Part 7         Excel workbook of the links over each PEA, urban area,
-%                    and census tract
+%     Part 5         plots: stacked zones, and front and back distances
+%     Part 6         blocked and free 5G channels, with plots
+%     Part 7         Excel workbooks of the links over each PEA, urban area,
+%                    and census tract, by boundary, and two maps.
+%                    links_by_area.xlsx is the one for people to read
 %   The results are in runs\Rev<rev_number> and in the folders beside it that
 %   start with the same name, and in the variable result. The total time is
-%   printed at the end. Keep the results private.
+%   printed at the end, after a list of every Excel file and plot. Keep the
+%   results private.
 %
 %   To continue a run that stopped, press Run again with the same inputs.
 %   The study inputs below are the 7125-7400 MHz study's. For the few settings
@@ -149,7 +151,8 @@ if strcmp(stop_after,'part7')
         'tf_part5',true, ...
         'part6_reliability',reliability,'part6_mitigation_dB',mitigation_dB, ...
         'part6_channels_mhz',part6_channels_mhz,'part6_step_mhz',part6_step_mhz,'part6_range_mhz',part6_range_mhz, ...
-        'part7_zone_type',zone_type,'part7_reliability',reliability,'part7_mitigation_dB',mitigation_dB}];
+        'part7_zone_type',zone_type,'part7_reliability',reliability,'part7_mitigation_dB',mitigation_dB, ...
+        'part7_tract_test',"boundary"}];   %%%%%%%%PEAs, urban areas, and tracts all count by boundary
 end
 if check_only
     cell_settings=[cell_settings,{'stop_after','rev_folder'}];
@@ -165,6 +168,16 @@ if ~isempty(failed_parts)
     disp(failed_parts)
 end
 disp(strcat('Status:',result.status,'. Results:',result.rev_folder))
+if strcmp(stop_after,'part7') && ~check_only
+    excel_list=dir(strcat(result.rev_folder,'_part*',filesep,'**',filesep,'*.xlsx'));
+    plot_list=dir(strcat(result.rev_folder,'_part*',filesep,'**',filesep,'*.png'));
+    disp(strcat('Excel files:',num2str(numel(excel_list)),'. Plots:',num2str(numel(plot_list))))
+    disp(string(fullfile({excel_list.folder},{excel_list.name})).')
+    disp(string(fullfile({plot_list.folder},{plot_list.name})).')
+    if ~any(strcmp({excel_list.name},'links_by_area.xlsx')) || isempty(plot_list)
+        warning('p2pStart:Missing','The Excel file links_by_area.xlsx or the plots are missing. See the notes above.')
+    end
+end
 end_clock=datetime('now');
 total_seconds=seconds(end_clock-top_start_clock);
 disp(strcat('Stop Time:',string(end_clock)))

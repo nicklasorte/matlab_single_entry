@@ -310,7 +310,8 @@ of settings. The workbook is the input for optimizing the order in which the lin
 Next to it, `links_by_area.xlsx` is a simple version to read and share inside the project. It
 has a tab each for PEAs, urban areas, and census tracts. Each row has the area's name,
 centroid, population, number of links, and one list of the links by GMF number, with the
-study link numbers beside it. A link over several areas is in the row of each.
+study link numbers beside it. A link over several areas is in the row of each, and
+the tab **Links in several areas** counts and lists those links.
 
 Each entry in `link_gmf_numbers` is one link, written as its two GMF numbers: `A / B`. The
 `also_move` columns list links that don't encumber the area but share a GMF number with one

@@ -51,7 +51,7 @@ check_grid(rev_folder, labels)
 if in.Run.land_only == 1
     ras_land_filter_rev1(app, rev_folder, labels);
 end
-part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, parallel_flag, workers, cell_sim_data, 0, opts.tf_recalculate, 0)
+part1_calc_pathloss_clutter2108_dist_max64_rev18(app, rev_folder, parallel_flag, workers, cell_sim_data, 0, opts.tf_recalculate, 0)
 part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(app, rev_folder, cell_sim_data, opts.tf_recalculate, 0, ...
     tf_plot=0, census_file=opts.census_file)
 clear restore restore_stream

@@ -1,4 +1,36 @@
-function part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, parallel_flag, workers, cell_sim_data, tf_itm_dll, tf_recalc_pathloss, tf_server_status)
+function part1_calc_pathloss_clutter2108_dist_max64_rev18(app, rev_folder, parallel_flag, workers, cell_sim_data, tf_itm_dll, tf_recalc_pathloss, tf_server_status)
+%PART1_CALC_PATHLOSS_CLUTTER2108_DIST_MAX64_REV18 Path loss for every location, single entry or aggregate.
+%   Rev18 (2026-12-28) is rev17 plus two options for the aggregate.
+%   With neither used, every path loss, mode, and clutter value equals
+%   rev17's. Two things differ in the files:
+%     - The settings of the path loss cache, and so the digest, also hold a
+%       SHA-256 hash of this file's text. The digest already holds
+%       the matlab_single_entry commit, but an edit here that isn't
+%       committed there didn't change it, and old path loss stayed. Now any
+%       edit to this file, even to a comment, computes every location again
+%       on the next call, with a message. So does the first call after rev17
+%       or an earlier rev18. Line ends don't count, because git can change
+%       them. The old cache folders stay until tf_recalc_pathloss = 1. A
+%       compiled app can't read its source: there, the words "compiled app"
+%       take the hash's place, and the commit it was built from stands for
+%       the code.
+%     - _part1_inputs.mat also holds settings: FreqMHz, reliability,
+%       confidence, Tpol, and tf_clutter. The aggregate's Part 2 compares
+%       them with the site's row.
+%     tf_clutter 3: P.2108 clutter on urban and suburban towers only, the
+%       rule in part1_calc_pathloss_clutter2108_dist_max64_rev14
+%       (general_terrestrial_pathloss). Column 9 of sim_array_list_bs is the
+%       area code: 1 urban, 2 suburban, 3 rural (0 dB). Any other code stops
+%       the location; rev14 gave those towers clutter. A single-entry grid
+%       has no column 9. Its one height gives the area type, with the
+%       aggregate's heights: 20 m is urban, 25 m suburban, and 35 m rural.
+%       Any other height stops the location.
+%     tx_source (an optional cell_sim_data column) 'base_stations',
+%       'ue_grid', or 'ue_per_sector': each transmitter keeps its own height,
+%       column 3 of sim_array_list_bs, and tx_height_m isn't used. Missing,
+%       blank, or 'grid': every height must equal tx_height_m, as in rev17.
+%   Everything below is rev17's description.
+%
 %PART1_CALC_PATHLOSS_CLUTTER2108_DIST_MAX64_REV17 Path loss for every location, with inputs from cell_sim_data.
 %   part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder,
 %       parallel_flag, workers, cell_sim_data, tf_itm_dll,
@@ -41,7 +73,7 @@ function part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, paral
 %
 %   Checks on every result, from the cache or not: finite; not 9999 dB
 %     or more (the error level: SEADLib's 999, 1000, and Inf are set to it by
-%     seadlib_error_level_rev1; Nick, 2026-12-23); mode not 999 or 333 (both
+%     seadlib_error_level_rev1; 2026-12-23); mode not 999 or 333 (both
 %     engines, red team RT-09); not more than 6 dB below free space on the slant range.
 %
 %   Clutter (tf_clutter 1; 0 is none, other values stop the location):
@@ -79,7 +111,7 @@ function part1_calc_pathloss_clutter2108_dist_max64_rev17(app, rev_folder, paral
 %     - Locations (folder_idx), receive points, and chunks run in an order
 %       unique to each process (process_rand_stream_rev1; RT-03).
 %     - A receive point whose three final files are ready for the digest
-%       (final_point_ready_rev1, Nick's persistent exist check: a file that
+%       (final_point_ready_rev1, the persistent exist check: a file that
 %       won't load is deleted) is skipped, and the same check stops its
 %       chunks once another server finishes it (rev14's tf_stop_subchunk).
 %     - A location that stops writes <label>_ITM_<sim>_error.mat and gets
@@ -142,6 +174,7 @@ server_status_rev3(app, tf_server_status)
 if size(cell_sim_data, 1) < 2
     error("p2p:Part1Inputs", "cell_sim_data needs a header row and at least one location row.");   % RT-15
 end
+cell_sim_data(:, string(cell_sim_data(1, :)) == "array_mitigation") = [];      % the aggregate's, for its Part 3. Part 0 leaves it out of part0_row too
 header = string(cell_sim_data(1, :));
 label_col = find(matches(header, "data_label1"));
 if numel(label_col) ~= 1
@@ -157,7 +190,8 @@ rev_inputs = rev_folder_inputs(rev_folder);
 p2p_trace_rev1(app, "Rev folder inputs read");
 mse_commit = pinned_commit("matlab_single_entry");
 p2108_commit = pinned_commit("itu_p2108");
-p2p_trace_rev1(app, "pipeline " + mse_commit + ", itu_p2108 " + p2108_commit);
+code_sha = own_code_sha256();
+p2p_trace_rev1(app, "pipeline " + mse_commit + ", itu_p2108 " + p2108_commit + ", part 1 " + code_sha);
 if ~isfield(rev_inputs, "reliability")
     error("p2p:Part1Inputs", "%s has no reliability.mat; part 2 needs it.", rev_folder);
 end
@@ -181,7 +215,7 @@ p2p_trace_rev1(app, numel(labels) + " locations, parallel_flag " + parallel_flag
 order = randperm(process_rand_stream_rev1(), numel(labels));   % folder_idx order, unique per process (RT-03)
 failed = strings(0, 1);
 before = tf_recalc_pathloss == 0 & isfile(fullfile(rev_folder, labels, labels + "_ITM_" + sim_number + "_dll_status.mat"));
-bar = p2p_waitbar_rev1("start", "Multi-Folder Pathloss", numel(labels), nnz(before));   % one bar for all of part 1 (Nick, 2026-12-22)
+bar = p2p_waitbar_rev1("start", "Multi-Folder Pathloss", numel(labels), nnz(before));   % one bar for all of part 1 (2026-12-22)
 close_bar = onCleanup(@() p2p_waitbar_rev1("close", bar));                 % also on an error or Ctrl+C
 for k = order
     label = labels(k);
@@ -189,7 +223,7 @@ for k = order
     p2p_trace_rev1(app, "location " + label);
     try
         run_location(app, folder, label, sim_number, cell_sim_data([1, k + 1], :), rev_inputs, ...
-            tf_itm_dll, tf_recalc_pathloss, parallel_flag, mse_commit, p2108_commit);
+            tf_itm_dll, tf_recalc_pathloss, parallel_flag, mse_commit, p2108_commit, code_sha);
     catch err
         failed(end + 1, 1) = label + " (" + err.identifier + ")"; %#ok<AGROW>
         p2p_trace_rev1(app, label + " failed: " + err.identifier);
@@ -223,7 +257,7 @@ end
 end
 
 % ------------------------------------------------------------------------
-function run_location(app, folder, label, sim_number, csd_rows, rev_inputs, tf_itm_dll, tf_recalc, parallel_flag, mse_commit, p2108_commit)
+function run_location(app, folder, label, sim_number, csd_rows, rev_inputs, tf_itm_dll, tf_recalc, parallel_flag, mse_commit, p2108_commit, code_sha)
 if ~isfolder(folder)
     error("p2p:Part1Inputs", "%s has a cell_sim_data row but no folder.", label);
 end
@@ -236,6 +270,16 @@ header = string(csd_rows(1, :));
 row = csd_rows(2, :);
 
 % 1. Inputs, all from the row, which must be the row part 0 used
+tf_own_heights = own_heights(label, header, row);
+if tf_own_heights
+    % location_sim_inputs_rev2 wants every single-entry input. These set the
+    % grid, which base stations don't have, and nothing here reads them.
+    for n = ["tx_height_m", "grid_spacing", "sim_scale_factor", "max_itm_dist_km"]
+        if ~isfield(rev_inputs, n)
+            rev_inputs.(n) = 1;
+        end
+    end
+end
 row_inputs = location_sim_inputs_rev2(app, row, csd_rows(1, :).', rev_inputs);
 sim_inputs_file = fullfile(folder, label + "_sim_inputs.mat");
 part0_marker = fullfile(folder, label + "_file_" + sim_number + "_grid_points_status.mat");
@@ -263,8 +307,8 @@ end
 if ~isscalar(used.FreqMHz) || used.FreqMHz < 20 || used.FreqMHz > 20000
     error("p2p:Part1Inputs", "%s: FreqMHz must be one value from 20 to 20,000 MHz.", label);
 end
-if ~isscalar(used.tf_clutter) || ~ismember(used.tf_clutter, [0 1])
-    error("p2p:Part1Inputs", "%s: tf_clutter must be 0 (no clutter) or 1 (P.2108 sec. 3.2, itu_p2108), not %s.", ...
+if ~isscalar(used.tf_clutter) || ~ismember(used.tf_clutter, [0 1 3])
+    error("p2p:Part1Inputs", "%s: tf_clutter must be 0 (no clutter), 1 (P.2108 sec. 3.2 on every tower), or 3 (urban and suburban only), not %s.", ...
         label, mat2str(used.tf_clutter));
 end
 if ~isscalar(used.Tpol) || ~ismember(used.Tpol, [0 1])
@@ -295,32 +339,48 @@ if ~isequaln(rx_saved(:, 1:min(3, end)), rx_pts)
     error("p2p:Part1Inputs", "%s: _base_protection_pts.mat (part 2 reads it) differs from the row; run part 0 again.", label);
 end
 bs = load_bounded(bs_file, "sim_array_list_bs");
-if size(bs, 2) < 3                     % no rows is allowed: area inside 1 km (Nick, 2026-12-21)
+if size(bs, 2) < 3                     % no rows is allowed: area inside 1 km (2026-12-21)
     error("p2p:Part1Inputs", "%s: sim_array_list_bs needs rows of [lat lon height].", label);
 end
+area_code = tower_area_code(label, bs, used, tf_own_heights);
 bs = double(bs(:, 1:3));
+if any(~isfinite(bs), "all")
+    error("p2p:Part1Inputs", "%s: sim_array_list_bs has a latitude, longitude, or height that isn't finite.", label);
+end
 p2p_trace_rev1(app, label + ": " + size(bs, 1) + " sim points read");
-if any(abs(bs(:, 3) - used.tx_height_m) > 1e-9)
+if ~tf_own_heights && any(abs(bs(:, 3) - used.tx_height_m) > 1e-9)
     error("p2p:Part1Inputs", "%s: sim point heights differ from the row's tx_height_m (%g m); run part 0 again.", label, used.tx_height_m);
 end
 num_bs = size(bs, 1);
 
 % 3. Digest of everything that sets the saved results; skip if unchanged
-sig = cache_sig(used, tf_itm_dll, mse_commit);
+sig = cache_sig(used, tf_itm_dll, mse_commit, code_sha);
 clutter_tag = "";
-if used.tf_clutter == 1
+if used.tf_clutter ~= 0
     clutter_tag = "itu_p2108@" + p2108_commit;     % the clutter code's commit, only when clutter is on
 end
-digest = sha256_hex(jsonencode(sig) + clutter_tag, bs, rx_pts, used.tf_clutter);
-record = struct(digest=digest, engine=engine_name(tf_itm_dll));
+digest_parts = {bs, rx_pts, used.tf_clutter};
+if used.tf_clutter == 3
+    digest_parts{end + 1} = area_code;             % a changed area code changes the clutter
+end
+digest = sha256_hex(jsonencode(sig) + clutter_tag, digest_parts{:});
+record = struct(digest=digest, engine=engine_name(tf_itm_dll), settings=rmfield(used, "tx_height_m"));
 final = @(k) fullfile(folder, ["ITM_pathloss", "ITM_prop_mode", "P2108_clutter_loss"] + ...
     "_" + k + "_" + sim_number + "_" + label + ".mat");
 num_rx = size(rx_pts, 1);
-if tf_recalc == 0 && isfile(marker) && isequal(load_record(inputs_file), record) ...
+old = load_record(inputs_file);
+if tf_recalc == 0 && isfile(marker) && isstruct(old) && all(isfield(old, ["digest", "engine"])) ...
+        && isequal({old.digest, old.engine}, {record.digest, record.engine}) ...
         && all(arrayfun(@(k) final_point_ready_rev1(final(k), digest), 1:num_rx))   % RT-10: every point's files too
     p2p_trace_rev1(app, label + ": already done, skipped");
+    if ~isequal(old, record)                       % a record with no settings
+        save_atomic(inputs_file, "part1_inputs", record);
+    end
     delete_if(error_file);                                                        % RT-09
     return
+end
+if tf_recalc == 0 && isfile(marker) && isstruct(old) && isfield(old, "digest") && ~isequal(old.digest, record.digest)
+    disp_progress(app, "Part1: " + label + ": the inputs, or the code of Part 1, changed since its path loss was made, so it is computed again");
 end
 delete_if(marker);
 p2p_trace_rev1(app, label + ": computing path loss");
@@ -334,7 +394,7 @@ end
 
 % 4 to 6. Each receive point, in an order unique to this process (rev15's
 % array_rand_point_idx), through the location's cache. A point whose three
-% final files are ready for this digest (final_point_ready_rev1, Nick's
+% final files are ready for this digest (final_point_ready_rev1, the
 % persistent exist check) is skipped; the same check is the cache's
 % stop_fn, so chunks stop once another server finishes the point (rev14's
 % tf_stop_subchunk). tf_recalc = 1 ignores finished files (rev15).
@@ -376,7 +436,7 @@ for point_idx = randperm(process_rand_stream_rev1(), num_rx)
     prop_mode = res.mode_code;
     check_loss(label, pathloss, prop_mode, bs, rx, used, num_bs);
     p2p_trace_rev1(app, label + ": path loss checked, saving");
-    clutter_loss = clutter(bs, rx, used, num_bs);
+    clutter_loss = clutter(bs, rx, used, num_bs, area_code);
     save_atomic(files(1), "pathloss", pathloss, digest);
     save_atomic(files(2), "prop_mode", prop_mode, digest);
     save_atomic(files(3), "clutter_loss", clutter_loss, digest);
@@ -404,7 +464,7 @@ if any(abs(rx - rx(1, :)) > 0, "all")
 end
 % Paths under 1 km (ITM's lower limit) get free-space loss on the slant
 % range and mode 0 (line of sight), and never reach ITM, so no warning
-% (Nick, 2026-12-19: "Just do fspl for paths under 1km. No warn.")
+% (2026-12-19: "Just do fspl for paths under 1km. No warn.")
 n = size(tx, 1);
 K = numel(used.reliability);
 d_km = distance(rx(1, 1), rx(1, 2), tx(:, 1), tx(:, 2), wgs84Ellipsoid("km"));
@@ -436,13 +496,25 @@ end
 elev_deg = NaN(n, 2);
 end
 
-function sig = cache_sig(used, tf_itm_dll, mse_commit)
+function sig = cache_sig(used, tf_itm_dll, mse_commit, code_sha)
 % Every setting that changes the loss; the cache names its file by its hash
 sig = struct(FreqMHz=used.FreqMHz, reliability=used.reliability, confidence=used.confidence, ...
     Tpol=used.Tpol, engine=engine_name(tf_itm_dll), mechanism="itm_p2p_mechanism_rev1", ...
     epsilon=25, sigma=0.02, mdvar=13, climate_rule="endpoints", N_0="midpoint", ...
     terrain_source="auto", spacing="default", validity="warn", matlab_single_entry=mse_commit, ...
-    short_paths="free space under 1 km");
+    short_paths="free space under 1 km", part1_code=code_sha);
+end
+
+function h = own_code_sha256()
+% SHA-256 of this file's text, without the line ends that git can change.
+% compute_paths, clutter, and the checks are in this file, so an edit here
+% can change a loss
+if isdeployed
+    h = "compiled app";                    % its source is encrypted; the commit in its build info stands for it
+    return
+end
+text = erase(fileread([mfilename("fullpath") '.m']), char(13));
+h = sha256_hex(text, numel(text));     % sha256_hex needs one array or more
 end
 
 function h = sha256_hex(json, varargin)
@@ -486,7 +558,7 @@ if any(~isfinite(pathloss(:)))
     error("p2p:ItmEngine", "%s: non-finite path loss.", label);
 end
 % Never accept the error level or an error mode, from either engine. A real
-% loss can pass 1000 dB behind steep terrain (Nick, 2026-12-23: 9999)
+% loss can pass 1000 dB behind steep terrain (2026-12-23: 9999)
 bad = any(pathloss >= 9999, 2) | ismember(prop_mode(:, 1), [999 333]);
 if any(bad)
     error("p2p:ItmEngine", "%s: %d paths returned 9999 dB or more, or mode 999/333.", label, nnz(bad));
@@ -507,15 +579,62 @@ slant_km = max(hypot(d_km, dh_m/1000), 1e-3);
 L = 20*log10(slant_km) + 20*log10(FreqMHz) + 32.45;
 end
 
-function clutter_loss = clutter(bs, rx, used, num_bs)
+function tf = own_heights(label, header, row)
+% true when tx_source is a list of transmitters with their own heights
+col = find(matches(header, "tx_source"));
+if numel(col) > 1
+    error("p2p:Part1Inputs", "%s: cell_sim_data has %d tx_source columns.", label, numel(col));
+end
+v = "";
+if isscalar(col) && ~isempty(row{col}) && all(~ismissing(string(row{col})))
+    v = string(row{col});
+end
+own = ["base_stations", "ue_grid", "ue_per_sector"];
+if ~isscalar(v) || ~ismember(v, ["", "grid", own])
+    error("p2p:Part1Inputs", "%s: tx_source must be grid, %s, not ""%s"".", label, strjoin(own, ", "), strjoin(v, " "));
+end
+tf = ismember(v, own);
+end
+
+function code = tower_area_code(label, bs, used, tf_own_heights)
+% For tf_clutter 3: column 9 of the tower list, checked. A single-entry grid
+% has no column 9, and its one height gives the area type. Empty otherwise
+code = [];
+if used.tf_clutter ~= 3
+    return
+end
+if ~tf_own_heights && size(bs, 2) < 9
+    area = find([20 25 35] == used.tx_height_m);   % urban, suburban, rural
+    if isempty(area)
+        error("p2p:Part1Inputs", "%s: with tf_clutter 3, a grid needs a tx_height_m of 20 (urban), 25 (suburban), or 35 (rural), not %g.", label, used.tx_height_m);
+    end
+    code = repmat(area, size(bs, 1), 1);
+    return
+end
+if size(bs, 2) < 9
+    error("p2p:Part1Inputs", "%s: tf_clutter 3 needs the area code in column 9 of sim_array_list_bs.", label);
+end
+code = double(bs(:, 9));
+bad = ~ismember(code, [1 2 3]);
+if any(bad)
+    error("p2p:Part1Inputs", "%s: %d towers have an area code that isn't 1 (urban), 2 (suburban), or 3 (rural).", label, nnz(bad));
+end
+end
+
+function clutter_loss = clutter(bs, rx, used, num_bs, area_code)
 K = numel(used.reliability);
 clutter_loss = zeros(num_bs, K);
-if used.tf_clutter ~= 1             % Nick, 2026-12-19: P.2108 clutter for tf_clutter == 1
+if used.tf_clutter == 0             % 2026-12-19: P.2108 clutter for tf_clutter == 1
     return
 end
 d_km = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
 in_range = d_km >= 0.25;      % P.2108 sec. 3.2 holds from 0.25 km; closer paths get 0 dB
-clutter_loss(in_range, :) = p2108_terrestrial_rev1(used.FreqMHz/1000, d_km(in_range), used.reliability);   % column x row: N by K
+if used.tf_clutter == 3
+    in_range = in_range & area_code ~= 3;          % rural towers are above the clutter: 0 dB (rev14)
+end
+if any(in_range)                    % none when every tower is rural or close: p2108 takes no empty list
+    clutter_loss(in_range, :) = p2108_terrestrial_rev1(used.FreqMHz/1000, d_km(in_range), used.reliability);   % column x row: N by K
+end
 end
 
 % ------------------------------------------------------------------------

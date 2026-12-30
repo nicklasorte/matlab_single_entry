@@ -301,7 +301,7 @@ if ~isempty(opts.before_mark_fn)
 end
 ok = isfile(p1_marker) && isfile(p1_record_file) && isequal(load_bounded(p1_record_file, "part1_inputs"), p1_record);
 if ok
-    for f = reshape(p1_files(:, 1:2 + (tf_clutter == 1)), 1, [])
+    for f = reshape(p1_files(:, 1:2 + (tf_clutter ~= 0)), 1, [])
         ok = ok && isfile(f) && string(load_bounded(f, "part1_digest")) == string(p1_record.digest);
     end
 end

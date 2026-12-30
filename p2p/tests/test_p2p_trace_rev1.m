@@ -35,7 +35,7 @@ classdef test_p2p_trace_rev1 < matlab.unittest.TestCase
             % at least this many times (part 0 rev13 has its own labels)
             need = ["p2p_app_run_rev1", 3
                     "wrapper_bugsplat_merge_folders_geoplot_pea2023_p2p_rev20", 6
-                    "part1_calc_pathloss_clutter2108_dist_max64_rev17", 10
+                    "part1_calc_pathloss_clutter2108_dist_max64_rev18", 10
                     "pathloss_chunk_cache_rev1", 4
                     "part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16", 10];
             for k = 1:size(need, 1)

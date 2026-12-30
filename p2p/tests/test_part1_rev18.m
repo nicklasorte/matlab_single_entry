@@ -1,11 +1,11 @@
-classdef test_part1_rev17 < matlab.unittest.TestCase
-    %TEST_PART1_REV17 Tests for part1_calc_pathloss_clutter2108_dist_max64_rev17 (PLAN_part1_rev17.md).
+classdef test_part1_rev18 < matlab.unittest.TestCase
+    %TEST_PART1_REV18 Tests for part1_calc_pathloss_clutter2108_dist_max64_rev18 (PLAN_part1_rev17.md).
     %   Synthetic location folders in Kansas, no link data. Real-ITM tests
     %   use matlab_itm (terrain cached after the first run). Stub tests put
     %   a stub itm_p2p_mechanism_rev1 first on the path (free-space loss plus
     %   offsets, a call counter, a planned failure), run serially, and need
     %   no terrain. SEADLib and pool cases are filtered when unavailable.
-    %   Run with: runtests('test_part1_rev17')
+    %   Run with: runtests('test_part1_rev18')
 
     properties (Constant)
         Names = ["reliability", "confidence", "FreqMHz", "Tpol", "grid_spacing", "mitigation_dB", ...
@@ -116,7 +116,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
         end
 
         function run_part1(~, rev, csd, varargin)
-            part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 0, varargin{:});
+            part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 0, 1, csd, 0, varargin{:});
         end
 
         function id = failure_id(tc, rev, csd, label)
@@ -372,7 +372,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             tc.verifyEqual(tc.stub_count().paths, 2500 - stored);
             % Same result as an uninterrupted run in a fresh Rev folder
             [rev2, csd2] = tc.make_rev(tc.loc("L1", "bs", bs), name="Rev42");
-            part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev2, 0, 1, csd2, 0, 0, 0);
+            part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev2, 0, 1, csd2, 0, 0, 0);
             tc.verifyEqual(tc.loadvar(rev, "L1", "ITM_pathloss", "pathloss"), ...
                 load(fullfile(rev2, "L1", "ITM_pathloss_1_42_L1.mat")).pathloss, AbsTol=1e-12);
         end
@@ -428,7 +428,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             tc.stub();
             [rev, csd] = tc.make_rev(tc.loc("L1"));
             tc.run_part1(rev, csd, 0, 0);                                   % matlab_itm
-            tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 1, 0, 0), "p2p:Part1Failed");
+            tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 0, 1, csd, 1, 0, 0), "p2p:Part1Failed");
             tc.verifyEqual(numel(dir(fullfile(rev, "L1", "pathloss_*"))), 2, "both engines used one cache folder");
         end
 
@@ -466,13 +466,13 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
 
         function engine_switch(tc)
             [rev, csd] = tc.make_rev(tc.loc("L1"));
-            tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 2, 0, 0), "p2p:ItmEngine");
+            tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 0, 1, csd, 2, 0, 0), "p2p:ItmEngine");
         end
 
         function seadlib_engine(tc)
             tc.assumeTrue(ispc && isfile(fullfile("C:\USGS", "SEADLib.dll")), "SEADLib needs Windows and C:\USGS");
             [rev, csd] = tc.make_rev(tc.loc("L1"));
-            part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 1, 0, 0);
+            part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 0, 1, csd, 1, 0, 0);
             pl = tc.loadvar(rev, "L1", "ITM_pathloss", "pathloss");
             tc.verifyTrue(all(isfinite(pl) & pl < 9999));
         end
@@ -494,7 +494,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             % empty files and the marker, no path loss computed
             [rev, csd] = tc.make_rev(tc.loc("L1", "bs", zeros(0, 3)), name="Rev42");
             tc.reset_count();
-            part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 0, 0, 0);
+            part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 0, 1, csd, 0, 0, 0);
             tc.verifyEqual(tc.stub_count().calls, 0, "ITM called for an empty grid");
             S = load(fullfile(rev, "L1", "ITM_pathloss_1_42_L1.mat"));
             tc.verifySize(S.pathloss, [0 1]);
@@ -505,7 +505,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             [rev, csd] = tc.make_rev(tc.loc("L1"), name="Rev43");
             sim_array_list_bs = zeros(0, 2); %#ok<NASGU>
             save(fullfile(rev, "L1", "L1_sim_array_list_bs.mat"), "sim_array_list_bs");
-            tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 0, 1, csd, 0, 0, 0), "p2p:Part1Failed");
+            tc.verifyError(@() part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 0, 1, csd, 0, 0, 0), "p2p:Part1Failed");
         end
 
         function failure_is_recorded_not_hidden(tc)
@@ -562,7 +562,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             tc.assumeNotEmpty(pool, "No parallel pool open");
             [rev, csd] = tc.make_rev([tc.loc("L1"), tc.loc("L2", "FreqMHz", 7300)]);
             parfevalOnAll(pool, @path, 0, path);
-            fun = @part1_calc_pathloss_clutter2108_dist_max64_rev17;
+            fun = @part1_calc_pathloss_clutter2108_dist_max64_rev18;
             f(1) = parfeval(pool, fun, 0, 1, rev, 0, 1, csd, 0, 0, 0);
             f(2) = parfeval(pool, fun, 0, 1, rev, 0, 1, csd, 0, 0, 0);
             wait(f);
@@ -579,7 +579,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             [rev, csd] = tc.make_rev(tc.loc("L1"));
             tc.run_part1(rev, csd, 0, 0);
             serial = tc.loadvar(rev, "L1", "ITM_pathloss", "pathloss");
-            part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev, 1, pool.NumWorkers, csd, 0, 1, 0);
+            part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 1, pool.NumWorkers, csd, 0, 1, 0);
             tc.verifyEqual(tc.loadvar(rev, "L1", "ITM_pathloss", "pathloss"), serial, AbsTol=1e-9);
         end
         function finished_points_skipped(tc)
@@ -772,7 +772,7 @@ classdef test_part1_rev17 < matlab.unittest.TestCase
             [rev, csd] = tc.make_rev(tc.loc("L1", "tf_clutter", 3));
             tc.verifyEqual(tc.failure_id(rev, csd, "L1"), "p2p:Part1Inputs");
             [rev2, csd2] = tc.make_rev(tc.loc("L1", "tf_clutter", 1), name="Rev42");
-            part1_calc_pathloss_clutter2108_dist_max64_rev17(1, rev2, 0, 1, csd2, 0, 0, 0);
+            part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev2, 0, 1, csd2, 0, 0, 0);
             d_km = distance(tc.Rx(1), tc.Rx(2), tc.Bs(:, 1), tc.Bs(:, 2), wgs84Ellipsoid("km"));
             c = load(fullfile(rev2, "L1", "P2108_clutter_loss_1_42_L1.mat")).clutter_loss;
             tc.verifyEqual(c, p2108_terrestrial_rev1(7.125, d_km, 50), AbsTol=1e-12);   % all 5 sites 5 to 25 km

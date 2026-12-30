@@ -110,7 +110,7 @@ part0_grid_pts_azi_pathloss_folders_rev13_custant(app,sim_number,tx_height_m,bs_
 
 disp_TextArea_PastText(app,'Entering into Part1')
 p2p_trace_rev1(app, "part 1, workers " + workers);
-part1_calc_pathloss_clutter2108_dist_max64_rev17(app,rev_folder,parallel_flag,workers,cell_sim_data,tf_itm_dll,tf_recalculate,tf_server_status)
+part1_calc_pathloss_clutter2108_dist_max64_rev18(app,rev_folder,parallel_flag,workers,cell_sim_data,tf_itm_dll,tf_recalculate,tf_server_status)
 
 disp_TextArea_PastText(app,'Entering into Part2: Zones and Population')
 p2p_trace_rev1(app, "part 2, tf_plot " + opts.tf_plot);

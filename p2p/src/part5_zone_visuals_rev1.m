@@ -270,7 +270,7 @@ azi = get(label + "_azi_required_pathloss", "azi_required_pathloss");
 digest = string(load(fullfile(f, label + "_ITM_" + sim + "_part1_inputs.mat"), "part1_inputs").part1_inputs.digest);
 tail = "_1_" + sim + "_" + label + ".mat";
 pl = load_part1(fullfile(f, "ITM_pathloss" + tail), "pathloss", digest);
-if row.tf_clutter == 1
+if row.tf_clutter ~= 0
     pl = pl + load_part1(fullfile(f, "P2108_clutter_loss" + tail), "clutter_loss", digest);
 end
 [rel_k, miti] = pick(row, opts);

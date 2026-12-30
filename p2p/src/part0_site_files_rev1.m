@@ -6,7 +6,7 @@ function [names, rules] = part0_site_files_rev1(mode)
 %   its name holds the Rev number.
 %   mode is base_stations (the default) or ue_grid for the aggregate, and
 %   grid for single entry. The grid's optional files (rx_pattern,
-%   reach_bound, and the buffer cache) aren't on the list.
+%   reach_bound, land_filter, and the buffer cache) aren't on the list.
 %   part0_base_stations_rev3 and part0_grid_site_rev1 write them, part0_is_current_rev1 and
 %   check_rev_folder_ready_rev1 look for them, and part0_reset_part2_rev1
 %   keeps them.

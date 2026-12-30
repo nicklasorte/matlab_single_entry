@@ -178,6 +178,8 @@ in the aggregate's modes.
 | `sector_width_deg` | The sector's width, clockwise from the start, 0 to 360 degrees |
 | `limit_rule` | `exact`: the limit uses Boltzmann's constant, `rx_nf`, and `rx_loss_dB`, and `required_pathloss` isn't rounded. `Noise_TempK` must be 290 |
 | `rx_loss_dB` | Receive loss, dB, for `limit_rule` = `exact`. A positive loss makes the zone smaller |
+| `land_rule` | `terrain` drops grid points in the sea. `us_land` also drops points outside the United States. A run with its own point filter, such as radio astronomy, refuses it |
+| `land_min_elev_m` | With a `land_rule`, also drops points at this elevation (m) or lower |
 
 Two pattern names read `array_ant_pattern`, with angle in the first column and
 gain (dBi) in the second. Its peak must be `rx_ant_gain_mb`, and

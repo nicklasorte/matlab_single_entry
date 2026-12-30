@@ -13,7 +13,9 @@ function L = p2_load_site_rev1(app, folder, label, sim_number, csd_rows)
 %       written 0 dB for the other points
 %   Fields: rx_pts (P by 2 or 3), bs (N by 3), azi, grid_km, pathloss (N by P
 %   by K), prop_mode (N by P), reliability (1 by K), mitigation_dB, tf_clutter,
-%   part1_files, part1_record, min_dist_km (1, or the row's own).
+%   part1_files, part1_record, min_dist_km (1, or the row's own), whole_grid
+%   (0 by 2, or for a row with a land_rule [lat lon] of the grid before points
+%   were dropped).
 %
 %   Errors: p2p:Part2Inputs, p2p:Part2Load.
 %
@@ -70,6 +72,14 @@ if isfile(spacing_file)
     ss = load_bounded(spacing_file, "site_spacing");
     grid_km = double(ss.spacing_km);
 end
+whole_grid = zeros(0, 2);
+if ~isempty(cell_option_rev1(app, string(csd_rows(1, :)), row, "land_rule"))
+    f = load_bounded(fullfile(folder, label + "_land_filter.mat"), "land_filter");
+    whole_grid = [f.lat, f.lon];
+    if ~isequal(whole_grid(f.keep, :), bs(:, 1:2))
+        error("p2p:Part2Inputs", "%s: part 0's _land_filter.mat doesn't match its points; run part 0 again.", label);
+    end
+end
 rx_pts = rx_pts(:, 1:min(3, end));
 bs = bs(:, 1:3);
 P = size(rx_pts, 1);
@@ -96,7 +106,8 @@ for k = 1:P                      % P receive points, each its own files
     prop_mode(:, k) = pm(:, 1);
 end
 L = struct(rx_pts=rx_pts, bs=bs, azi=azi, grid_km=grid_km, pathloss=pathloss, prop_mode=prop_mode, reliability=rels, ...
-    mitigation_dB=mitis, tf_clutter=tf_clutter, part1_files=p1_files, part1_record=p1_record, min_dist_km=part0_min_dist_rev1(string(csd_rows(1, :)), row));
+    mitigation_dB=mitis, tf_clutter=tf_clutter, part1_files=p1_files, part1_record=p1_record, min_dist_km=part0_min_dist_rev1(string(csd_rows(1, :)), row), ...
+    whole_grid=whole_grid);
 end
 
 % ------------------------------------------------------------------------

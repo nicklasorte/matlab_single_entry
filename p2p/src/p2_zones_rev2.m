@@ -1,4 +1,4 @@
-function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table, grid_km, step_km)
+function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table, grid_km, step_km, whole_grid)
 %P2_ZONES_REV2 Coordination zones for one mitigation value and one reliability.
 %   z = P2_ZONES_REV2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table, grid_km)
 %   As rev1, but the radial zone fills the directions that part 0 thinned near the
@@ -14,6 +14,8 @@ function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_tab
 %     step_km       the radial zone is rounded up to a multiple of this, and is
 %                   at least this (km). Default 1. Under 1, the radial distances
 %                   are on the WGS84 ellipsoid. max_knn_km is always a whole km
+%     whole_grid    optional: the grid before a land_rule dropped points from
+%                   it, for p2_radial_zones_rev1's fill
 %   Fields of z (rev15's method, PLAN_part2.md):
 %     n_kept          sim points with margin minus mitigation >= 0, exact (P2-08)
 %     max_knn_km      farthest kept point from its nearest receive point, km
@@ -53,6 +55,7 @@ arguments
     azi_table (:, :) double {mustBeNonempty}
     grid_km (1, 1) double {mustBePositive, mustBeFinite}
     step_km (1, 1) double {mustBePositive, mustBeFinite} = 1
+    whole_grid (:, :) double {mustBeFinite} = zeros(0, 2)
 end
 z = struct(n_kept=0, max_knn_km=[], convex=[], radial=[], radial_unfilled=[], radial_filled=0, convex_from_radial=false, ...
     max_margin_db=[], buffer_exceeded_convex=false, buffer_exceeded_radial=false);
@@ -73,7 +76,7 @@ end
 
 P = size(rx, 1);
 if P == 1
-    one = p2_radial_zones_rev1(rx, bs, margin_db, miti_dB, grid_km, step_km);
+    one = p2_radial_zones_rev1(rx, bs, margin_db, miti_dB, grid_km, step_km, whole_grid);
     z.radial = one.polygon{1};
     z.radial_unfilled = one.polygon_unfilled{1};
     z.radial_filled = one.filled;
@@ -81,7 +84,7 @@ else
     parts = cell(P, 1);
     bare = parts;
     for p = 1:P                                         % a few receive points: a loop is clearer
-        one = p2_radial_zones_rev1(rx(p, :), bs, margin_pp_db(:, p), miti_dB, grid_km, step_km);
+        one = p2_radial_zones_rev1(rx(p, :), bs, margin_pp_db(:, p), miti_dB, grid_km, step_km, whole_grid);
         parts{p} = one.polygon{1};
         bare{p} = one.polygon_unfilled{1};
         z.radial_filled = z.radial_filled + one.filled;

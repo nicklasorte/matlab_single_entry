@@ -225,7 +225,8 @@ K = numel(rels);
 % 3. Digest; skip if every output carries it
 settings = struct(part1_digest=string(p1_record.digest), mitigation_dB=mitis, reliability=rels, ...
     tf_clutter=tf_clutter, method="part2_rev16", code_sha=code_sha, census_sha=census_sha);
-digest = sha256_hex(jsonencode(settings), azi, rx_pts, bs);
+whole = {L.whole_grid};                    % only a row with a land_rule has one
+digest = sha256_hex(jsonencode(settings), azi, rx_pts, bs, whole{~isempty(L.whole_grid)});
 p2p_trace_rev1(app, label + ": path loss read");
 if tf_recalc == 0 && carries(marker, digest) && carries(cb_file, digest) && carries(zones_file, digest)
     delete_if(error_file);
@@ -252,7 +253,7 @@ cell_bound_miti = cell(M, 10, K);
 rows = cell(M*K, 1);
 for ri = 1:K                     % K reliabilities by M mitigations, each a zone set
     for mi = 1:M
-        z = p2_zones_rev2(bs, rx_pts, r.margin_db(:, ri), r.margin_pp_db(:, :, ri), mitis(mi), azi, grid_km, L.min_dist_km);
+        z = p2_zones_rev2(bs, rx_pts, r.margin_db(:, ri), r.margin_pp_db(:, :, ri), mitis(mi), azi, grid_km, L.min_dist_km, L.whole_grid);
         cc = p2_zone_checks_rev1(z.convex, rx_pts);
         cr = p2_zone_checks_rev1(z.radial, rx_pts);
         bc = p2_boundary_check_rev1(bs, rx_pts, r.margin_db(:, ri), mitis(mi), azi, grid_km);
@@ -410,13 +411,13 @@ end
 function h = code_sha256()
 % SHA-256 of this file and the helpers, so a code change recomputes zones
 names = ["p2_nearest_azimuth_rev1", "p2_margin_rev1", "p2_zones_rev2", "p2_radial_zones_rev1", "p2_zone_checks_rev1", "p2_zone_population_rev1", ...
-    "p2_boundary_check_rev1", "p2_load_site_rev1", "part0_min_dist_rev1"];
+    "p2_boundary_check_rev1", "p2_load_site_rev1", "part0_min_dist_rev1", "cell_option_rev1"];
 files = [string(mfilename("fullpath")) + ".m", arrayfun(@(n) string(which(n)), names)];
 if any(files == "")
     error("p2p:Part2Inputs", "A part 2 helper isn't on the path.");
 end
 md = java.security.MessageDigest.getInstance("SHA-256");
-for f = files                    % nine files
+for f = files                    % ten files
     md.update(read_bytes(f));
 end
 h = hex(md.digest());

@@ -32,6 +32,13 @@ function part0_grid_site_rev1(app, rev_folder, cell_sim_data, label, array_dist_
 %     point_filter_fn  fn(app, sim_array_list_bs, info) returns the list to
 %                      save, for example without the points in the sea. info
 %                      has label, base_protection_pts, and spacing_km
+%     elevation_fn     passed to part0_land_filter_rev1, for tests
+%
+%   Land (optional columns land_rule and land_min_elev_m, 2026-12-30)
+%     part0_land_filter_rev1 drops points in the sea, or outside the United
+%     States too, and the rest are numbered from 1. <label>_land_filter.mat
+%     keeps the whole grid and which points stayed: Part 2 needs to know where
+%     each direction's points began before the water was taken out
 %
 %   Antenna (TF_Custom_Ant_Pattern 1, Antenna_Pattern_Str)
 %     itu_antenna_f1245, itu_antenna_f699, fcc_101_115_cat_a, ntia_5_3_5,
@@ -62,7 +69,7 @@ function part0_grid_site_rev1(app, rev_folder, cell_sim_data, label, array_dist_
 %   It works in the site's folder, because the buffer and the square grid
 %   keep a cache in the current folder, and it comes back at the end.
 %
-%   Errors: p2p:Part0Data, p2p:AreaTable, p2p:ReachBound, p2p:Part0Pattern,
+%   Errors: p2p:Part0Data, p2p:AreaTable, p2p:ReachBound, p2p:Part0Pattern, p2p:Part0Land,
 %   and the ones of the functions it calls.
 %
 %   DRAFT//PRE-DECISIONAL.
@@ -79,6 +86,7 @@ arguments
     opts.inputs_sha (1, 1) string = ""
     opts.tf_plot (1, 1) double {mustBeMember(opts.tf_plot, [0 1])} = 0
     opts.point_filter_fn function_handle {mustBeScalarOrEmpty} = function_handle.empty
+    opts.elevation_fn function_handle {mustBeScalarOrEmpty} = function_handle.empty
 end
 header = string(cell_sim_data(1, :));
 data_header = cell_sim_data(1, :).';
@@ -99,7 +107,7 @@ restore = onCleanup(@() cd(old_folder));
 % The old marker and points go first, so that a run that stops part way isn't
 % taken for finished. The next two are the aggregate's, and the two after that
 % aren't written for every input. The caches hold older code's geometry
-old = [marker, path_of(["sim_array_list_bs", "rx_pointing", "tx_geometry", "reach_bound", "rx_pattern"])];
+old = [marker, path_of(["sim_array_list_bs", "rx_pointing", "tx_geometry", "reach_bound", "rx_pattern", "land_filter"])];
 d = [dir(label + "_grid_points_*.mat"); dir(label + "_base_buffer_*.mat")];
 old = [old, string(fullfile({d.folder}, {d.name}))];
 for file = old(isfile(old))
@@ -200,6 +208,17 @@ base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, data_label1
     base_buffer, base_polygon, sim_inputs.tx_height_m, gs_azimuth, main_beam_halfwidth_deg=sim_inputs.main_beam_halfwidth_deg, min_dist_km=part0_min_dist_rev1(header, row));
 n = size(grid_points, 1);
 sim_array_list_bs = [grid_points, repmat(sim_inputs.bs_eirp_reductions, n, 1), (1:n).'];    % lat, lon, height, EIRP, ID
+[on_land, land_filter] = part0_land_filter_rev1(app, header, row, label, sim_array_list_bs(:, 1), sim_array_list_bs(:, 2), elevation_fn=opts.elevation_fn);
+if land_filter.rule ~= ""
+    land_filter.lat = sim_array_list_bs(:, 1);
+    land_filter.lon = sim_array_list_bs(:, 2);
+    land_filter.keep = on_land;
+    save_atomic_rev1(path_of("land_filter"), struct(land_filter=land_filter));
+    sim_array_list_bs = sim_array_list_bs(on_land, :);
+    sim_array_list_bs(:, 5) = (1:size(sim_array_list_bs, 1)).';
+    p2p_trace_rev1(app, label + ": " + land_filter.n_sea + " points in the sea, " + land_filter.n_outside_us + " outside the US, and " ...
+        + land_filter.n_low + " too low dropped, " + size(sim_array_list_bs, 1) + " left");
+end
 if ~isempty(opts.point_filter_fn)
     sim_array_list_bs = feval(opts.point_filter_fn, app, sim_array_list_bs, ...
         struct(label=label, base_protection_pts=base_protection_pts, spacing_km=site_spacing.spacing_km));

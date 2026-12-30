@@ -124,11 +124,12 @@ required = EIRP - limit                         dB, not rounded
   drops land outside the United States. It uses `part0_on_the_sea_rev1` and
   `part0_us_boundary_rev1`.
 - `land_min_elev_m` also drops points at or below that height. It needs `land_rule`.
-- **Stale results:** for a row with `land_rule`, `inputs_sha` also holds the boundary file's hash
-  and a hash of the elevations used. Other rows keep today's `inputs_sha`.
+- **Stale results:** Part 0 saves the whole grid and which points stayed. Before it skips a finished
+  site, it applies the rule again and compares. So a new tile or boundary file computes the site
+  again exactly when it changes which points stay. Other rows keep today's check.
 - **Radial fill:** `p2_radial_zones_rev1` fills a direction whose first point is far out,
-  because it takes that for thinning. Water makes the same gap. Part 0 saves each direction's
-  first distance before the filter, and the fill uses it for these rows.
+  because it takes that for thinning. Water makes the same gap. The fill now
+  reads where each direction's points begin from the saved whole grid, for these rows.
 - **Existing filters stay.** The radio astronomy path and the aggregate always pass their own
   filter, so `land_rule` stops there.
 - **Pass:** a made-up coast, with elevations passed in through a new `elevation_fn` option.
@@ -225,7 +226,8 @@ Decided December 30: a code update must not throw away saved path loss.
 | 0, freeze results | Built: `tests/compat`, frozen from `39b24c2`. 21 pattern and option sites and 2 radio astronomy sites through Parts 0, 1, and 2. Still to freeze: Parts 4 to 7, the handset and `base_stations` grids, and `tf_itm_dll` = 1. Freeze Parts 4 to 7 before step 4 |
 | 1, antenna patterns | Built: `sector_gain_rev1` and `tabulated` |
 | 2, exact limit | Built: `rx_limit_rev1` |
-| 3 to 7 | Not started |
+| 3, land only | Built: `part0_land_filter_rev1` |
+| 4 to 7 | Not started |
 
 Found on the way: Part 0 lays its radials on the WGS84 ellipsoid, and Part 2 reads each tower's azimuth
 on a sphere. The two differ by up to 0.12 degrees at 38.5 degrees north. The frozen results keep

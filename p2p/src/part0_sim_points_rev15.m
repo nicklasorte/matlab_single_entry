@@ -26,7 +26,8 @@ function result = part0_sim_points_rev15(app, rev_folder, cell_sim_data, towers,
 %   Each mode writes the files of part0_site_files_rev1. A site is computed
 %   again when its row, its column names, the code of its mode, or its other
 %   inputs change. Towers: the table and the tower pattern count. New terrain
-%   tiles count for handsets only: for a grid with a land filter, use tf_recalc 1.
+%   tiles count for handsets and for a row with a land_rule. For a grid with a
+%   point_filter_fn that reads terrain, use tf_recalc 1.
 %
 %   Restarts and several servers
 %     - Sites run in an order unique to this process
@@ -54,7 +55,7 @@ function result = part0_sim_points_rev15(app, rev_folder, cell_sim_data, towers,
 %     claim_stale_s   age at which a claim counts as left over (default 900)
 %     tf_recalc       (tf_recalculate in the runner) 1 recomputes every site (default 0). Use it only when
 %                     no other server is working in the Rev folder
-%     elevation_fn    for tests: passed to part0_ue_grid_rev1
+%     elevation_fn    for tests: passed to part0_ue_grid_rev1 and part0_land_filter_rev1
 %   For grid only
 %     array_dist_pl     the Rev folder's area-mode table (default [])
 %     rev_inputs        struct with the Rev folder's run inputs, for blank
@@ -131,7 +132,7 @@ elseif ~all(ismember(mode, ["grid", "base_stations", "ue_grid"]))
     error("agg:Part0NotSupported", "tx_source %s isn't a mode of Part 0.", strjoin(setdiff(mode, ["grid", "base_stations", "ue_grid"]), ", "));
 end
 for k = find(mode ~= "grid").'                      % single entry's options do nothing in the other modes
-    for name = ["sector_start_deg", "sector_width_deg", "limit_rule", "rx_loss_dB"]
+    for name = ["sector_start_deg", "sector_width_deg", "limit_rule", "rx_loss_dB", "land_rule", "land_min_elev_m"]
         if ~isempty(cell_option_rev1(app, header, cell_sim_data(k + 1, :), name))
             error("agg:Part0NotSupported", "%s: %s is only for a single-entry grid, not tx_source %s.", labels(k), name, mode(k));
         end
@@ -139,6 +140,13 @@ for k = find(mode ~= "grid").'                      % single entry's options do 
     named = cell_option_rev1(app, header, cell_sim_data(k + 1, :), "Antenna_Pattern_Str");       % [] when blank
     if isequal(named, "sector_sweep") || isequal(named, "tabulated")
         error("agg:Part0NotSupported", "%s: this antenna pattern is only for a single-entry grid, not tx_source %s.", labels(k), mode(k));
+    end
+end
+if ~isempty(opts.point_filter_fn)                  % two filters could each drop points for a reason the other can't see
+    for k = find(mode == "grid").'
+        if ~isempty(cell_option_rev1(app, header, cell_sim_data(k + 1, :), "land_rule"))
+            error("agg:Part0NotSupported", "%s: this run already has its own point filter, so land_rule must be blank. Use that filter's own setting for land.", labels(k));
+        end
     end
 end
 if any(mode == "grid") && height(towers) > 0        % an aggregate row whose tx_source was left out, for example
@@ -192,7 +200,7 @@ while ~isempty(todo)
             job.inputs_sha = string(stable_hash_rev1({opts.array_dist_pl, opts.rev_inputs, char(opts.point_filter_sha)}));
             compute = @() part0_grid_site_rev1(app, rev_folder, cell_sim_data([1, k + 1], :), label, opts.array_dist_pl, opts.rev_inputs, ...
                 part0_rev=char(job.part0_rev), code_sha=job.code_sha, inputs_sha=job.inputs_sha, ...
-                tf_plot=opts.tf_plot, point_filter_fn=opts.point_filter_fn);
+                tf_plot=opts.tf_plot, point_filter_fn=opts.point_filter_fn, elevation_fn=opts.elevation_fn);
         elseif mode(k) == "ue_grid"
             value = @(name) row{header == name};
             [tx, ue_grid] = part0_ue_grid_rev1(app, value("base_protection_pts"), value("ue_grid_km"), value("sim_radius_km"), ...
@@ -248,7 +256,8 @@ end
 function status = run_site(app, rev_folder, label, row, header, compute, job, opts, tf_wait)
 % One site: skip it when current, else compute it under a claim. "busy" when
 % another server has it and tf_wait is false
-is_current = @() part0_is_current_rev1(app, rev_folder, label, row, job.part0_rev, job.code_sha, job.inputs_sha, job.mode, header);
+is_current = @() part0_is_current_rev1(app, rev_folder, label, row, job.part0_rev, job.code_sha, job.inputs_sha, job.mode, header) ...
+    && part0_land_is_current_rev1(app, rev_folder, label, header, row, opts.elevation_fn);
 if opts.tf_recalc == 0 && is_current()
     status = "skipped";
     % A copy of a Rev folder can lose its file dates. Part 1 wants the

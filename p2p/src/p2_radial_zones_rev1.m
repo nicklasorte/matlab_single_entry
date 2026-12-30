@@ -1,4 +1,4 @@
-function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km, step_km)
+function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km, step_km, whole_grid)
 %P2_RADIAL_ZONES_REV1 One receive point's radial zones for a list of offsets, with thinned directions filled.
 %   z = P2_RADIAL_ZONES_REV1(rx, bs, margin_db, offset_db, grid_km)
 %     rx         [lat lon] of the receive point
@@ -11,6 +11,10 @@ function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km, step_km
 %                it is the shortest one. "km" below means one step. Under 1 km,
 %                distance is on the ellipsoid, as the grid's is, so that a point
 %                0.1 km out isn't rounded up to 0.2
+%     whole_grid optional: [lat lon] of the grid before a land_rule dropped points
+%                from it (part0_land_filter_rev1). Without it, bs. A direction
+%                whose close points are water starts far out in bs. That isn't
+%                thinning, and the fill mustn't take it for thinning
 %   Fields
 %     n_kept, reach_km  1 by C: points with margin - offset >= 0, and the farthest
 %                       one (km, rounded up; 0 for none)
@@ -50,24 +54,24 @@ arguments
     offset_db (1, :) double {mustBeFinite}
     grid_km (1, 1) double {mustBePositive, mustBeFinite}
     step_km (1, 1) double {mustBePositive, mustBeFinite} = 1
+    whole_grid (:, :) double {mustBeFinite} = zeros(0, 2)
 end
 C = numel(offset_db);
-if step_km == 1
-    d = ceil(deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2))));
-else
-    d = step_km*ceil(distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"))/step_km - 1e-4);
-end
-a = azimuth(rx(1), rx(2), bs(:, 1), bs(:, 2));
-bin = 1 + mod([floor(a); ceil(a)], 360);                      % 360 degrees is 0
+[d, bin] = place(rx, bs, step_km);
 keep = margin_db - offset_db >= 0;                            % points by offsets
 z.n_kept = sum(keep, 1);
 z.reach_km = max([d .* keep; zeros(1, C)], [], 1);
 [p, c] = find(keep);
 p = p(:);
 c = c(:);
-far = accumarray([bin(p), c; bin(p + numel(a)), c], [d(p); d(p)], [360 C], @max, step_km);
+far = accumarray([bin(p), c; bin(p + numel(d)), c], [d(p); d(p)], [360 C], @max, step_km);
 far = max(far, step_km);
-start = accumarray(bin, [d; d], [360 1], @min, Inf);          % where each direction's points begin
+if isempty(whole_grid)
+    start = accumarray(bin, [d; d], [360 1], @min, Inf);      % where each direction's points begin
+else
+    [d, bin] = place(rx, whole_grid, step_km);
+    start = accumarray(bin, [d; d], [360 1], @min, Inf);
+end
 
 long = far;
 last = 57.3*grid_km + step_km;
@@ -85,6 +89,17 @@ end
 z.filled = sum(long > far, 1);
 z.polygon = outline(rx, long);
 z.polygon_unfilled = outline(rx, far);
+end
+
+function [d, bin] = place(rx, bs, step_km)
+% Each point's distance, rounded up, and the two whole degrees it counts for
+if step_km == 1
+    d = ceil(deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2))));
+else
+    d = step_km*ceil(distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"))/step_km - 1e-4);
+end
+a = azimuth(rx(1), rx(2), bs(:, 1), bs(:, 2));
+bin = 1 + mod([floor(a); ceil(a)], 360);                      % 360 degrees is 0
 end
 
 function p = outline(rx, km)

@@ -42,6 +42,9 @@ function out = part7_encumbrance_workbook_rev1(app, rev_folders, links, opts)
 %     links_to_move      links, plus those below: part 4's links_to_clear
 %     also_move_gmf_numbers, also_move_study_link_ids   links that don't encumber the
 %                        area but share a GMF number with one that does, so they move too
+%   links_by_area.xlsx, in the same subfolder, is the simple version for people: one row per
+%   area with its name and centroid, and one list of links (p7_simple_links_rev1). The
+%   optimizer reads encumbrance.xlsx.
 %   A cell over Excel's 32,767 characters points to the CSV file. The files hold GMF
 %   numbers: keep them private.
 %
@@ -101,6 +104,7 @@ for k = 1:numel(t)                                            % a few combinatio
     o.folder = fullfile(opts.out_folder, type + "_" + compose("%g", rel) + "pct_" + compose("%g", miti) + "dB");
     o.read_me = read_me(o, rev_folders, opts);
     write_set(o);
+    p7_simple_links_rev1(o, c, fullfile(o.folder, "links_by_area.xlsx"));
     s = o.summary;
     show(app, sprintf("Part 7, %s, %g%%, %g dB: links over %d of %d tracts, %d of %d urban areas, and %d of %d PEAs, %.0f s.", type, rel, miti, ...
         s.tracts_encumbered, s.tracts, s.urban_areas_encumbered, s.urban_areas, s.peas_encumbered, s.peas, toc(t0)));

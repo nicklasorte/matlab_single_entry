@@ -48,6 +48,7 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             ua(:, 1) = {'Ua A'; 'Ua B'; 'Ua C'; 'Ua D'};
             ua(:, 2) = {1; 2; 3; 4};
             ua(:, 4) = {600; 300; 1000; 300};
+            ua(:, 5) = {[5 5]; [9 9]; [5 15]; [25 5]};         % centroids of the boundaries
             ua(:, 6) = num2cell(geo([1 2 3 5]));
             ua(:, 7) = num2cell(pop([1 2 3 5]));
             ua(:, 14) = {500; 700; 1000; 300};
@@ -56,6 +57,7 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             pea(:, 2) = {1; 2; 3; 4};
             pea(:, 3) = {box(0, 0); box(0, 10); box(0, 20); box(20, 0)};
             pea(:, 4) = {900; 1000; 50; 300};
+            pea(:, 5) = {[5 5]; [5 15]; [5 25]; [25 5]};
             pea(:, 6) = {geo(1:2); geo(3); geo(4); geo(5)};
             pea(:, 7) = {pop(1:2); pop(3); pop(4); pop(5)};
             c = struct(tracts=tracts, ua={ua}, pea={pea});

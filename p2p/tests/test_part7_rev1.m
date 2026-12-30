@@ -107,6 +107,51 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(x.meaning(x.item == "peas_encumbered"), "3");
         end
 
+        function simple_workbook(tc)
+            % links_by_area.xlsx: one row per area, one list of links, and names, not numbers
+            links = test_part4_rev1.links();
+            links.("A_SITE_Serial Number")(3) = "DOI 1";               % L3 has L1's two numbers
+            links.("B_SITE_Serial Number")(3) = "DOI 2";
+            o = tc.part7(links);
+            f = fullfile(o.folder, "links_by_area.xlsx");
+            tc.verifyEqual(sheetnames(f), ["PEAs"; "Urban areas"; "Census tracts"; "Read me"]);
+            tail = ["Latitude", "Longitude", "Population", "Links", "P2P links (GMF numbers)", "Study link numbers"];
+            P = readcell(f, Sheet="PEAs");
+            tc.verifyEqual(string(P(1, :)), ["PEA", tail]);
+            % L1 is over PEAs A and B, so it's in both rows. In A, L1 and L3 have the same numbers
+            tc.verifyEqual(string(P(2:3, [1 5 6 7])), ["Pea B", "2", "DOI 1 / DOI 2; DOI 3 / DOI 4", "L1; L2"; ...
+                "Pea A", "2", "DOI 1 / DOI 2 (2 links)", "L1; L3"]);
+            tc.verifyEqual(cell2mat(P(2:5, 2:3)), [5 15; 5 5; 25 5; 5 25]);     % B, A, D, C
+            tc.verifyTrue(ismissing(P{4, 6}) && ismissing(P{4, 7}) && P{4, 5} == 0);
+            U = readcell(f, Sheet="Urban areas");
+            tc.verifyEqual(string(U(1, :)), ["Urban area", tail]);
+            tc.verifyEqual(cell2mat(U(2:5, 2:3)), [5 15; 9 9; 5 5; 25 5]);      % C, B, A, D
+            T = readcell(f, Sheet="Census tracts");
+            tc.verifyEqual(string(T(1, :)), ["Census tract", "PEA", "Urban area", tail]);
+            tc.verifyEqual(string(T(2, [1 2 3])), ["01001000001", "Pea A", "Ua A"]);
+            tc.verifyEqual(cell2mat(T(2:6, 4:5)), [5 5; 9 9; 5 15; 5 25; 25 5]);
+            tc.verifyTrue(ismissing(T{5, 3}));                          % T4 is in no urban area
+        end
+
+        function simple_lists(tc)
+            % A repeat isn't always next to its twin; the study links follow the order of the pairs
+            c = test_part4_rev1.census();
+            o = tc.part7(test_part4_rev1.links());
+            f = fullfile(tc.Tmp, "simple.xlsx");
+            o.peas.links(1) = 3;
+            o.peas.link_gmf_numbers(1) = "A 1 / A 2; B 1 / B 2; A 1 / A 2";
+            o.peas.study_link_ids(1) = "X1; X2; X1_2";
+            s = p7_simple_links_rev1(o, c, f);
+            tc.verifyEqual(s.peas.("P2P links (GMF numbers)")(1), "A 1 / A 2 (2 links); B 1 / B 2");
+            tc.verifyEqual(s.peas.("Study link numbers")(1), "X1; X1_2; X2");
+            bad = o;
+            bad.peas.links(1) = 2;                                     % the count and the list differ
+            tc.verifyError(@() p7_simple_links_rev1(bad, c, f), "p2p:Part7Simple");
+            bad = o;
+            bad.tracts.pea_number(1) = 99;                             % no such PEA
+            tc.verifyError(@() p7_simple_links_rev1(bad, c, f), "p2p:Part7Simple");
+        end
+
         function reruns_folders_and_mitigations(tc)
             % A rerun replaces the workbook: with no L5 zone, only 2 PEAs are encumbered, and
             % a sheet that someone added is gone

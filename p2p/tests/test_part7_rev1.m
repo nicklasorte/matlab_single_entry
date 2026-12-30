@@ -54,9 +54,9 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(o.tracts.pea_number, [1; 1; 2; 3; 4]);
             tc.verifyEqual(o.tracts.urban_area_number, [1; 2; 3; NaN; 4]);
             % Urban areas by the published count: C 1000 (T3), B 700 (T2), A 500 (T1), D 300 (T5)
-            tc.verifyEqual(o.urban_areas.urban_area_name, ["Ua C"; "Ua B"; "Ua A"; "Ua D"]);
-            tc.verifyEqual(o.urban_areas.study_link_ids, ["L2"; "L1; L3"; "L1"; ""]);
-            tc.verifyEqual(o.urban_areas.links, [1; 2; 1; 0]);
+            tc.verifyEqual(o.urban_areas.urban_area_name, ["Ua C"; "Ua B"; "Ua A"; "Ua D"; "Ua E"]);
+            tc.verifyEqual(o.urban_areas.study_link_ids, ["L2"; "L1; L3"; "L1"; ""; ""]);
+            tc.verifyEqual(o.urban_areas.links, [1; 2; 1; 0; 0]);
             % PEAs: B 1000 has L1 too, which holds none of its tracts, and C 50 has L5 the same way
             tc.verifyEqual(o.peas.pea_name, ["Pea B"; "Pea A"; "Pea D"; "Pea C"]);
             tc.verifyEqual(o.peas.study_link_ids, ["L1; L2"; "L1; L3"; ""; "L5"]);
@@ -71,7 +71,7 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             % L4 shares a number with L3, so it moves wherever L3 does: T2, Ua B, and Pea A
             tc.verifyEqual(o.tracts.links_to_move, [1; 3; 1; 0; 0]);
             tc.verifyEqual(o.tracts.also_move_study_link_ids, [""; "L4"; ""; ""; ""]);
-            tc.verifyEqual(o.urban_areas.links_to_move, [1; 3; 1; 0]);
+            tc.verifyEqual(o.urban_areas.links_to_move, [1; 3; 1; 0; 0]);
             tc.verifyEqual(o.peas.links_to_move, [2; 3; 0; 1]);
             tc.verifyEqual(o.peas.also_move_gmf_numbers, [""; "DOI 5 / DOI 7"; ""; ""]);
             s = o.summary;
@@ -114,20 +114,22 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             links.("B_SITE_Serial Number")(3) = "DOI 2";
             o = tc.part7(links);
             f = fullfile(o.folder, "links_by_area.xlsx");
-            tc.verifyEqual(sheetnames(f), ["PEAs"; "Urban areas"; "Census tracts"; "Links in several areas"; "Read me"]);
-            tail = ["Latitude", "Longitude", "Population", "Links", "P2P links (GMF numbers)", "Study link numbers"];
+            tc.verifyEqual(sheetnames(f), ["Read me"; "PEAs"; "Urban areas"; "Census tracts"; "Links in several areas"; "Links, both ends"]);
+            tail = ["Links", "P2P links (GMF numbers)", "Study link numbers"];
+            place = ["Latitude", "Longitude", "Population"];
+            share = ["Land encumbered", "People encumbered"];
             P = readcell(f, Sheet="PEAs");
-            tc.verifyEqual(string(P(1, :)), ["PEA number", "PEA", tail]);
+            tc.verifyEqual(string(P(1, :)), ["PEA number", "PEA", place, share, tail]);
             % L1 is over PEAs A and B, so it's in both rows. In A, L1 and L3 have the same numbers
-            tc.verifyEqual(string(P(2:3, [1 2 6 7 8])), ["2", "Pea B", "2", "DOI 1 / DOI 2; DOI 3 / DOI 4", "L1; L2"; ...
+            tc.verifyEqual(string(P(2:3, [1 2 8 9 10])), ["2", "Pea B", "2", "DOI 1 / DOI 2; DOI 3 / DOI 4", "L1; L2"; ...
                 "1", "Pea A", "2", "DOI 1 / DOI 2 (2 links)", "L1; L3"]);
             tc.verifyEqual(cell2mat(P(2:5, 3:4)), [5 15; 5 5; 25 5; 5 25]);     % B, A, D, C
-            tc.verifyTrue(ismissing(P{4, 7}) && ismissing(P{4, 8}) && P{4, 6} == 0);
+            tc.verifyTrue(ismissing(P{4, 9}) && ismissing(P{4, 10}) && P{4, 8} == 0);
             U = readcell(f, Sheet="Urban areas");
-            tc.verifyEqual(string(U(1, :)), ["Urban area number", "Urban area", tail]);
-            tc.verifyEqual(cell2mat(U(2:5, 3:4)), [5 15; 9 9; 5 5; 25 5]);      % C, B, A, D
+            tc.verifyEqual(string(U(1, :)), ["Urban area number", "Urban area", place, share, tail]);
+            tc.verifyEqual(cell2mat(U(2:6, 3:4)), [5 15; 9 9; 5 5; 25 5; 15 5]);   % C, B, A, D, E
             T = readcell(f, Sheet="Census tracts");
-            tc.verifyEqual(string(T(1, :)), ["Census tract", "PEA number", "PEA", "Urban area number", "Urban area", tail]);
+            tc.verifyEqual(string(T(1, :)), ["Census tract", "PEA number", "PEA", "Urban area number", "Urban area", place, tail]);
             tc.verifyEqual(string(T(2, 1:5)), ["01001000001", "1", "Pea A", "1", "Ua A"]);
             tc.verifyEqual(cell2mat(T(2:6, 6:7)), [5 5; 9 9; 5 15; 5 25; 25 5]);
             tc.verifyTrue(ismissing(T{5, 4}) && ismissing(T{5, 5}));                          % T4 is in no urban area
@@ -142,6 +144,70 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(string(S(7, :)), ["L1", "DOI 1 / DOI 2", "2", "2", "2", "2; 1", "2; 1", "01001000001; 01001000002"]);
         end
 
+        function shares_and_link_ends(tc)
+            % Land is measured on longitude and the sine of latitude. In Pea A (0 to 10 by 0 to
+            % 10), L1_A is 4 to 6 by 4 to 6. L1_B is 8 to 10 by 8.5 to 10, and L3_A is 8.5 to
+            % 9.5 by 8.5 to 9.5, inside it. The union counts L3_A once
+            links = test_part4_rev1.links();
+            links.("A_Original Freq1")(6) = 7500;                      % B of L6 listens at 7500 only
+            links.("B_Original Freq1")(5) = NaN;                       % A of L5 has no frequency
+            o = tc.part7(links, "max_rx_freq_mhz", 7450);
+            w = @(a, b) sind(b) - sind(a);
+            all_of = 10*w(0, 10);
+            near = @(got, want) tc.verifyEqual(got, want, AbsTol=1e-9);
+            % Order: Pea B, A, D, C. B has L2 (4 to 6 by 14 to 16) and 0.5 of L1_B
+            near(o.peas.land_encumbered, [(2*w(4, 6) + 0.5*w(8, 10))/all_of; (2*w(4, 6) + 1.5*w(8, 10))/all_of; 0; 2*w(4, 6)/all_of]);
+            % T3 is in L2, T1 and T2 are in L1, and T4 (Pea C, 5 by 25) isn't in L5 (27 to 29)
+            near(o.peas.people_encumbered, [1; 1; 0; 0]);
+            % Ua C and A are inside their zones; B is 8 to 10 by 8 to 10, under L1_B from 8.5
+            near(o.urban_areas.land_encumbered, [1; 0.75; 1; 0; 0]);
+            near(o.urban_areas.people_encumbered, [1; 1; 1; 0; 0]);    % by the points of the blocks
+            f = fullfile(o.folder, "links_by_area.xlsx");
+            P = readcell(f, Sheet="PEAs");
+            near(cell2mat(P(2:5, 6:7)), [o.peas.land_encumbered, o.peas.people_encumbered]);
+            % Every link, over an area or not, with both ends. A end listens to what B sends
+            E = readcell(f, Sheet="Links, both ends");
+            tc.verifyEqual(string(E(1, :)), ["Study link number", "GMF number, end A", "GMF number, end B", "End A listens at (MHz)", ...
+                "End B listens at (MHz)", "Zone at end A", "Zone at end B", "PEAs", "Urban areas", "Census tracts"]);
+            tc.verifySize(E, [8 10]);
+            tc.verifyEqual(string(E(2, :)), ["L1", "DOI 1", "DOI 2", "7200", "7300", "Yes", "Yes", "2", "2", "2"]);
+            tc.verifyEqual(string(E(4, 4:7)), ["7150 7350", "7600", "Yes", "No: listens above 7450 MHz"]);
+            tc.verifyEqual(string(E(6, 6:7)), ["Yes", "No: not in the run"]);   % L5: its B end hears 7300
+            tc.verifyTrue(ismissing(E{6, 4}));
+            tc.verifyEqual(string(E(5, 6:7)), ["No: listens above 7450 MHz", "No: listens above 7450 MHz"]);   % L4: 7650 and 7600
+            % The Read me says which rules were used, and names no files
+            R = readcell(f, Sheet="Read me");
+            txt = join(string(R(~cellfun(@(v) isa(v, "missing"), R))));
+            tc.verifyTrue(contains(txt, "2 of the 7 links"));          % L4 and L7 have no zone
+            tc.verifyTrue(contains(txt, "overlaps any part of the urban area"));
+            tc.verifyTrue(contains(txt, "center point of the tract"));
+            tc.verifyFalse(contains(txt, [".xlsx", ".csv", ".mat"]));
+        end
+
+        function boundary_and_center_options(tc)
+            % A zone at (9, 9.5) with half a degree of reach would miss a center at (9, 9) but
+            % touch the boundary. Here L5_A, 4 to 6 by 27 to 29, moves to 25.5 to 27.5: it misses
+            % T4's center (5, 25) and overlaps its boundary (24 to 26)
+            file = fullfile(tc.Rev, "L5_A", "L5_A_ITM_7_zones.mat");
+            zones = load(file).zones;
+            zones.radial{1} = test_part4_rev1.sq(5, 26.5, 1);
+            save(file, "zones");
+            % L6_A moves over Ua E, which has no tract: 14 to 16 by 5.5 to 7.5
+            file = fullfile(tc.Rev, "L6_A", "L6_A_ITM_7_zones.mat");
+            zones.radial{1} = test_part4_rev1.sq(15, 6.5, 1);
+            save(file, "zones");
+            links = test_part4_rev1.links();
+            o = tc.part7(links);                                       % urban areas by boundary, tracts by center
+            tc.verifyEqual(o.urban_areas.study_link_ids(5), "L6");
+            tc.verifyEqual(o.tracts.study_link_ids(4), "");
+            o = tc.part7(links, "tract_test", "boundary", "ua_test", "center");
+            tc.verifyEqual(height(o.urban_areas), 4);                  % Ua E has no tract to test
+            tc.verifyEqual(o.tracts.study_link_ids(4), "L5");
+            % T2 is 8 to 10 by 8 to 10. L2 (4 to 6 by 14 to 16) is exactly T3. T5 has no
+            % boundary, so its center decides, and no zone holds it
+            tc.verifyEqual(o.tracts.study_link_ids([1 2 3 5]), ["L1"; "L1; L3"; "L2"; ""]);
+        end
+
         function simple_lists(tc)
             % A repeat isn't always next to its twin; the study links follow the order of the pairs
             c = test_part4_rev1.census();
@@ -151,7 +217,12 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             o.peas.link_gmf_numbers(1) = "A 1 / A 2; B 1 / B 2; A 1 / A 2";
             o.peas.study_link_ids(1) = "L1; L2; L3";
             o.links.peas(3) = 2;                                       % L3 is over PEA A too
+            o.urban_areas.urban_area_number = o.urban_areas.urban_area_number + 10;   % not the PEAs' numbers
+            o.tracts.urban_area_number = o.tracts.urban_area_number + 10;
+            c.ua_boundary(:, 2) = num2cell(cell2mat(c.ua_boundary(:, 2)) + 10);
             s = p7_simple_links_rev1(o, c, f);
+            tc.verifyEqual(s.shared_links.("PEA numbers")(1), "2; 1");
+            tc.verifyEqual(s.shared_links.("Urban area numbers")(1), "12; 11");
             tc.verifyEqual(s.peas.("P2P links (GMF numbers)")(1), "A 1 / A 2 (2 links); B 1 / B 2");
             tc.verifyEqual(s.peas.("Study link numbers")(1), "L1; L3; L2");
             tc.verifyEqual(s.shared_links.("Study link number"), ["L1"; "L3"]);

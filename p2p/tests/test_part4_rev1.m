@@ -49,7 +49,6 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             ua(:, 2) = {1; 2; 3; 4};
             ua(:, 4) = {600; 300; 1000; 300};
             near = @(a, b) [a - 1, b - 1; a - 1, b + 1; a + 1, b + 1; a + 1, b - 1; a - 1, b - 1; NaN NaN];
-            ua(:, 3) = {near(5, 5); near(9, 9); near(5, 15); near(25, 5)};   % the real file has none: part 7's maps download them
             ua(:, 5) = {[5 5]; [9 9]; [5 15]; [25 5]};         % centroids of the boundaries
             ua(:, 6) = num2cell(geo([1 2 3 5]));
             ua(:, 7) = num2cell(pop([1 2 3 5]));
@@ -62,7 +61,14 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             pea(:, 5) = {[5 5]; [5 15]; [5 25]; [25 5]};
             pea(:, 6) = {geo(1:2); geo(3); geo(4); geo(5)};
             pea(:, 7) = {pop(1:2); pop(3); pop(4); pop(5)};
-            c = struct(tracts=tracts, ua={ua}, pea={pea});
+            % Part 7's boundaries. Ua E has no tract of its own, so only the boundary list has
+            % it: 2 by 2 degrees at (15, 5), with 80 people at one point
+            uab = [ua(:, 1:2), {near(5, 5); near(9, 9); near(5, 15); near(25, 5)}, ua(:, 14), ua(:, 5), ...
+                {[5 5]; [9 9]; [5 15]; [25 5]}, {500; 700; 1000; 300}];
+            uab(5, :) = {'Ua E', 5, near(15, 5), 80, [15 5], [15 5], 80};
+            % Tracts are 2 by 2 around their centers; T5 is all water, with no boundary
+            tb = {near(5, 5); near(9, 9); near(5, 15); near(5, 25); zeros(0, 2)};
+            c = struct(tracts=tracts, ua={ua}, pea={pea}, ua_boundary={uab}, tract_boundary={tb});
         end
 
         function t = links()

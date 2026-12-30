@@ -39,6 +39,9 @@ function [grid_points, layout] = part0_grid_points_rev2(app, data_label1, wider_
 %                          radials are there. Default 3, for a narrow
 %                          point-to-point main beam; 0 thins that sector
 %                          like every other direction (radio astronomy).
+%     min_dist_km          radial layout only: distance from the receiver to the
+%                          closest point (km). Default 1, ITM's lower limit.
+%                          Part 1 uses free-space loss for closer points.
 %
 %   Outputs
 %     grid_points  N-by-3 [lat, lon, tx_height_m]

@@ -415,7 +415,8 @@ Per location, the same steps Generic_Bugsplat runs. The ITM engine is set by
    every protection point by it and lay a grid at `grid_spacing` inside,
    dropping water points. With one protection point, the grid is radials
    with points at `grid_spacing`, `2*grid_spacing`, and so on, starting at
-   `min_dist_km` (1 km, ITM's lower limit). Two small-area rules (Nick,
+   `min_dist_km` (1 km by default, ITM's lower limit; a smaller value uses
+   free-space loss under 1 km, and also sets the step that Part 2 rounds the zone to). Two small-area rules (Nick,
    2026-12-21):
    - When no step fits on any radial (the area is smaller than one grid
      step), each radial that reaches 1 km gets one point at the area's

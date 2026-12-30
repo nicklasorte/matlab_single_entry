@@ -11,6 +11,9 @@ function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_tab
 %     azi_table     part 0's azimuth table; column 3 is the reach (km), and
 %                   column 4, if there, the reach before the free-space cut
 %     grid_km       the site's grid spacing
+%     step_km       the radial zone is rounded up to a multiple of this, and is
+%                   at least this (km). Default 1. Under 1, the radial distances
+%                   are on the WGS84 ellipsoid. max_knn_km is always a whole km
 %   Fields of z (rev15's method, PLAN_part2.md):
 %     n_kept          sim points with margin minus mitigation >= 0, exact (P2-08)
 %     max_knn_km      farthest kept point from its nearest receive point, km

@@ -4,7 +4,8 @@ DRAFT//PRE-DECISIONAL
 
 - **Status:** stage 2, December 30, 2026. An independent reviewer checked the first version: 0
   critical, 12 major, and 6 minor findings. This version answers them, and hasn't been
-  reviewed again. Nothing is built.
+  reviewed again. Steps 0, 1, and 2 are built on the branch `single-entry-expansion`, and not
+  yet reviewed. See [Progress](#progress).
 - **Based on:** `matlab_single_entry` `39b24c2` and `matlab_aggregate` `c62d4d5`.
 - **Home:** `docs/PLAN_SINGLE_ENTRY_EXPANSION.md` in `matlab_single_entry`.
 
@@ -216,6 +217,19 @@ Decided December 30: a code update must not throw away saved path loss.
 1. Update the README's column table, `data/SOURCES.md`, and `docs/function_inventory.md`.
 1. Move the pinned commit in `matlab_aggregate`, and later in the private repos, one at a
    time. Each one's own tests must pass first. Until then, they run the old code.
+
+## Progress
+
+| Step | State |
+|---|---|
+| 0, freeze results | Built: `tests/compat`, frozen from `39b24c2`. 21 pattern and option sites and 2 radio astronomy sites through Parts 0, 1, and 2. Still to freeze: Parts 4 to 7, the handset and `base_stations` grids, and `tf_itm_dll` = 1. Freeze Parts 4 to 7 before step 4 |
+| 1, antenna patterns | Built: `sector_gain_rev1` and `tabulated` |
+| 2, exact limit | Built: `rx_limit_rev1` |
+| 3 to 7 | Not started |
+
+Found on the way: Part 0 lays its radials on the WGS84 ellipsoid, and Part 2 reads each tower's azimuth
+on a sphere. The two differ by up to 0.12 degrees at 38.5 degrees north. The frozen results keep
+this as it is, because fixing it would change old results.
 
 ## Grid spacing
 

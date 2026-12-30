@@ -83,6 +83,13 @@ classdef test_rt_part0_rev15 < matlab.unittest.TestCase
             end
         end
 
+        function rt305_flat_name_with_a_beamwidth_stops(tc)
+            % flat_gain and a 10 degree beamwidth say two things
+            rev = tc.rev_folder();
+            tc.verifyError(@() part0_sim_points_rev15(1, rev, tc.rows(struct(Antenna_Pattern_Str='flat_gain', ant_hor_beamwidth=10, min_ant_loss=20))), "agg:Part0Failed");
+            tc.verifyEqual(load(fullfile(rev, "S1", "S1_part0_error.mat")).part0_error.identifier, 'p2p:Part0Pattern');
+        end
+
         function rt19_new_code_ignores_older_codes_caches(tc)
             % An older version of the buffer code made a 15 km circle and
             % left it in the cache. The code hash differs, so the site is

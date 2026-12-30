@@ -131,6 +131,9 @@ if ~ismember(string(name), ["", "flat_gain", "itu_antenna_aperec015v01"])
     error("agg:Part0", "%s: Antenna_Pattern_Str %s isn't a pattern for towers or handsets. Use flat_gain or itu_antenna_aperec015v01.", label, string(name));
 end
 if string(name) == "itu_antenna_aperec015v01"
+    if any(header == "TF_Custom_Ant_Pattern") && ~isequal(double(get("TF_Custom_Ant_Pattern")), 1)
+        error("agg:Part0", "%s: Antenna_Pattern_Str is a dish, but TF_Custom_Ant_Pattern isn't 1. For a flat gain, use flat_gain.", label);
+    end
     pointing.sat_id = split(string(get("Sat_ID"))).';
     pointing.sat_lon_deg = get("sat_lon_deg");
     pointing.pointing_method = string(get("pointing_method"));

@@ -219,6 +219,9 @@ if get("TF_Custom_Ant_Pattern") == 1
 end
 if get("TF_Custom_Ant_Pattern") == 0
     beamwidth = get("ant_hor_beamwidth");
+    if beamwidth ~= 360 && any(header == "Antenna_Pattern_Str") && isequal(string(get("Antenna_Pattern_Str")), "flat_gain")
+        error("p2p:Part0Pattern", "%s: Antenna_Pattern_Str is flat_gain, but ant_hor_beamwidth is %g. For a flat gain, set TF_Custom_Ant_Pattern to 1.", label, beamwidth);
+    end
     if beamwidth == 360
         pattern = [azimuth, repmat(get("rx_ant_gain_mb"), numel(azimuth), 1)];
     else

@@ -98,8 +98,9 @@ classdef test_rt_untested_units < matlab.unittest.TestCase
             % both sum to 210225, so two servers started then walk the
             % locations in the same order. Expected: different seeds for
             % different start times (or no clock seed at all).
-            src = fileread(which("part0_grid_pts_azi_pathloss_folders_rev13_custant"));
+            src = fileread(which("part0_sim_points_rev15"));
             uses_clock_sum = contains(src, "reset(RandStream.getGlobalStream,sum(100*clock))");
+            tc.verifyTrue(contains(src, "randperm(process_rand_stream_rev1(), n)"), "a stream of its own for each process");
             s1 = sum(100*[2026 12 21 12 1 30.25]);
             s2 = sum(100*[2026 12 21 12 2 29.25]);
             tc.verifyFalse(uses_clock_sum && s1 == s2, "part 0 seeds from sum(100*clock), which repeats across start times");

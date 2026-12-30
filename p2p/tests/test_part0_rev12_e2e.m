@@ -76,7 +76,7 @@ classdef test_part0_rev12_e2e < matlab.unittest.TestCase
             for lab = ["R1_A", "R2_A"]
                 s = load(fullfile(rev, lab, lab + "_sim_inputs.mat"));
                 tc.verifyEqual([s.sim_inputs.grid_spacing s.sim_inputs.bs_eirp_reductions], want.(lab), lab);
-                tc.verifyEqual(s.part0_rev, 'rev13');   % p2p_run_part0_rev1 runs part 0 rev13
+                tc.verifyEqual(s.part0_rev, 'part0_grid_site_rev1');   % the shared Part 0's grid
                 d = load(fullfile(rev, lab, lab + "_dpa_threshold.mat"));
                 % required_pathloss = ceil(row EIRP - threshold), with the row's own EIRP
                 tc.verifyEqual(d.required_pathloss, ceil(want.(lab)(2) - d.dpa_threshold), lab);

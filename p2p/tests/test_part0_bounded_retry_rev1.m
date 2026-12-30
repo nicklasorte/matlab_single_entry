@@ -13,7 +13,7 @@ classdef test_part0_bounded_retry_rev1 < matlab.unittest.TestCase
     methods (TestClassSetup)
         function read_source(tc)
             root = fileparts(fileparts(mfilename("fullpath")));
-            file = fullfile(root, "src", "part0_grid_pts_azi_pathloss_folders_rev13_custant.m");
+            file = fullfile(root, "src", "part0_grid_site_rev1.m");
             txt = readlines(file);
             code = strtrim(extractBefore(txt + "%", "%"));   % drop comments
             tc.Lines = code;
@@ -37,7 +37,7 @@ classdef test_part0_bounded_retry_rev1 < matlab.unittest.TestCase
             % never in a try block or after the block ends
             stack = strings(0);
             bad = [];
-            opener = "^(if|for|parfor|while|switch|try|function)\>";
+            opener = "^(if|for|parfor|while|switch|try|function|arguments)\>";
             for k = 1:numel(tc.Lines)
                 L = tc.Lines(k);
                 if L == "catch" || startsWith(L, "catch ")

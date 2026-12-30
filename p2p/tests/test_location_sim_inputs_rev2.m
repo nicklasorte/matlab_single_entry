@@ -48,7 +48,7 @@ classdef test_location_sim_inputs_rev2 < matlab.unittest.TestCase
 
         function errors(tc)
             hdr = {'data_label1'; 'sizing_mode'};
-            tc.verifyError(@() location_sim_inputs_rev2(1, {'S1', 2}, hdr, tc.rev_inputs()), "p2p:SimInputs");
+            tc.verifyError(@() location_sim_inputs_rev2(1, {'S1', 3}, hdr, tc.rev_inputs()), "p2p:SimInputs");
             hdr = {'data_label1'; 'bound_height_factor'};
             tc.verifyError(@() location_sim_inputs_rev2(1, {'S1', 0.5}, hdr, tc.rev_inputs()), "p2p:SimInputs");
             hdr = {'data_label1'; 'bound_margin_db'};

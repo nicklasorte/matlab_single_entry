@@ -29,6 +29,7 @@ end
 tag = label + "_ITM_" + sim_number;
 p1_marker = fullfile(folder, tag + "_dll_status.mat");
 p1_record_file = fullfile(folder, tag + "_part1_inputs.mat");
+csd_rows = drop_mitigation_column_rev1(app, csd_rows);     % the aggregate's, which part 0 leaves out of part0_row
 row = csd_rows(2, :);
 
 % 1. Part 1 must be finished; the row must be part 0's

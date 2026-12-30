@@ -246,6 +246,14 @@ classdef test_part2_rev16 < matlab.unittest.TestCase
             tc.verifyEqual(tc.failure_id(rev, csd, "L4"), "p2p:Part2Inputs");
         end
 
+        function mitigation_list_isnt_part_of_the_row(tc)
+            % Part 0 leaves array_mitigation out of part0_row, so Part 2's
+            % loader has to leave it out too, or the rows would differ
+            [rev, csd] = tc.make_rev(tc.loc("L1"));
+            L = p2_load_site_rev1(1, fullfile(rev, "L1"), "L1", tc.SimNumber, [csd, {'array_mitigation'; 0:10:30}]);
+            tc.verifyEqual(L.rx_pts(1, 1:2), tc.Rx(1, 1:2));
+        end
+
         function other_clutter_values_stop(tc)
             [rev, csd] = tc.make_rev(tc.loc("L1", "tf_clutter", 2, "clutter_db", 6));
             tc.verifyEqual(tc.failure_id(rev, csd, "L1"), "p2p:Part2Inputs");

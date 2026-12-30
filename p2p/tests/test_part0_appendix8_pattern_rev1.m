@@ -55,7 +55,7 @@ classdef test_part0_appendix8_pattern_rev1 < matlab.unittest.TestCase
 
         function part0_calls_the_library_path(tc)
             % Part 0 rev13's Appendix 8 branch calls the new helper, not the old copy
-            src = fileread(which("part0_grid_pts_azi_pathloss_folders_rev13_custant"));
+            src = fileread(which("part0_grid_site_rev1"));
             code = regexprep(src, "%[^\n]*", "");          % drop comments
             tc.verifyTrue(contains(code, "part0_appendix8_pattern_rev1("));
             tc.verifyFalse(contains(code, "itu_antenna_appendix8_annex3_rev2("));

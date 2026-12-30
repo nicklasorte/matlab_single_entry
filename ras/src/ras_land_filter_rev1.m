@@ -3,7 +3,8 @@ function n_dropped = ras_land_filter_rev1(app, rev_folder, labels, opts)
 %   n_dropped = RAS_LAND_FILTER_REV1(app, rev_folder, labels) reads each
 %   site's <label>_sim_array_list_bs.mat, looks up the terrain under each
 %   point (the tiles part 1 uses), drops the points in the sea, renumbers
-%   the rest, and saves the file. Run it between parts 0 and 1. Running it
+%   the rest, and saves the file. ras_run_parts_rev1 now
+%   gives ras_land_points_rev1 to part 0. Use this for an older Rev folder. Running it
 %   again changes nothing.
 %
 %   Part 0 clips its grid to the lower 48 states plus 50 km, and not at all
@@ -31,17 +32,9 @@ n_dropped = zeros(numel(labels), 1);
 for k = 1:numel(labels)
     file = fullfile(rev_folder, labels(k), labels(k) + "_sim_array_list_bs.mat");
     sim_array_list_bs = load(file, "sim_array_list_bs").sim_array_list_bs;
-    [z, info] = feval(opts.elevation_fn, sim_array_list_bs(:, 1), sim_array_list_bs(:, 2));
-    sea = info.source_code(:) == 0 | z(:) == 0;
-    n_dropped(k) = nnz(sea);
-    if all(sea)
-        error("ras:Land", "%s: every grid point is in the sea; check the coordinates.", labels(k));
-    end
+    [sim_array_list_bs, n_dropped(k)] = ras_land_points_rev1(app, sim_array_list_bs, labels(k), elevation_fn=opts.elevation_fn);
     if n_dropped(k) > 0
-        sim_array_list_bs = sim_array_list_bs(~sea, :);
-        sim_array_list_bs(:, 5) = 1:size(sim_array_list_bs, 1);
         ras_save_grid_rev1(file, sim_array_list_bs);
     end
-    p2p_trace_rev1(app, labels(k) + ": " + n_dropped(k) + " points in the sea dropped, " + size(sim_array_list_bs, 1) + " left");
 end
 end

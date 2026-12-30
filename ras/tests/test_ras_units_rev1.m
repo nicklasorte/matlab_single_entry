@@ -223,6 +223,20 @@ classdef test_ras_units_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() ras_land_filter_rev1(1, tc.Tmp, "S1", elevation_fn=sea), "ras:Land");
         end
 
+        function point_filter(tc)
+            % A 1 km grid due north of a coastal site: points 1 to 5 km out,
+            % and the first two are in the sea. 1 km is 1/111 degree
+            km = (1:5).';
+            bs = [40 + km/111, repmat(-70, 5, 1), repmat(35, 5, 1), repmat(40, 5, 1), km];
+            info = struct(label="S1", base_protection_pts=[40 -70 10], spacing_km=1);
+            fake = @(lat, lon) deal(10*double(lat > 40 + 2.5/111), struct(source_code=ones(size(lat), "uint8")));
+            got = ras_point_filter_rev1(1, bs, info, true, elevation_fn=fake);
+            tc.verifyEqual(got(:, 1), bs(3:5, 1));                % the check ran first: 3 km is past its 2 km limit
+            tc.verifyEqual(got(:, 5), [1; 2; 3]);
+            tc.verifyEqual(ras_point_filter_rev1(1, bs, info, false, elevation_fn=fake), bs);
+            tc.verifyError(@() ras_point_filter_rev1(1, bs(3:5, :), info, true, elevation_fn=fake), "ras:Grid");
+        end
+
         function tower_inputs_suit_the_model(tc)
             v = tc.values();
             in = tc.read_values(v);

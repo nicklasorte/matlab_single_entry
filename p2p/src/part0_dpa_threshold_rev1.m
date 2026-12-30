@@ -10,8 +10,9 @@ function [dpa_threshold, required_pathloss] = part0_dpa_threshold_rev1(app, temp
 %   -138.7 dBm is kTB for 1 MHz at 1 K (10*log10(1.38e-23 * 1e6) + 30).
 %   The threshold is at the antenna's main beam (rx_ant_gain_mb is taken
 %   out here); part 0 adds the normalized pattern off boresight. The one
-%   exception is Antenna_Pattern_Str 'itu_antenna_appendix8_annex3': part 0
-%   keeps that pattern's absolute gain, so the gain term is 0 here, as in
+%   exception is Antenna_Pattern_Str 'itu_antenna_appendix8_annex3' and, since
+%   part 0 rev15, 'itu_antenna_aperec015v01' with TF_Custom_Ant_Pattern 1: part 0
+%   keeps those patterns' absolute gain, so the gain term is 0 here, as in
 %   build_cell_sim_data_rev1 (red team RT-01, 2026-12-19).
 %
 %   Inputs
@@ -21,7 +22,8 @@ function [dpa_threshold, required_pathloss] = part0_dpa_threshold_rev1(app, temp
 %                                bandwidth), the Rev folder's value
 %
 %   Columns read: rx_if_bw_mhz, Noise_TempK, in_ratio, X_POL_dB,
-%   rx_ant_gain_mb, fdr_dB, and Antenna_Pattern_Str when present.
+%   rx_ant_gain_mb, fdr_dB, and Antenna_Pattern_Str and
+%   TF_Custom_Ant_Pattern when present.
 %
 %   Errors: p2p:Part0Threshold (a column missing, a value not a finite
 %   scalar, or rx_if_bw_mhz or Noise_TempK not positive).
@@ -41,8 +43,14 @@ in_ratio = column_value(temp_single_cell_sim_data, data_header, "in_ratio");
 x_pol_dB = column_value(temp_single_cell_sim_data, data_header, "X_POL_dB");
 rx_ant_gain = column_value(temp_single_cell_sim_data, data_header, "rx_ant_gain_mb");
 pattern_idx = find(matches(string(data_header), "Antenna_Pattern_Str"), 1);
-if ~isempty(pattern_idx) && strcmp(string(temp_single_cell_sim_data{pattern_idx}), "itu_antenna_appendix8_annex3")
-    rx_ant_gain = 0;   % part 0 keeps this pattern's absolute gain
+name = "";
+if ~isempty(pattern_idx)
+    name = string(temp_single_cell_sim_data{pattern_idx});
+end
+custom_idx = find(matches(string(data_header), "TF_Custom_Ant_Pattern"), 1);
+tf_custom = ~isempty(custom_idx) && isequal(double(temp_single_cell_sim_data{custom_idx}), 1);   % 0: a flat gain, and the name isn't used
+if isequal(name, "itu_antenna_appendix8_annex3") || (isequal(name, "itu_antenna_aperec015v01") && tf_custom)
+    rx_ant_gain = 0;   % part 0 keeps these patterns' absolute gain
 end
 fdr_dB = column_value(temp_single_cell_sim_data, data_header, "fdr_dB");
 if rx_bw_mhz <= 0 || rx_temp_k <= 0

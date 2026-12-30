@@ -10,7 +10,8 @@ function sim_inputs = location_sim_inputs_rev2(app, temp_single_cell_sim_data, d
 %     max_itm_dist_km
 %   and, new in rev2 (PLAN_sim_size.md), the simulation-limit inputs:
 %     sizing_mode          0 = factor (reach x sim_scale_factor), 1 = bound
-%                          (reach_bound_rev1); default 0
+%                          (reach_bound_rev1), 2 = the row's sim_radius_km in
+%                          every direction (part0_grid_site_rev1); default 0
 %     bound_margin_db      dB added to the requirement for the bound; default 20
 %     bound_height_factor  multiplier on both antenna heights; default 2
 %   and the site grid spacing inputs (2026-12-22; p2p_site_grid_spacing_rev1):
@@ -43,7 +44,7 @@ function sim_inputs = location_sim_inputs_rev2(app, temp_single_cell_sim_data, d
 %   rev_inputs, a repeated column, a non-numeric or non-finite value, or
 %   grid_spacing, sim_scale_factor, FreqMHz, steps_per_distance, or
 %   min_spacing_km not positive; sizing_mode not
-%   0 or 1; bound_margin_db negative; bound_height_factor below 1;
+%   0, 1, or 2; bound_margin_db negative; bound_height_factor below 1;
 %   main_beam_halfwidth_deg not one value from 0 to 180; tf_fspl_cut not 0
 %   or 1; fspl_allowance_db negative).
 %
@@ -93,8 +94,8 @@ for name = names
     if any(name == positive) && any(v(:) <= 0)
         error("p2p:SimInputs", "%s must be positive.", name);
     end
-    if name == "sizing_mode" && ~(isscalar(v) && ismember(v, [0 1]))
-        error("p2p:SimInputs", "sizing_mode must be 0 (factor) or 1 (bound).");
+    if name == "sizing_mode" && ~(isscalar(v) && ismember(v, [0 1 2]))
+        error("p2p:SimInputs", "sizing_mode must be 0 (factor), 1 (bound), or 2 (sim_radius_km).");
     end
     if name == "bound_margin_db" && any(v(:) < 0)
         error("p2p:SimInputs", "bound_margin_db must be 0 or more.");

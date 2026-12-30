@@ -197,6 +197,8 @@ o.zone_area_pairs = [pairs("urban area", ua_hit, ua, ua_tracts, ua_people, spars
 % Receivers that hear the band but have no zone here
 hears = [K.b_in_band, K.a_in_band];                           % at A, at B
 [i, j] = find(hears & ~simulated);
+i = i(:);                                                     % rows, not columns, with one link
+j = j(:);
 ends = ["A"; "B"];
 o.receivers_without_zone = sortrows(table(K.study_link_id(i), ends(j), VariableNames=["study_link_id", "receiver_end"]));
 

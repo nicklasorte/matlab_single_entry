@@ -2,7 +2,8 @@
 %   1. Put this file and your links workbook in one folder. Use a drive with
 %      plenty of space: the code, the census shapes, the terrain tiles, and
 %      the results all go in this folder.
-%   2. Set the inputs below. As they are, it runs one made-up link.
+%   2. Set the inputs below. As they are, it runs one made-up link, which
+%      takes about 15 minutes the first time.
 %   3. Press Run.
 %
 %   It downloads run_7ghz_p2p_rev1.m from GitHub, and that function

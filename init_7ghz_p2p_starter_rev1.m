@@ -21,7 +21,8 @@
 %   printed at the end. Keep the results private.
 %
 %   To continue a run that stopped, press Run again with the same inputs.
-%   For the settings that aren't here, see run_7ghz_p2p_rev1.
+%   The study inputs below are the 7125-7400 MHz study's. For the few settings
+%   that aren't here, see run_7ghz_p2p_rev1.
 %
 %   Needs MATLAB R2025b, Mapping Toolbox, and Statistics and Machine Learning
 %   Toolbox. No GitHub account and no Git are needed.
@@ -39,22 +40,60 @@ cd(folder1)
 addpath(folder1)
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Inputs
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Inputs: the run
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 excel_file='example.xlsx';   %%%%%%%%The links workbook, in this folder. 'example.xlsx' makes one made-up link
 rev_number=1;                %%%%%%%%The results go in runs\Rev<rev_number>. Use a new number for a new workbook or new inputs
 stop_after='part7';          %%%%%%%%'part7' the entire pipeline, or 'part2' to stop after the zones
 check_only=false;            %%%%%%%%true: check the workbook, build the Rev folder, and stop
+locations='all';             %%%%%%%%'all', or receivers to run, for example {'EXAMPLE1_A','EXAMPLE1_B'}
 workers=0;                   %%%%%%%%Parallel workers. 0 for none. More than 0 needs Parallel Computing Toolbox
-zone_type='radial';          %%%%%%%%The zones that the lists use: 'radial', 'radial_unfilled', or 'convex'
+terrain_folder=fullfile(folder1,'terrain');   %%%%%%%%The terrain tiles are downloaded here
+code_folder=fullfile(folder1,'code');         %%%%%%%%The code and the census shapes are downloaded here
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Inputs: the base stations
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+tx_bw_mhz=275;               %%%%%%%%Base station bandwidth, MHz: all of 7125-7400 MHz
+tx_center_mhz=7262.5;        %%%%%%%%Center of the base station band, MHz
+tx_eirp_dbm_mhz=42.5;        %%%%%%%%Peak EIRP toward the horizon, dBm/MHz
+cond_pwr_dbm=37.5+10*log10(tx_bw_mhz/100);          %%%%%%%%Conducted power, dBm: 37.5 dBm in each 100 MHz
+oobe_seg=[7400 7420 -13; 7420 7440 -30; 7430 Inf -40];   %%%%%%%%Out-of-band limits: from MHz, to MHz, dBm/MHz
+tx_height_m=25;              %%%%%%%%Antenna height, m
+mitigation_dB=0;             %%%%%%%%Power reduction, dB, or several, for example [0 10]
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Inputs: the P2P receivers
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+in_ratio_db=-10;             %%%%%%%%I/N limit, dB
+noise_temp_k=293;            %%%%%%%%System noise temperature, K
+x_pol_db=2;                  %%%%%%%%Polarization loss, dB
+antenna_pattern='itu_antenna_f1245';   %%%%%%%%Antenna pattern off the main beam
+max_rx_freq_mhz=7450;        %%%%%%%%A receiver that only listens above this isn't run
+freq_rule='lowest_fdr';      %%%%%%%%For a receiver with several frequencies: 'lowest_fdr', the worst case, or 'first'
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Inputs: path loss (ITM with terrain)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+FreqMHz=7125;                %%%%%%%%Path loss frequency, MHz
 reliability=50;              %%%%%%%%Percent, or several, for example [10 50]
-mitigation_dB=0;             %%%%%%%%dB, or several, for example [0 10]
+confidence=50;               %%%%%%%%Percent
+Tpol=1;                      %%%%%%%%1 vertical, 0 horizontal
+tf_clutter=0;                %%%%%%%%1 adds ITU-R P.2108 clutter loss
 grid_spacing=1;              %%%%%%%%km between simulation points
+sim_scale_factor=7;          %%%%%%%%Size of the area to simulate, as a multiple of the first estimate
+max_itm_dist_km=500;         %%%%%%%%Longest path, km
 if strcmp(excel_file,'example.xlsx')
     grid_spacing=20;         %%%%%%%%Coarse, so that the example is quick
 end
-terrain_folder=fullfile(folder1,'terrain');   %%%%%%%%The terrain tiles are downloaded here
-code_folder=fullfile(folder1,'code');         %%%%%%%%The code and the census shapes are downloaded here
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Inputs: the lists (parts 4 to 7)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+zone_type='radial';          %%%%%%%%The zones that the lists use: 'radial', 'radial_unfilled', or 'convex'
+part6_channels_mhz=25;       %%%%%%%%5G channel size, MHz, or several, for example [25 50 100]
+part6_step_mhz=25;           %%%%%%%%License block, MHz: wider channels start at every block
+part6_range_mhz=[7125 7225]; %%%%%%%%Count the PEAs with all of this range free, MHz
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Check the inputs
@@ -93,9 +132,15 @@ end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%Now running the simulation
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+study_inputs=struct('tx_bw_mhz',tx_bw_mhz,'tx_center_mhz',tx_center_mhz,'tx_eirp_dbm_mhz',tx_eirp_dbm_mhz,'cond_pwr_dbm',cond_pwr_dbm, ...
+    'oobe_seg',oobe_seg,'tx_height_m',tx_height_m,'mitigation_dB',mitigation_dB, ...
+    'in_ratio_db',in_ratio_db,'noise_temp_k',noise_temp_k,'x_pol_db',x_pol_db,'antenna_pattern',string(antenna_pattern), ...
+    'max_rx_freq_mhz',max_rx_freq_mhz,'freq_rule',string(freq_rule), ...
+    'FreqMHz',FreqMHz,'reliability',reliability,'confidence',confidence,'Tpol',Tpol,'tf_clutter',tf_clutter, ...
+    'grid_spacing',grid_spacing,'sim_scale_factor',sim_scale_factor,'max_itm_dist_km',max_itm_dist_km);
 cell_settings={'workbook',workbook,'rev_folder',fullfile(folder1,'runs',strcat('Rev',num2str(rev_number))), ...
-    'code_folder',code_folder,'terrain_folder',terrain_folder,'workers',workers, ...
-    'cell_sim_data',struct('reliability',reliability,'mitigation_dB',mitigation_dB,'grid_spacing',grid_spacing)};
+    'code_folder',code_folder,'terrain_folder',terrain_folder,'locations',string(locations),'workers',workers, ...
+    'cell_sim_data',study_inputs};
 if strcmp(stop_after,'part7')
     cell_settings=[cell_settings,{ ...
         'step5_zone_type',zone_type,'step5_reliability',reliability,'step5_mitigation_dB',mitigation_dB, ...
@@ -103,6 +148,7 @@ if strcmp(stop_after,'part7')
         'part4_zone_type',zone_type,'part4_reliability',reliability,'part4_mitigation_dB',mitigation_dB, ...
         'tf_part5',true, ...
         'part6_reliability',reliability,'part6_mitigation_dB',mitigation_dB, ...
+        'part6_channels_mhz',part6_channels_mhz,'part6_step_mhz',part6_step_mhz,'part6_range_mhz',part6_range_mhz, ...
         'part7_zone_type',zone_type,'part7_reliability',reliability,'part7_mitigation_dB',mitigation_dB}];
 end
 if check_only

@@ -20,8 +20,8 @@ function out = p7_link_maps_rev1(o, c, zones, links, folder, opts)
 %   Files: most_PEAs_link_map_PEAs.png and most_PEAs_link_map_urban_areas.png, or
 %   <link>_map_... for a link you name. A map shows the overlap dark, the rest of each
 %   overlapped area light, and the two ends of the link, with a table of the areas. Each
-%   end that was in the run has its own zone, drawn with its own edge. When both
-%   were, end B's edge is orange and dashed.
+%   end that was in the run has its own zone, outlined in its own color: dark for
+%   end A and orange for end B.
 %   The maps show a real link's location: keep them private.
 %
 %   Which areas are listed is part 7's rule: a PEA when the zone overlaps it at all, and an
@@ -217,17 +217,15 @@ if ~is_ua                                                     % white between th
 end
 s = shaperead("usastatehi.shp", UseGeoCoords=true);
 geoplot(gx, [s.Lat], [s.Lon], "--", Color=[0.29 0.31 0.33], LineWidth=1, DisplayName="State line");
-style = ["-", "--"];
-edge = [dark; 0.80 0.33 0];
+edge = [0 0 0; 0.90 0.40 0];
 end_name = "end " + ["A", "B"];
 for k = find(ends.receiver).'
     [x, y] = boundary(ends.zone(k));
-    j = 1 + (k == 2 && all(ends.receiver));
-    geoplot(gx, y, x, style(j), Color=edge(j, :), LineWidth=1.3, DisplayName="Edge of the zone, " + end_name(k));
+    geoplot(gx, y, x, "-", Color=edge(k, :), LineWidth=1.6, DisplayName="Zone of " + end_name(k));
 end
 geoplot(gx, ends.lat, ends.lon, "k-", LineWidth=2, HandleVisibility="off");
-if any(ends.receiver)
-    geoplot(gx, ends.lat(ends.receiver), ends.lon(ends.receiver), "ko", MarkerFaceColor="k", MarkerSize=15, DisplayName="End with a zone");
+for k = find(ends.receiver).'
+    geoplot(gx, ends.lat(k), ends.lon(k), "o", Color=edge(k, :), MarkerFaceColor=edge(k, :), MarkerSize=15, HandleVisibility="off");
 end
 if any(~ends.receiver)
     geoplot(gx, ends.lat(~ends.receiver), ends.lon(~ends.receiver), "ko", MarkerFaceColor="w", MarkerSize=15, LineWidth=1.5, DisplayName="End without a zone (not in the run)");

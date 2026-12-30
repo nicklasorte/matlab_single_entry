@@ -470,7 +470,7 @@ update_submodules(repo);
 commit = string(r.LastCommit.ID);
 fprintf("Pipeline code: %s\n", extractBefore(commit, 8));
 if newest ~= "" && newest ~= commit
-    notes(end + 1) = sprintf("Newer pipeline code exists: main is at %s, this run uses %s.", ...
+    notes(end + 1, 1) = sprintf("Newer pipeline code exists: main is at %s, this run uses %s.", ...
         extractBefore(newest, 8), extractBefore(commit, 8));
     fprintf("%s\n", notes(end));
 end
@@ -478,7 +478,7 @@ end
 here = string(mfilename("fullpath")) + ".m";
 there = fullfile(repo, "run_7ghz_p2p_rev1.m");
 if isfile(there) && isfile(here) && ~strcmp(fileread(here), fileread(there))
-    notes(end + 1) = "This runner differs from the copy in the pipeline repo (" + there + "); consider using that copy.";
+    notes(end + 1, 1) = "This runner differs from the copy in the pipeline repo (" + there + "); consider using that copy.";
     fprintf("%s\n", notes(end));
 end
 end

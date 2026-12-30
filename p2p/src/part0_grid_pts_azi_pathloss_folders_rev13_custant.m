@@ -145,7 +145,12 @@ if ~isempty(zero_idx)==1
     disp_randfolder(app,num2str(array_rand_folder_idx'))
     disp_TextArea_PastText(app,strcat('Part0 Grid Points: Line 43'))
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    [multi_hWaitbar,multi_hWaitbarMsgQueue]= ParForWaitbarCreateMH_time('Multi-Folder Grid Points: ',num_folders);    %%%%%%% Create ParFor Waitbar
+    if batchStartupOptionUsed   %%%%%%%2026-12-29: no bar in matlab -batch. On a busy Mac, waitbar waited forever for its window there, and the run froze
+        multi_hWaitbar=[];
+        multi_hWaitbarMsgQueue=parallel.pool.DataQueue;
+    else
+        [multi_hWaitbar,multi_hWaitbarMsgQueue]= ParForWaitbarCreateMH_time('Multi-Folder Grid Points: ',num_folders);    %%%%%%% Create ParFor Waitbar
+    end
     %%%%%%%Rev12: the Rev folder's run inputs, the fallback when a location's cell_sim_data row has none
     rev_inputs=struct('FreqMHz',FreqMHz,'grid_spacing',grid_spacing,'tx_height_m',tx_height_m,'bs_eirp_reductions',bs_eirp_reductions,'sim_scale_factor',sim_scale_factor,'tf_clutter',tf_clutter);
     for rev_name=["reliability","confidence","Tpol","mitigation_dB","max_itm_dist_km"]

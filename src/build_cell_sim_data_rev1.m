@@ -43,6 +43,10 @@ function cell_sim_data = build_cell_sim_data_rev1(app, locations, run)
 %     required_pathloss        = ceil(bs_eirp_reductions - dpa_threshold)
 %     second_required_pathloss = ceil(bs_eirp_reductions - dpa_second_threshold)
 %
+%   limit_rule exact (an optional column, 2026-12-30): the two limits come
+%   from rx_limit_rev1, and the two required path losses aren't rounded. A
+%   row that also gives dpa_threshold stops.
+%
 %   Text values are stored as char, numbers as double, as the Generic_Bugsplat
 %   init scripts store them.
 %
@@ -157,7 +161,16 @@ for k = 1:n
     thr = vals{k, col("dpa_threshold")};
     thr2 = vals{k, col("dpa_second_threshold")};
     in2 = vals{k, col("second_in_ratio")};
-    if is_blank(thr)
+    exact = rx_limit_rev1(app, names.', vals(k, :));      % [] unless limit_rule is exact
+    if ~isempty(exact)
+        if ~is_blank(thr)
+            error("single_entry:CellSimData", "%s: dpa_threshold is typed in, and limit_rule is exact. Use one of them.", lab);
+        end
+        thr = exact;
+        if is_blank(thr2) && ~is_blank(in2)
+            thr2 = rx_limit_rev1(app, names.', vals(k, :), "second_in_ratio");
+        end
+    elseif is_blank(thr)
         bw = number(vals{k, col("rx_if_bw_mhz")}, lab, "rx_if_bw_mhz");
         temp_k = number(vals{k, col("Noise_TempK")}, lab, "Noise_TempK");
         in = number(vals{k, col("in_ratio")}, lab, "in_ratio");
@@ -186,6 +199,10 @@ for k = 1:n
     vals{k, col("dpa_second_threshold")} = thr2;
     vals{k, col("required_pathloss")} = ceil(eirp - thr);
     vals{k, col("second_required_pathloss")} = ceil(eirp - thr2);
+    if ~isempty(exact)
+        vals{k, col("required_pathloss")} = eirp - thr;
+        vals{k, col("second_required_pathloss")} = eirp - thr2;
+    end
 
     % Hash of the inputs: every column but the hash itself
     hashed = vals(k, :);

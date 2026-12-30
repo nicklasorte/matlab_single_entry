@@ -45,6 +45,16 @@ function part0_grid_site_rev1(app, rev_folder, cell_sim_data, label, array_dist_
 %                       radials start on the azimuth with the highest gain
 %     flat_gain         rx_ant_gain_mb toward every azimuth, such as -10 dBi
 %                       (Nick, 2026-12-30)
+%     sector_sweep      (2026-12-30) a beam that can point anywhere from
+%                       sector_start_deg, clockwise through sector_width_deg
+%                       (sector_gain_rev1). array_ant_pattern holds the
+%                       off-axis angle (0 to 180) and the gain (dBi), and its
+%                       peak must be rx_ant_gain_mb. The radials start on the
+%                       sector's start, or on gs_azimuth for a full sweep
+%     tabulated         (2026-12-30) array_ant_pattern holds the azimuth
+%                       clockwise from gs_azimuth (0 to 360, the same gain at
+%                       both) and the gain. Its peak must be rx_ant_gain_mb. A blank
+%                       gs_azimuth is 0, north (cell_sim_data_columns_rev1)
 %     TF_Custom_Ant_Pattern 0 (older rows): flat (ant_hor_beamwidth 360) or a
 %     beamwidth. The same numbers as flat_gain. A row that also names one of
 %     the two true-gain patterns above stops
@@ -213,6 +223,14 @@ if any(header == "gs_azimuth")
     gs_azimuth = get("gs_azimuth");
 end
 azimuth = (0:1:360).';
+named = cell_option_rev1(app, header, row, "Antenna_Pattern_Str");
+if ismember(named, ["sector_sweep", "tabulated"]) & get("TF_Custom_Ant_Pattern") ~= 1 %#ok<AND2> named can be []
+    error("p2p:Part0Pattern", "%s: Antenna_Pattern_Str is %s, so TF_Custom_Ant_Pattern must be 1.", label, named);
+end
+sector = {cell_option_rev1(app, header, row, "sector_start_deg"), cell_option_rev1(app, header, row, "sector_width_deg")};
+if ~isequal(named, "sector_sweep") && ~all(cellfun(@isempty, sector))
+    error("p2p:Part0Pattern", "%s: sector_start_deg and sector_width_deg do nothing unless Antenna_Pattern_Str is sector_sweep.", label);
+end
 name = "";
 if get("TF_Custom_Ant_Pattern") == 1
     name = string(get("Antenna_Pattern_Str"));
@@ -255,10 +273,58 @@ elseif name == "itu_antenna_aperec015v01"
     pattern = [azimuth, max(gain, [], 2)];
     [~, best] = max(pattern(:, 2));
     gs_azimuth = azimuth(best);
+elseif name == "sector_sweep"
+    if ~all(cellfun(@(v) isnumeric(v) && isscalar(v), sector))
+        error("p2p:Part0Pattern", "%s: sector_sweep needs sector_start_deg and sector_width_deg, one number each.", label);
+    end
+    table_in = pattern_table(app, label, header, row, get, 180);
+    [start_deg, width_deg] = deal(double(sector{:}));
+    if width_deg < 360                          % the radials, the edges, and the pattern's angles past each edge
+        gs_azimuth = start_deg;
+        azimuth = azimuths_with([start_deg + (0:359).'; start_deg - table_in(:, 1); start_deg + width_deg + table_in(:, 1)]);
+    end
+    pattern = [azimuth, sector_gain_rev1(app, azimuth, start_deg, width_deg, table_in(:, 1), table_in(:, 2))];
+elseif name == "tabulated"
+    table_in = pattern_table(app, label, header, row, get, 360);
+    if table_in(1, 2) ~= table_in(end, 2)
+        error("p2p:Part0Pattern", "%s: array_ant_pattern has %g dBi at 0 degrees and %g dBi at 360.", label, table_in(1, 2), table_in(end, 2));
+    end
+    if ~(isscalar(gs_azimuth) && isfinite(gs_azimuth))
+        error("p2p:Part0Pattern", "%s: tabulated needs gs_azimuth, one number.", label);
+    end
+    azimuth = azimuths_with(gs_azimuth + [(0:359).'; table_in(:, 1)]);
+    from_aim = mod(azimuth - gs_azimuth, 360);
+    [off, at] = min(abs(from_aim - table_in(:, 1).'), [], 2);
+    from_aim(off < 1e-9) = table_in(at(off < 1e-9), 1);     % a typed angle keeps its typed gain
+    pattern = [azimuth, interp1(table_in(:, 1), table_in(:, 2), from_aim, "linear")];
 else
     error("p2p:Part0Pattern", "Part 0: %s needs a custom antenna pattern type that part 0 does not handle.", label);
 end
 plot_gain(tf_plot, label, pattern(:, 1), pattern(:, 2), "Azimuth (degrees)", "custom_ant_gain");
+end
+
+function t = pattern_table(app, label, header, row, get, last_deg)
+% array_ant_pattern, checked: angles from 0 to last_deg, and gains whose peak
+% is rx_ant_gain_mb, because the limit already holds that gain
+t = cell_option_rev1(app, header, row, "array_ant_pattern");
+if ~(isnumeric(t) && isreal(t) && size(t, 1) >= 2 && size(t, 2) == 2 && all(isfinite(t), "all"))
+    error("p2p:Part0Pattern", "%s: this pattern needs array_ant_pattern, two columns of numbers: angle and gain.", label);
+end
+t = double(t);
+if t(1, 1) ~= 0 || t(end, 1) ~= last_deg || any(diff(t(:, 1)) <= 0)
+    error("p2p:Part0Pattern", "%s: the angles in array_ant_pattern must go up from 0 to %d degrees.", label, last_deg);
+end
+if ~(abs(max(t(:, 2)) - get("rx_ant_gain_mb")) <= 1e-9)
+    error("p2p:Part0Pattern", "%s: the peak of array_ant_pattern is %.4f dBi, but rx_ant_gain_mb is %.4f dBi.", label, max(t(:, 2)), get("rx_ant_gain_mb"));
+end
+end
+
+function az = azimuths_with(extra_deg)
+% 0 to 360 every 0.1 degree, plus these azimuths, so that a table looked up by
+% its nearest row holds the exact edges and the peak
+extra_deg = mod(extra_deg(:), 360);
+extra_deg(extra_deg > 360 - 1e-9) = 0;
+az = [uniquetol([extra_deg; (0:3599).'/10], 1e-9, DataScale=1); 360];
 end
 
 function pattern = beamwidth_pattern(app, label, beamwidth, min_ant_loss, azimuth)

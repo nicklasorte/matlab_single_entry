@@ -130,6 +130,16 @@ if any(mode == "ue_per_sector")
 elseif ~all(ismember(mode, ["grid", "base_stations", "ue_grid"]))
     error("agg:Part0NotSupported", "tx_source %s isn't a mode of Part 0.", strjoin(setdiff(mode, ["grid", "base_stations", "ue_grid"]), ", "));
 end
+for k = find(mode ~= "grid").'                      % single entry's options do nothing in the other modes
+    for name = ["sector_start_deg", "sector_width_deg", "limit_rule", "rx_loss_dB"]
+        if ~isempty(cell_option_rev1(app, header, cell_sim_data(k + 1, :), name))
+            error("agg:Part0NotSupported", "%s: %s is only for a single-entry grid, not tx_source %s.", labels(k), name, mode(k));
+        end
+    end
+    if ismember(cell_option_rev1(app, header, cell_sim_data(k + 1, :), "Antenna_Pattern_Str"), ["sector_sweep", "tabulated"])
+        error("agg:Part0NotSupported", "%s: this antenna pattern is only for a single-entry grid, not tx_source %s.", labels(k), mode(k));
+    end
+end
 if any(mode == "grid") && height(towers) > 0        % an aggregate row whose tx_source was left out, for example
     error("agg:Part0", "%s has no tx_source, or tx_source is grid, but this call has a tower table. The grid doesn't use towers.", ...
         strjoin(labels(mode == "grid"), ", "));

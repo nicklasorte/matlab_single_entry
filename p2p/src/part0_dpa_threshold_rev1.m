@@ -25,14 +25,18 @@ function [dpa_threshold, required_pathloss] = part0_dpa_threshold_rev1(app, temp
 %   rx_ant_gain_mb, fdr_dB, and Antenna_Pattern_Str and
 %   TF_Custom_Ant_Pattern when present.
 %
-%   Errors: p2p:Part0Threshold (a column missing, a value not a finite
+%   limit_rule exact (an optional column, 2026-12-30): both outputs come from
+%   rx_limit_rev1, with the noise figure and the receive loss, and
+%   required_pathloss isn't rounded. Blank: the formula above.
+%
+%   Errors: single_entry:RxLimit, and p2p:Part0Threshold (a column missing, a value not a finite
 %   scalar, or rx_if_bw_mhz or Noise_TempK not positive, or one of the two
 %   patterns above with TF_Custom_Ant_Pattern 0: the row says two things).
 %
 %   Built-ins: matches, log10, ceil.
 
 arguments
-    app %#ok<INUSA> app keeps the shared call signature
+    app
     temp_single_cell_sim_data cell
     data_header cell
     bs_eirp_reductions (1, 1) double {mustBeFinite}
@@ -63,6 +67,11 @@ end
 
 dpa_threshold = -138.7 + 10*log10(rx_bw_mhz) + 10*log10(rx_temp_k) + in_ratio + x_pol_dB - rx_ant_gain + fdr_dB;
 required_pathloss = ceil(bs_eirp_reductions - dpa_threshold);
+exact = rx_limit_rev1(app, reshape(string(data_header), 1, []), reshape(temp_single_cell_sim_data, 1, []));
+if ~isempty(exact)
+    dpa_threshold = exact;
+    required_pathloss = bs_eirp_reductions - exact;
+end
 end
 
 function v = column_value(row, header, name)

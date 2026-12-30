@@ -71,20 +71,21 @@ Every new behavior is off until a new, optional `cell_sim_data` column turns it 
 - **`sector_gain_rev1`** (new). The beam can point anywhere from `sector_start_deg`, clockwise
   through `sector_width_deg`.
   - Inside, a tower sees the peak gain.
-  - Outside, by an angle x from the nearer edge, it sees the largest gain at any off-axis angle of
-    x or more: `flip(cummax(flip(g)))`. Taking the running minimum instead would carry the first
-    null outward and make the zone too small.
+  - Outside, by an angle x from the nearer edge, it sees the largest gain at any off-axis angle from
+    x to x plus the sector's width, which are the angles that the sweep gives. Taking the running
+    minimum instead would carry the first null outward and make the zone too small.
   - Start is 0 to less than 360. Width is 0 to 360, where 0 is a fixed beam and 360 is a full
     sweep. A blank stops the run.
   - These are new columns because blank `min_azimuth` and `max_azimuth` already mean 0.
-- **`tabulated`:** gain by azimuth, clockwise from `gs_azimuth`, which must be filled in. The
-  0 and 360 entries must match.
+- **`tabulated`:** gain by azimuth, clockwise from `gs_azimuth`. The 0 and 360 entries must
+  match. A blank `gs_azimuth` is already 0 (north) in today's columns, so the workbook reader in
+  step 5 requires it.
 - **`array_ant_pattern`** holds angle and gain. For a sector, the angles run from 0 to 180.
-- **Azimuth table:** today's 1 degree steps, plus the exact sector edges, the peak, and every angle
+- **Azimuth table:** 0.1 degree steps, as the dish patterns have, plus the exact sector edges, the peak, and every angle
   in the pattern. The table's peak must equal `rx_ant_gain_mb`, or the run stops. Without this, a
   2 degree beam at 10.5 degrees would be off by 0.75 dB everywhere.
 - **Edit:** two new branches in `part0_grid_site_rev1` (`gain_by_azimuth`).
-- **Built-ins:** `mod`, `cummax`, `interp1` (linear).
+- **Built-ins:** `mod`, `max`, `interp1` (linear).
 - **Pass:**
   - Hand-worked gains at both edges, across north, at a fractional edge, and for a pattern with a
     null and then a higher side lobe.

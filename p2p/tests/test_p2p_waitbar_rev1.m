@@ -6,6 +6,7 @@ classdef test_p2p_waitbar_rev1 < matlab.unittest.TestCase
         function add_paths(tc)
             root = fileparts(fileparts(mfilename("fullpath")));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
+            tc.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture("P2P_WAITBAR_IN_BATCH", "1"));
         end
     end
 
@@ -66,6 +67,16 @@ classdef test_p2p_waitbar_rev1 < matlab.unittest.TestCase
             tc.verifyWarningFree(@() p2p_waitbar_rev1("close", h));
             tc.verifyWarningFree(@() p2p_waitbar_rev1("tick", [], 0));   % no display: no bar
             tc.verifyWarningFree(@() p2p_waitbar_rev1("close", []));
+        end
+
+        function batch_runs_have_no_bar(tc)
+            % waitbar froze two unattended runs on a busy Mac (2026-12-29)
+            tc.assumeTrue(batchStartupOptionUsed, "only in matlab -batch");
+            tc.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture("P2P_WAITBAR_IN_BATCH", ""));
+            h = p2p_waitbar_rev1("start", "Multi-Folder Pathloss", 4, 0);
+            tc.verifyEmpty(h);
+            tc.verifyWarningFree(@() p2p_waitbar_rev1("tick", h, 0));
+            tc.verifyWarningFree(@() p2p_waitbar_rev1("close", h));
         end
     end
 

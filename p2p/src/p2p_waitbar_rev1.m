@@ -13,12 +13,16 @@ function h = p2p_waitbar_rev1(action, varargin)
 %
 %   A bar can't stop a run: with no display, h is [] and the other calls
 %   do nothing; the same holds after someone closes the bar.
+%   MATLAB started with -batch gets no bar either. On a busy Mac, waitbar
+%   waited forever for its window there, and the run froze without an error
+%   (2026-12-29, two times). Set the environment variable
+%   P2P_WAITBAR_IN_BATCH to 1 to draw bars anyway, as the test does.
 %   The estimate is this run's time per step times the steps left. Steps
 %   finished before the run (num_done) aren't in the rate, as in part 1
 %   rev14 (general_terrestrial_pathloss), which counted only unfinished
 %   folders.
 %
-%   Built-ins: waitbar. Considered ParForWaitbarCreateMH_time (lib), which
+%   Built-ins: waitbar, batchStartupOptionUsed. Considered ParForWaitbarCreateMH_time (lib), which
 %   rev14 used: its callback errors once the bar is closed.
 %   DRAFT//PRE-DECISIONAL.
 
@@ -29,6 +33,9 @@ arguments (Repeating)
     varargin
 end
 h = [];
+if action == "start" && batchStartupOptionUsed && string(getenv("P2P_WAITBAR_IN_BATCH")) ~= "1"
+    return
+end
 try
     if action == "start"
         s = struct(name=string(varargin{1}), n=varargin{2}, done=varargin{3}, before=varargin{3}, ...

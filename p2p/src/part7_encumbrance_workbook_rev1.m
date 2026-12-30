@@ -277,7 +277,7 @@ end
 function s = ua_rule(opts)
 s = "Encumbered when a zone holds the centroid of at least one of its tracts.";
 if opts.ua_test == "boundary"
-    s = "Encumbered when a zone overlaps the urban area at all (Census Bureau boundaries, 1:500,000).";
+    s = "Encumbered when a zone overlaps the urban area at all (Census Bureau boundaries, TIGER/Line 2023).";
 end
 end
 

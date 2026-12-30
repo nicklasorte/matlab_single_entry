@@ -56,8 +56,8 @@ code_folder=fullfile(folder1,'code');         %%%%%%%%The code and the census sh
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 tx_bw_mhz=275;               %%%%%%%%Base station bandwidth, MHz: all of 7125-7400 MHz
 tx_center_mhz=7262.5;        %%%%%%%%Center of the base station band, MHz
-tx_eirp_dbm_mhz=42.5;        %%%%%%%%Peak EIRP toward the horizon, dBm/MHz
-cond_pwr_dbm=37.5+10*log10(tx_bw_mhz/100);          %%%%%%%%Conducted power, dBm: 37.5 dBm in each 100 MHz
+tx_eirp_dbm_mhz=42.5;        %%%%%%%%Base station EIRP, dBm/MHz
+cond_pwr_dbm=37.5+10*log10(tx_bw_mhz/100);          %%%%%%%%Conducted power, dBm: 37.5 dBm for each 100 MHz
 oobe_seg=[7400 7420 -13; 7420 7440 -30; 7430 Inf -40];   %%%%%%%%Out-of-band limits: from MHz, to MHz, dBm/MHz
 tx_height_m=25;              %%%%%%%%Antenna height, m
 mitigation_dB=0;             %%%%%%%%Power reduction, dB, or several, for example [0 10]

@@ -11,7 +11,7 @@ function [dpa_threshold, required_pathloss] = part0_dpa_threshold_rev1(app, temp
 %   The threshold is at the antenna's main beam (rx_ant_gain_mb is taken
 %   out here); part 0 adds the normalized pattern off boresight. The one
 %   exception is Antenna_Pattern_Str 'itu_antenna_appendix8_annex3' and, since
-%   part 0 rev15, 'itu_antenna_aperec015v01' with TF_Custom_Ant_Pattern 1: part 0
+%   part 0 rev15, 'itu_antenna_aperec015v01': part 0
 %   keeps those patterns' absolute gain, so the gain term is 0 here, as in
 %   build_cell_sim_data_rev1 (red team RT-01, 2026-12-19).
 %
@@ -26,7 +26,8 @@ function [dpa_threshold, required_pathloss] = part0_dpa_threshold_rev1(app, temp
 %   TF_Custom_Ant_Pattern when present.
 %
 %   Errors: p2p:Part0Threshold (a column missing, a value not a finite
-%   scalar, or rx_if_bw_mhz or Noise_TempK not positive).
+%   scalar, or rx_if_bw_mhz or Noise_TempK not positive, or one of the two
+%   patterns above with TF_Custom_Ant_Pattern 0: the row says two things).
 %
 %   Built-ins: matches, log10, ceil.
 
@@ -48,8 +49,11 @@ if ~isempty(pattern_idx)
     name = string(temp_single_cell_sim_data{pattern_idx});
 end
 custom_idx = find(matches(string(data_header), "TF_Custom_Ant_Pattern"), 1);
-tf_custom = ~isempty(custom_idx) && isequal(double(temp_single_cell_sim_data{custom_idx}), 1);   % 0: a flat gain, and the name isn't used
-if isequal(name, "itu_antenna_appendix8_annex3") || (isequal(name, "itu_antenna_aperec015v01") && tf_custom)
+if ismember(name, ["itu_antenna_appendix8_annex3", "itu_antenna_aperec015v01"])
+    if ~isempty(custom_idx) && ~isequal(double(temp_single_cell_sim_data{custom_idx}), 1)
+        error("p2p:Part0Threshold", "Antenna_Pattern_Str is %s, but TF_Custom_Ant_Pattern isn't 1. For a flat gain, set " + ...
+            "Antenna_Pattern_Str to flat_gain and TF_Custom_Ant_Pattern to 1.", name);
+    end
     rx_ant_gain = 0;   % part 0 keeps these patterns' absolute gain
 end
 fdr_dB = column_value(temp_single_cell_sim_data, data_header, "fdr_dB");

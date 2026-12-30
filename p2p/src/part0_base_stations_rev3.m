@@ -25,13 +25,14 @@ function out = part0_base_stations_rev3(app, rev_folder, cell_sim_data, label, t
 %                            az_site_to_tx_deg, rx_gain_dbi, tx_gain_db,
 %                            each N-by-P
 %     _file_<sim>_grid_points_status   completion marker, written last
-%   Call it through part0_sim_points_rev14, which skips a finished site and
+%   Call it through part0_sim_points_rev15, which skips a finished site and
 %   keeps two servers off one site. This function always recomputes: it
 %   deletes the marker, then the site's old Part 2 results
 %   (part0_reset_part2_rev1), then writes every file.
 %
 %   Receive gain (Antenna_Pattern_Str in the row)
-%     blank  flat: rx_ant_gain_mb at every azimuth, for every antenna
+%     flat_gain, or blank in older rows   rx_ant_gain_mb at every azimuth, for
+%            every antenna
 %     itu_antenna_aperec015v01   each antenna is aimed at each of its
 %            satellites, by the row's gs_azimuth and gs_elevation.
 %            rx_horizon_gain_rev3 gives the gain toward the horizon, 0
@@ -122,7 +123,14 @@ p = size(pts, 1);
 flat = get("rx_ant_gain_mb");
 pointing = struct(sat_id="", sat_lon_deg=NaN, gs_azimuth=NaN(p, 1), gs_elevation=NaN(p, 1), gmax_dbi=repmat(flat, p, 1), ...
     azimuth_deg=az, off_axis_deg=NaN(numel(az), p), dish_gain_dbi=repmat(flat, numel(az), p), gain_dbi=repmat(flat, numel(az), p));
-if string(get("Antenna_Pattern_Str")) == "itu_antenna_aperec015v01"
+name = get("Antenna_Pattern_Str");
+if isempty(name) || all(ismissing(string(name)))
+    name = "";
+end
+if ~ismember(string(name), ["", "flat_gain", "itu_antenna_aperec015v01"])
+    error("agg:Part0", "%s: Antenna_Pattern_Str %s isn't a pattern for towers or handsets. Use flat_gain or itu_antenna_aperec015v01.", label, string(name));
+end
+if string(name) == "itu_antenna_aperec015v01"
     pointing.sat_id = split(string(get("Sat_ID"))).';
     pointing.sat_lon_deg = get("sat_lon_deg");
     pointing.pointing_method = string(get("pointing_method"));

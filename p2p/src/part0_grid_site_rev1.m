@@ -43,7 +43,11 @@ function part0_grid_site_rev1(app, rev_folder, cell_sim_data, label, array_dist_
 %                       more: the aggregate's gain (rx_horizon_gain_rev3), the
 %                       highest over the satellites. True gain, as above. The
 %                       radials start on the azimuth with the highest gain
-%     TF_Custom_Ant_Pattern 0: flat (ant_hor_beamwidth 360) or a beamwidth
+%     flat_gain         rx_ant_gain_mb toward every azimuth, such as -10 dBi
+%                       (Nick, 2026-12-30)
+%     TF_Custom_Ant_Pattern 0 (older rows): flat (ant_hor_beamwidth 360) or a
+%     beamwidth. The same numbers as flat_gain. A row that also names one of
+%     the two true-gain patterns above stops
 %
 %   It works in the site's folder, because the buffer and the square grid
 %   keep a cache in the current folder, and it comes back at the end.
@@ -220,6 +224,8 @@ if get("TF_Custom_Ant_Pattern") == 0
     else
         pattern = beamwidth_pattern(app, label, beamwidth, get("min_ant_loss"), azimuth);
     end
+elseif name == "flat_gain"
+    pattern = [azimuth, repmat(get("rx_ant_gain_mb"), numel(azimuth), 1)];
 elseif ismember(name, ["itu_antenna_f1245", "itu_antenna_f699", "fcc_101_115_cat_a", "ntia_5_3_5", "manufacturer_fb"])
     [pattern, rx_pattern] = part0_rx_pattern_rev1(app, row, data_header, FreqMHz);
     save_atomic_rev1(path_of("rx_pattern"), struct(rx_pattern=rx_pattern));

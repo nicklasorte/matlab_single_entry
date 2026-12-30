@@ -59,16 +59,28 @@ classdef test_rt_part0_rev15 < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function rt18_flat_gain_ignores_a_leftover_pattern_name(tc)
-            % TF_Custom_Ant_Pattern 0: flat 30 dBi, and the name isn't used.
-            % Threshold: -138.7 + 0 + 20 - 6 + 0 - 30 + 0 = -154.7 dBm, and
-            % required path loss ceil(65 + 154.7) = 220 dB, as rev13 gave
-            csd = tc.rows(struct(rx_ant_gain_mb=30, Antenna_Pattern_Str='itu_antenna_aperec015v01'));
+        function rt18_flat_gain_is_a_named_pattern(tc)
+            % Nick, 2026-12-30: a flat gain is a custom pattern, flat_gain.
+            % 30 dBi: -138.7 + 0 + 20 - 6 + 0 - 30 + 0 = -154.7 dBm, and the
+            % required path loss is ceil(65 + 154.7) = 220 dB on every azimuth.
+            % An older row (TF_Custom_Ant_Pattern 0, no name) gives the same files
             rev = tc.rev_folder();
-            part0_sim_points_rev15(1, rev, csd);
+            part0_sim_points_rev15(1, rev, tc.rows(struct(rx_ant_gain_mb=30, TF_Custom_Ant_Pattern=1, Antenna_Pattern_Str='flat_gain'), struct(rx_ant_gain_mb=30)));
             tc.verifyEqual(tc.value(rev, "S1", "dpa_threshold"), -154.7, AbsTol=1e-9);
             azi = tc.value(rev, "S1", "azi_required_pathloss");
             tc.verifyEqual(unique(azi(:, 2)), 220);
+            for name = ["dpa_threshold", "azi_required_pathloss", "custom_antenna_pattern", "sim_array_list_bs", "site_spacing"]
+                tc.verifyEqual(tc.value(rev, "S1", name), tc.value(rev, "S2", name), name);
+            end
+        end
+
+        function rt18_flat_row_with_a_dish_name_stops(tc)
+            % TF_Custom_Ant_Pattern 0 says flat, and the name says dish. The
+            % limit went by the name, so it lost the flat gain
+            for name = ["itu_antenna_aperec015v01", "itu_antenna_appendix8_annex3"]
+                csd = tc.rows(struct(rx_ant_gain_mb=30, Antenna_Pattern_Str=char(name)));
+                tc.verifyError(@() part0_dpa_threshold_rev1(1, csd(2, :), csd(1, :).', 65), "p2p:Part0Threshold", name);
+            end
         end
 
         function rt19_new_code_ignores_older_codes_caches(tc)

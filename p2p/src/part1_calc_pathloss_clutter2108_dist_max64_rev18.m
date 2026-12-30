@@ -4,12 +4,14 @@ function part1_calc_pathloss_clutter2108_dist_max64_rev18(app, rev_folder, paral
 %   With neither used, every path loss, mode, and clutter value equals
 %   rev17's. Two things differ in the files:
 %     - The settings of the path loss cache, and so the digest, also hold a
-%       SHA-256 hash of this file's text. The digest already holds
-%       the matlab_single_entry commit, but an edit here that isn't
-%       committed there didn't change it, and old path loss stayed. Now any
-%       edit to this file, even to a comment, computes every location again
+%       SHA-256 hash of the text of this file, pathloss_chunk_cache_rev1,
+%       and the ITM engine's folder. With clutter, the digest also holds
+%       the hash of the P.2108 folder. The digest already holds
+%       the matlab_single_entry commit, but an edit that isn't
+%       committed didn't change it, and old path loss stayed. Now any
+%       edit to those files, even to a comment, computes every location again
 %       on the next call, with a message. So does the first call after rev17
-%       or an earlier rev18. Line ends don't count, because git can change
+%       or an earlier rev18. Terrain tiles aren't hashed. Line ends don't count, because git can change
 %       them. The old cache folders stay until tf_recalc_pathloss = 1. A
 %       compiled app can't read its source: there, the words "compiled app"
 %       take the hash's place, and the commit it was built from stands for
@@ -76,11 +78,12 @@ function part1_calc_pathloss_clutter2108_dist_max64_rev18(app, rev_folder, paral
 %     seadlib_error_level_rev1; 2026-12-23); mode not 999 or 333 (both
 %     engines, red team RT-09); not more than 6 dB below free space on the slant range.
 %
-%   Clutter (tf_clutter 1; 0 is none, other values stop the location):
+%   Clutter (tf_clutter 1 or 3, as above; 0 is none, other values stop the
+%   location. FreqMHz must be 500 to 67,000 MHz, P.2108's range):
 %     ITU-R P.2108 sec. 3.2 from itu_p2108 (pinned in
 %     p2p/config/dependencies_p2p_rev1.csv; its commit is in the digest), one vectorized p2108_terrestrial_rev1 call,
 %     distances as a column and reliability as a row; 0 dB under 0.25 km.
-%     Part 2 doesn't read the clutter file today.
+%     Part 2 adds it to the path loss.
 %
 %   Outputs, in <rev_folder>/<label>/ (rev16's names, variables, shapes)
 %     ITM_pathloss_<pt>_<sim>_<label>.mat        pathloss      N by K
@@ -174,7 +177,6 @@ server_status_rev3(app, tf_server_status)
 if size(cell_sim_data, 1) < 2
     error("p2p:Part1Inputs", "cell_sim_data needs a header row and at least one location row.");   % RT-15
 end
-cell_sim_data(:, string(cell_sim_data(1, :)) == "array_mitigation") = [];      % the aggregate's, for its Part 3. Part 0 leaves it out of part0_row too
 header = string(cell_sim_data(1, :));
 label_col = find(matches(header, "data_label1"));
 if numel(label_col) ~= 1
@@ -190,7 +192,13 @@ rev_inputs = rev_folder_inputs(rev_folder);
 p2p_trace_rev1(app, "Rev folder inputs read");
 mse_commit = pinned_commit("matlab_single_entry");
 p2108_commit = pinned_commit("itu_p2108");
-code_sha = own_code_sha256();
+own_file = string(mfilename("fullpath")) + ".m";
+engine_file = "itm_p2p_mechanism_rev1";
+if tf_itm_dll ~= 0
+    engine_file = "ITMP2P_mechanism_rev4_embed_height";
+end
+code_sha = code_sha256([own_file; which("pathloss_chunk_cache_rev1"); source_files(engine_file)]);
+p2108_sha = code_sha256(source_files("p2108_terrestrial_rev1"));
 p2p_trace_rev1(app, "pipeline " + mse_commit + ", itu_p2108 " + p2108_commit + ", part 1 " + code_sha);
 if ~isfield(rev_inputs, "reliability")
     error("p2p:Part1Inputs", "%s has no reliability.mat; part 2 needs it.", rev_folder);
@@ -223,7 +231,7 @@ for k = order
     p2p_trace_rev1(app, "location " + label);
     try
         run_location(app, folder, label, sim_number, cell_sim_data([1, k + 1], :), rev_inputs, ...
-            tf_itm_dll, tf_recalc_pathloss, parallel_flag, mse_commit, p2108_commit, code_sha);
+            tf_itm_dll, tf_recalc_pathloss, parallel_flag, mse_commit, p2108_commit + " " + p2108_sha, code_sha);
     catch err
         failed(end + 1, 1) = label + " (" + err.identifier + ")"; %#ok<AGROW>
         p2p_trace_rev1(app, label + " failed: " + err.identifier);
@@ -266,6 +274,11 @@ p2p_trace_rev1(app, label + ": checking part 0 files");
 marker = fullfile(folder, tag + "_dll_status.mat");
 inputs_file = fullfile(folder, tag + "_part1_inputs.mat");
 error_file = fullfile(folder, tag + "_error.mat");
+% array_mitigation is for the aggregate's Part 3. A changed list never stops
+% this part or computes a location again. The aggregate's Part 0 leaves it
+% out of part0_row, and single entry's saves the whole row
+extra_col = string(csd_rows(1, :)) == "array_mitigation";
+csd_rows(:, extra_col) = [];
 header = string(csd_rows(1, :));
 row = csd_rows(2, :);
 
@@ -287,6 +300,9 @@ if ~isfile(sim_inputs_file) || ~isfile(part0_marker)
     error("p2p:Part1Inputs", "%s: part 0's _sim_inputs.mat or completion marker is missing; run part 0.", label);
 end
 part0_row = load_bounded(sim_inputs_file, "part0_row");
+if numel(part0_row) == numel(extra_col)
+    part0_row(extra_col) = [];
+end
 if ~isequaln(part0_row, row)
     error("p2p:Part1Inputs", "%s: the cell_sim_data row changed after part 0; run part 0 again.", label);
 end
@@ -310,6 +326,9 @@ end
 if ~isscalar(used.tf_clutter) || ~ismember(used.tf_clutter, [0 1 3])
     error("p2p:Part1Inputs", "%s: tf_clutter must be 0 (no clutter), 1 (P.2108 sec. 3.2 on every tower), or 3 (urban and suburban only), not %s.", ...
         label, mat2str(used.tf_clutter));
+end
+if used.tf_clutter ~= 0 && used.FreqMHz < 500
+    error("p2p:Part1Inputs", "%s: with clutter, FreqMHz must be 500 MHz or more, the start of P.2108's range, not %g.", label, used.FreqMHz);
 end
 if ~isscalar(used.Tpol) || ~ismember(used.Tpol, [0 1])
     error("p2p:Part1Inputs", "%s: Tpol must be 0 or 1.", label);
@@ -493,6 +512,8 @@ if any(~short)
     loss_db(~short, :) = L;
     mode_code(~short) = double(pm(:, 1));
 end
+[~, label] = fileparts(folder);
+check_loss(label, loss_db, mode_code, tx, rx(1, :), used, n);      % before the cache saves it: a refused loss would come back on every run
 elev_deg = NaN(n, 2);
 end
 
@@ -505,16 +526,29 @@ sig = struct(FreqMHz=used.FreqMHz, reliability=used.reliability, confidence=used
     short_paths="free space under 1 km", part1_code=code_sha);
 end
 
-function h = own_code_sha256()
-% SHA-256 of this file's text, without the line ends that git can change.
-% compute_paths, clutter, and the checks are in this file, so an edit here
-% can change a loss
+function files = source_files(name)
+% The .m files beside a function, and in the private folder there: where the
+% function on the path keeps its helpers
+file = string(which(name));
+if file == ""
+    files = strings(0, 1);                 % the engine isn't on the path. The call to it says so
+    return
+end
+d = [dir(fullfile(fileparts(file), "*.m")); dir(fullfile(fileparts(file), "private", "*.m"))];
+files = sort(string(fullfile({d.folder}, {d.name}))).';
+end
+
+function h = code_sha256(files)
+% SHA-256 of the files' names and text, without the line ends that git can
+% change. An edit to one of them can change a loss
 if isdeployed
     h = "compiled app";                    % its source is encrypted; the commit in its build info stands for it
     return
 end
-text = erase(fileread([mfilename("fullpath") '.m']), char(13));
-h = sha256_hex(text, numel(text));     % sha256_hex needs one array or more
+[~, names] = fileparts(files);
+text = arrayfun(@(f) string(erase(fileread(f), char(13))), files);
+text = char(strjoin([names(:), text(:)].', newline));
+h = sha256_hex(text, numel(text));         % sha256_hex needs one array or more
 end
 
 function h = sha256_hex(json, varargin)

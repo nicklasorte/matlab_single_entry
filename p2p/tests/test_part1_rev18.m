@@ -766,10 +766,11 @@ classdef test_part1_rev18 < matlab.unittest.TestCase
         end
         function clutter_switch_values(tc)
             % Nick, 2026-12-19: P.2108 clutter for tf_clutter == 1 (itu_p2108).
-            % 0 means no clutter; any other value (3 was rev14's switch) stops
-            % the location with p2p:Part1Inputs instead of silently giving 0 dB.
+            % 0 means no clutter, and 3 is in test_part1_heights_clutter_rev1.
+            % Any other value stops the location with p2p:Part1Inputs instead
+            % of silently giving 0 dB.
             tc.stub();
-            [rev, csd] = tc.make_rev(tc.loc("L1", "tf_clutter", 3));
+            [rev, csd] = tc.make_rev(tc.loc("L1", "tf_clutter", 2));
             tc.verifyEqual(tc.failure_id(rev, csd, "L1"), "p2p:Part1Inputs");
             [rev2, csd2] = tc.make_rev(tc.loc("L1", "tf_clutter", 1), name="Rev42");
             part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev2, 0, 1, csd2, 0, 0, 0);

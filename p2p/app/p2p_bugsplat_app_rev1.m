@@ -214,7 +214,7 @@ classdef p2p_bugsplat_app_rev1 < matlab.apps.AppBase
             app.VersionLabel.HorizontalAlignment = 'right';
             app.VersionLabel.VerticalAlignment = 'top';
             app.VersionLabel.Position = [119 7 360 22];
-            app.VersionLabel.Text = 'Wrapper 20: part 0 rev13, part 1 rev17, part 2 rev16';
+            app.VersionLabel.Text = 'Wrapper 20: part 0 rev13, part 1 rev18, part 2 rev16';
 
             % Create tf_recalculatePostPathlossCheckBox
             app.tf_recalculatePostPathlossCheckBox = uicheckbox(app.UIFigure);

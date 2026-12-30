@@ -139,7 +139,7 @@ fields go at the end. Details: [PLAN.md](PLAN.md#cell_sim_data).
 | 58 | `mitigation_dB` | EIRP reductions, one zone each (blank = `Run` value) |
 | 59 | `grid_spacing` | Grid spacing, km (blank = `Run` value) |
 | 60 | `sim_scale_factor` | Grid extent multiplier (blank = `Run` value) |
-| 61 | `tf_clutter` | 1 adds P.2108 clutter (blank = `Run` value) |
+| 61 | `tf_clutter` | 1 adds P.2108 clutter, and 3 adds it to urban and suburban transmitters only (blank = `Run` value) |
 | 62 | `max_itm_dist_km` | Grid extent cap, km (blank = `Run` value) |
 | 63 | `margin` | Aggregate: dB margin on the threshold (default 0) |
 | 64 | `move_list_margin` | Aggregate: dB margin for the move list (default 0) |

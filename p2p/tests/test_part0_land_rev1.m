@@ -67,7 +67,7 @@ classdef test_part0_land_rev1 < matlab.unittest.TestCase
             if ~isfolder(rev)
                 mkdir(rev);
             end
-            r = part0_sim_points_rev15(1, rev, csd, table(), elevation_fn=elevation_fn, varargin{:});
+            r = part0_sim_points_rev15(1, rev, csd, table(), "elevation_fn", elevation_fn, varargin{:});
         end
         function keep = five(tc, rule, low, z, source)
             % Five points with these elevations and source codes
@@ -203,7 +203,7 @@ classdef test_part0_land_rev1 < matlab.unittest.TestCase
             ruled.land_rule = 'terrain';
             csd = tc.rows(ruled, s);
             [~, rev] = tc.go(csd, @(la, lo) tc.bay(la, lo, 12));
-            reliability = 50; %#ok<NASGU> saved by name
+            reliability = 50;
             save(fullfile(rev, "reliability.mat"), "reliability");
             part1_calc_pathloss_clutter2108_dist_max64_rev18(1, rev, 0, 1, csd, 0, 0, 0)
             part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(1, rev, csd, 0, 0)
@@ -218,7 +218,7 @@ classdef test_part0_land_rev1 < matlab.unittest.TestCase
             tc.verifyLessThan(zones(1).radial_filled, 360);
             % A record that doesn't match the points stops Part 2
             land_filter = f;
-            land_filter.keep(find(f.keep, 1)) = false; %#ok<STRNU> saved by name
+            land_filter.keep(find(f.keep, 1)) = false;
             save(fullfile(rev, "S1", "S1_land_filter.mat"), "land_filter");
             tc.verifyError(@() part2_bugsplat_maps_azimuth_radial_multi_pop2023_geoplot_rev16(1, rev, csd, 0, 0), "p2p:Part2Failed");
         end

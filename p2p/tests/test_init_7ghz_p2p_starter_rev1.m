@@ -66,7 +66,8 @@ classdef test_init_7ghz_p2p_starter_rev1 < matlab.unittest.TestCase
             end
             tc.verifyEqual([g.kml_reliability, g.kml_mitigation_dB], [50 0]);
             tc.verifyTrue(g.tf_part5);
-            tc.verifyEqual(g.cell_sim_data, struct(reliability=50, mitigation_dB=0, grid_spacing=20));
+            tc.verifyEqual(string(g.locations), "all");
+            tc.verifyEqual([g.cell_sim_data.reliability, g.cell_sim_data.mitigation_dB, g.cell_sim_data.grid_spacing], [50 0 20]);
             tc.verifyEqual(height(readtable(g.workbook)), 1);           % one made-up link
 
             % The real runner takes the same settings, up to the Rev folder: two receivers
@@ -74,9 +75,20 @@ classdef test_init_7ghz_p2p_starter_rev1 < matlab.unittest.TestCase
             rmpath(tc.Tmp);
             cd(tc.Repo);
             r = gitrepo(tc.Repo);
-            args = reshape([cellstr(string(fieldnames(g))), struct2cell(g)].', 1, []);
-            [~, out] = evalc("run_7ghz_p2p_rev1(args{:}, ""pipeline_url"", tc.Repo, ""pipeline_ref"", string(r.LastCommit.ID), ""stop_after"", ""rev_folder"")"); %#ok<ASGLU>
-            tc.verifyEqual(out.status, "stopped after the Rev folder");
+            h = g;                                    % the same run on the pipeline's own values
+            h.rev_folder = replace(string(g.rev_folder), "Rev1", "Rev2");
+            h.cell_sim_data = struct(grid_spacing=20);
+            for s = [g, h]
+                args = reshape([cellstr(string(fieldnames(s))), struct2cell(s)].', 1, []);
+                [~, out] = evalc("run_7ghz_p2p_rev1(args{:}, ""pipeline_url"", tc.Repo, ""pipeline_ref"", string(r.LastCommit.ID), ""stop_after"", ""rev_folder"")"); %#ok<ASGLU>
+                tc.verifyEqual(out.status, "stopped after the Rev folder");
+            end
+            files = string({dir(fullfile(g.rev_folder, "*.mat")).name});
+            files = setdiff(files(~startsWith(files, "cell_") & ~startsWith(files, "Rev")), "run_inputs.mat");
+            tc.verifyGreaterThan(numel(files), 8);
+            for f = [files, "cell_sim_data.mat"]      % every study input in the script is the pipeline's value
+                tc.verifyEqual(load(fullfile(g.rev_folder, f)), load(fullfile(h.rev_folder, f)), f);
+            end
             d = load(fullfile(g.rev_folder, "cell_sim_data.mat")).cell_sim_data;
             tc.verifySize(d, [3 size(d, 2)]);                            % the header and 2 ends
         end
@@ -89,7 +101,8 @@ classdef test_init_7ghz_p2p_starter_rev1 < matlab.unittest.TestCase
                 "mitigation_dB=0;", "mitigation_dB=[0 10];"]);
             tc.verifyTrue(endsWith(g.rev_folder, "Rev4"));
             tc.verifyTrue(endsWith(g.workbook, "mine.xlsx"));
-            tc.verifyEqual(g.cell_sim_data, struct(reliability=50, mitigation_dB=[0 10], grid_spacing=1));   % 20 km is for the example only
+            tc.verifyEqual(g.cell_sim_data.mitigation_dB, [0 10]);
+            tc.verifyEqual(g.cell_sim_data.grid_spacing, 1);            % 20 km is for the example only
             tc.verifyEmpty(intersect(string(fieldnames(g)), ["part4_zone_type", "part6_reliability", "part7_zone_type", "tf_part5", "step5_zone_type"]));
         end
 

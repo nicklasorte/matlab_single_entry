@@ -88,7 +88,7 @@ classdef test_part0_sector_rev1 < matlab.unittest.TestCase
             % 10 out: a null, but the 5 dBi lobe reaches it: 25 dB less
             rev = tc.go(tc.sector(300, 75));
             for c = [300 0 15 340 295 20 290 25; 220 220 220 220 200 200 195 195]
-                tc.verifyEqual(tc.need_at(rev, "S1", c(1)), c(2), AbsTol=1e-9, "azimuth " + c(1));
+                tc.verifyEqual(tc.need_at(rev, "S1", c(1)), c(2), "azimuth " + c(1), AbsTol=1e-9);
             end
             tc.verifyEqual(tc.value(rev, "S1", "dpa_threshold"), -154.7, AbsTol=1e-9);
         end

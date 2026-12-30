@@ -54,7 +54,7 @@ s.appendix8 = with(dish, Antenna_Pattern_Str="itu_antenna_appendix8_annex3", gs_
 s.two_satellites = with(dish, Antenna_Pattern_Str="itu_antenna_aperec015v01", gs_azimuth=[120 240], gs_elevation=[30 20], ant_efficiency=0.6);
 s.array = with(s.flat);                                           % several receive points, set below
 s.table_reach = with(s.flat, sizing_mode=0);
-s.bound_reach = with(s.flat, sizing_mode=1, bound_margin_db=0);
+s.bound_reach = with(s.flat, sizing_mode=1, bound_margin_db=0, bs_eirp_reductions=15);
 s.free_space_cut = with(s.flat, tf_fspl_cut=1, sim_radius_km=20);
 s.close_in = with(s.flat, min_dist_km=0.1, min_spacing_km=0.1, grid_spacing=0.25, sim_radius_km=3);
 s.clutter_1 = with(s.flat, tf_clutter=1);

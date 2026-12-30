@@ -50,7 +50,7 @@ classdef test_rx_limit_rev1 < matlab.unittest.TestCase
             for c = {{"rx_nf", 5, 2}, {"rx_loss_dB", 1.5, 1.5}, {"X_POL_dB", 3, 3}, {"fdr_dB", 7, 7}, {"in_ratio", -10, -4}, ...
                     {"rx_ant_gain_mb", 12, -2}, {"rx_if_bw_mhz", 100, 20}}
                 [h, r] = tc.row(c{1}{1}, c{1}{2});
-                tc.verifyEqual(rx_limit_rev1(1, h, r) - base, c{1}{3}, AbsTol=1e-9, c{1}{1});
+                tc.verifyEqual(rx_limit_rev1(1, h, r) - base, c{1}{3}, c{1}{1}, AbsTol=1e-9);
             end
             [h, r] = tc.row();
             tc.verifyEqual(rx_limit_rev1(1, h, r, "second_in_ratio") - base, 6, AbsTol=1e-9);

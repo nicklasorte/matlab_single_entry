@@ -141,6 +141,20 @@ classdef test_part0_grid_site_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(r.status, "computed");
         end
 
+        function grid_can_start_under_1_km(tc)
+            % min_dist_km 0.1 with a 0.1 km spacing and a 3 km radius: the
+            % closest point is 0.1 km out. Without the column, it's 1 km out
+            csd = tc.rows(struct(grid_spacing=0.1, sim_radius_km=3));
+            csd = [csd, {'min_spacing_km', 'min_dist_km'; 0.1, 0.1}];
+            rev = tc.go(csd);
+            km = @(bs) distance(38.5, -98.5, bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
+            tc.verifyEqual(min(km(tc.value(rev, "S1", "sim_array_list_bs"))), 0.1, AbsTol=1e-6);
+            rev = tc.go(csd(:, 1:end - 1));
+            tc.verifyEqual(min(km(tc.value(rev, "S1", "sim_array_list_bs"))), 1, AbsTol=1e-6);
+            tc.verifyError(@() part0_min_dist_rev1("min_dist_km", {2}), "p2p:SimInputs");
+            tc.verifyEqual(part0_min_dist_rev1(["a", "min_dist_km"], {1, []}), 1);
+        end
+
         function other_parts_results_stay(tc)
             % The aggregate's Part 0 deletes files it doesn't know. The grid's
             % doesn't: a path loss cache and a zone file stay

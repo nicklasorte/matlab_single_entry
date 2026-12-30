@@ -35,6 +35,23 @@ classdef test_p2_radial_zones_rev1 < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function step_under_1_km(tc)
+            % Points every 0.1 km to 2 km on 360 lines. All to 0.7 km are over
+            % the limit. With a 0.1 km step the zone is 0.7 km in every
+            % direction. With the default, distances round up to 1 km
+            [az, r] = meshgrid(0:359, (1:20)/10);
+            [la, lo] = reckon(tc.Rx(1), tc.Rx(2), r(:), az(:), wgs84Ellipsoid("km"));
+            m = 0.75 - r(:);
+            z = p2_radial_zones_rev1(tc.Rx, [la lo], m, 0, 0.1, 0.1);
+            tc.verifyEqual(z.reach_km, 0.7, AbsTol=1e-9);
+            d = deg2km(distance(tc.Rx(1), tc.Rx(2), z.polygon{1}(:, 1), z.polygon{1}(:, 2)));
+            tc.verifyEqual(d, repmat(0.7, 361, 1), AbsTol=1e-6);
+            tc.verifyEqual(p2_radial_zones_rev1(tc.Rx, [la lo], m, 0, 0.1).reach_km, 1);
+            % Nothing over the limit: one step
+            z = p2_radial_zones_rev1(tc.Rx, [la lo], m - 1, 0, 0.1, 0.1);
+            tc.verifyEqual(z.reach_km, 0);
+        end
+
         function uniform_zone_is_whole(tc)
             % Every point within 60 km exceeds, on a 5 km grid (review 2026-12-22 RT-01:
             % rev1 gave 1,452 of 11,310 km2). Each direction must be 60 km.

@@ -1,4 +1,4 @@
-function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table, grid_km)
+function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table, grid_km, step_km)
 %P2_ZONES_REV2 Coordination zones for one mitigation value and one reliability.
 %   z = P2_ZONES_REV2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_table, grid_km)
 %   As rev1, but the radial zone fills the directions that part 0 thinned near the
@@ -49,6 +49,7 @@ arguments
     miti_dB (1, 1) double {mustBeFinite}
     azi_table (:, :) double {mustBeNonempty}
     grid_km (1, 1) double {mustBePositive, mustBeFinite}
+    step_km (1, 1) double {mustBePositive, mustBeFinite} = 1
 end
 z = struct(n_kept=0, max_knn_km=[], convex=[], radial=[], radial_unfilled=[], radial_filled=0, convex_from_radial=false, ...
     max_margin_db=[], buffer_exceeded_convex=false, buffer_exceeded_radial=false);
@@ -61,11 +62,15 @@ kept = bs(keep, 1:2);
 rx = rx_pts(:, 1:2);
 
 idx = knnsearch(rx, kept, K=1);                         % nearest receive point (in degrees, as rev15)
-z.max_knn_km = ceil(max(deg2km(distance(rx(idx, 1), rx(idx, 2), kept(:, 1), kept(:, 2)))));
+if step_km == 1
+    z.max_knn_km = ceil(max(deg2km(distance(rx(idx, 1), rx(idx, 2), kept(:, 1), kept(:, 2)))));
+else
+    z.max_knn_km = step_km*ceil(max(distance(rx(idx, 1), rx(idx, 2), kept(:, 1), kept(:, 2), wgs84Ellipsoid("km")))/step_km - 1e-4);
+end
 
 P = size(rx, 1);
 if P == 1
-    one = p2_radial_zones_rev1(rx, bs, margin_db, miti_dB, grid_km);
+    one = p2_radial_zones_rev1(rx, bs, margin_db, miti_dB, grid_km, step_km);
     z.radial = one.polygon{1};
     z.radial_unfilled = one.polygon_unfilled{1};
     z.radial_filled = one.filled;
@@ -73,7 +78,7 @@ else
     parts = cell(P, 1);
     bare = parts;
     for p = 1:P                                         % a few receive points: a loop is clearer
-        one = p2_radial_zones_rev1(rx(p, :), bs, margin_pp_db(:, p), miti_dB, grid_km);
+        one = p2_radial_zones_rev1(rx(p, :), bs, margin_pp_db(:, p), miti_dB, grid_km, step_km);
         parts{p} = one.polygon{1};
         bare{p} = one.polygon_unfilled{1};
         z.radial_filled = z.radial_filled + one.filled;

@@ -1,4 +1,4 @@
-function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km)
+function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km, step_km)
 %P2_RADIAL_ZONES_REV1 One receive point's radial zones for a list of offsets, with thinned directions filled.
 %   z = P2_RADIAL_ZONES_REV1(rx, bs, margin_db, offset_db, grid_km)
 %     rx         [lat lon] of the receive point
@@ -7,6 +7,10 @@ function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km)
 %     offset_db  1 by C: subtracted from the margin (a mitigation, or a 5G
 %                channel's offset)
 %     grid_km    the site's grid spacing
+%     step_km    optional, 1: distances are rounded up to a multiple of it, and
+%                it is the shortest one. "km" below means one step. Under 1 km,
+%                distance is on the ellipsoid, as the grid's is, so that a point
+%                0.1 km out isn't rounded up to 0.2
 %   Fields
 %     n_kept, reach_km  1 by C: points with margin - offset >= 0, and the farthest
 %                       one (km, rounded up; 0 for none)
@@ -45,9 +49,14 @@ arguments
     margin_db (:, 1) double
     offset_db (1, :) double {mustBeFinite}
     grid_km (1, 1) double {mustBePositive, mustBeFinite}
+    step_km (1, 1) double {mustBePositive, mustBeFinite} = 1
 end
 C = numel(offset_db);
-d = ceil(deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2))));
+if step_km == 1
+    d = ceil(deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2))));
+else
+    d = step_km*ceil(distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"))/step_km - 1e-4);
+end
 a = azimuth(rx(1), rx(2), bs(:, 1), bs(:, 2));
 bin = 1 + mod([floor(a); ceil(a)], 360);                      % 360 degrees is 0
 keep = margin_db - offset_db >= 0;                            % points by offsets
@@ -56,12 +65,12 @@ z.reach_km = max([d .* keep; zeros(1, C)], [], 1);
 [p, c] = find(keep);
 p = p(:);
 c = c(:);
-far = accumarray([bin(p), c; bin(p + numel(a)), c], [d(p); d(p)], [360 C], @max, 1);
-far = max(far, 1);
+far = accumarray([bin(p), c; bin(p + numel(a)), c], [d(p); d(p)], [360 C], @max, step_km);
+far = max(far, step_km);
 start = accumarray(bin, [d; d], [360 1], @min, Inf);          % where each direction's points begin
 
 long = far;
-last = 57.3*grid_km + 1;
+last = 57.3*grid_km + step_km;
 at = unique(start(start <= last)).';
 for s = at(2:end)                                             % lines that start at the first distance need no fill
     known = find(start < s);
@@ -71,7 +80,7 @@ for s = at(2:end)                                             % lines that start
         between = interp1([known - 360; known; known + 360], log(repmat(long(known, :), 3, 1)), find(start == s));
         between = exp(reshape(between, [], C));
     end
-    long(start == s, :) = max(far(start == s, :), min(s, ceil(between - 1e-6)));
+    long(start == s, :) = max(far(start == s, :), min(s, step_km*ceil(between/step_km - 1e-6)));
 end
 z.filled = sum(long > far, 1);
 z.polygon = outline(rx, long);

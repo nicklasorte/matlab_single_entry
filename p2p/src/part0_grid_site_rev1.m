@@ -187,7 +187,7 @@ save_atomic_rev1(path_of("wider_keyhole"), struct(wider_keyhole=azi_required_pat
 % 6. Buffer and grid
 base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, data_label1, base_protection_pts, opts.tf_plot == 1);
 [grid_points, layout] = part0_grid_points_rev2(app, data_label1, azi_required_pathloss, base_protection_pts, site_spacing.spacing_km, ...
-    base_buffer, base_polygon, sim_inputs.tx_height_m, gs_azimuth, main_beam_halfwidth_deg=sim_inputs.main_beam_halfwidth_deg);
+    base_buffer, base_polygon, sim_inputs.tx_height_m, gs_azimuth, main_beam_halfwidth_deg=sim_inputs.main_beam_halfwidth_deg, min_dist_km=part0_min_dist_rev1(header, row));
 n = size(grid_points, 1);
 sim_array_list_bs = [grid_points, repmat(sim_inputs.bs_eirp_reductions, n, 1), (1:n).'];    % lat, lon, height, EIRP, ID
 if ~isempty(opts.point_filter_fn)

@@ -13,7 +13,7 @@ function L = p2_load_site_rev1(app, folder, label, sim_number, csd_rows)
 %       written 0 dB for the other points
 %   Fields: rx_pts (P by 2 or 3), bs (N by 3), azi, grid_km, pathloss (N by P
 %   by K), prop_mode (N by P), reliability (1 by K), mitigation_dB, tf_clutter,
-%   part1_files, part1_record.
+%   part1_files, part1_record, min_dist_km (1, or the row's own).
 %
 %   Errors: p2p:Part2Inputs, p2p:Part2Load.
 %
@@ -96,7 +96,7 @@ for k = 1:P                      % P receive points, each its own files
     prop_mode(:, k) = pm(:, 1);
 end
 L = struct(rx_pts=rx_pts, bs=bs, azi=azi, grid_km=grid_km, pathloss=pathloss, prop_mode=prop_mode, reliability=rels, ...
-    mitigation_dB=mitis, tf_clutter=tf_clutter, part1_files=p1_files, part1_record=p1_record);
+    mitigation_dB=mitis, tf_clutter=tf_clutter, part1_files=p1_files, part1_record=p1_record, min_dist_km=part0_min_dist_rev1(string(csd_rows(1, :)), row));
 end
 
 % ------------------------------------------------------------------------

@@ -68,6 +68,7 @@ arguments
     tx_height_m (1, 1) double {mustBeFinite}
     gs_azimuth double = []
     opts.main_beam_halfwidth_deg (1, 1) double {mustBeInRange(opts.main_beam_halfwidth_deg, 0, 180)} = 3
+    opts.min_dist_km (1, 1) double {mustBePositive, mustBeLessThanOrEqual(opts.min_dist_km, 1)} = 1    % closest radial point
 end
 
 num_rx = size(base_protection_pts, 1);
@@ -92,7 +93,7 @@ if num_rx == 1
     layout = "radial";
     grid_points = grid_points_hybrid_rev1(app, wider_keyhole, base_protection_pts, grid_spacing, ...
         base_buffer, tx_height_m, anchor_azimuth_deg=mod(gs_azimuth, 360), layout="radial", ...
-        sector_halfwidth_deg=opts.main_beam_halfwidth_deg);
+        sector_halfwidth_deg=opts.main_beam_halfwidth_deg, min_dist_km=opts.min_dist_km);
 else
     layout = "square";
     buffer_km = ceil(max(wider_keyhole(:, 3)));

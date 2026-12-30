@@ -50,8 +50,13 @@ inside = past_start <= width_deg + 1e-9;
 x = min(past_start - width_deg, 360 - past_start);      % degrees outside the closer edge
 x(inside) = 0;
 far = min(x + width_deg, 180);
-between = repmat(pattern_dbi.', numel(x), 1);           % the pattern's own angles that the sweep covers
-between(off_axis_deg.' < x | off_axis_deg.' > far) = -Inf;
+between = -Inf(numel(x), 1);                            % the pattern's own angles that the sweep covers
+for first = 1:1000:numel(x)                             % in blocks: azimuths by angles can fill the memory
+    k = first:min(first + 999, numel(x));
+    g = repmat(pattern_dbi.', numel(k), 1);
+    g(off_axis_deg.' < x(k) | off_axis_deg.' > far(k)) = -Inf;
+    between(k) = max(g, [], 2);
+end
 at = @(q) reshape(interp1(off_axis_deg, pattern_dbi, q, "linear"), [], 1);
 gain = max([at(x), at(far), between], [], 2);
 gain(inside) = max(pattern_dbi);

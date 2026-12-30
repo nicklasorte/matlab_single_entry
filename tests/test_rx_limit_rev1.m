@@ -97,6 +97,16 @@ classdef test_rx_limit_rev1 < matlab.unittest.TestCase
         function typed_limit_and_rule_stop(tc)
             [loc, run] = tc.site("dpa_threshold", -120);
             tc.verifyError(@() build_cell_sim_data_rev1(1, loc, run), "single_entry:CellSimData");
+            [loc, run] = tc.site("dpa_second_threshold", -100, "second_in_ratio", 0);      % RT-405
+            tc.verifyError(@() build_cell_sim_data_rev1(1, loc, run), "single_entry:CellSimData");
+        end
+        function a_near_miss_of_a_column_name_stops(tc)
+            % RT-402: rx_loss_db was ignored, and 5 dB of loss with it
+            for name = ["rx_loss_db", "Limit_Rule", "limit rule", "LandRule", "land_min_elev_M"]
+                [loc, run] = tc.site(name, 5);
+                tc.verifyError(@() build_cell_sim_data_rev1(1, loc, run), "single_entry:OptionName");
+            end
+            check_option_names_rev1(1, ["rx_loss_dB", "limit_rule", "rx_nf", "my_loss", "landing"]);     % these are fine
         end
     end
 end

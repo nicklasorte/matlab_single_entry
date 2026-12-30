@@ -14,7 +14,8 @@ function results = backward_compat_run_rev1(work_folder)
 %   settings hashes, and the path loss cache.
 %   test_backward_compat_rev1 compares two of these structs.
 %
-%   Not frozen here: Parts 4 to 7, the handset and base_stations grids, and
+%   Rows with a second I/N and with a typed limit are in, and so is Part 2's
+%   summary table. Not frozen here: figures, Parts 4 to 7, the handset and base_stations grids, and
 %   tf_itm_dll 1.
 %
 %   DRAFT//PRE-DECISIONAL.
@@ -61,6 +62,8 @@ s.clutter_1 = with(s.flat, tf_clutter=1, bs_eirp_reductions=55);
 s.clutter_3_urban = with(s.flat, tf_clutter=3, tx_height_m=20, bs_eirp_reductions=55);
 s.clutter_3_rural = with(s.flat, tf_clutter=3, tx_height_m=35);
 s.horizontal = with(s.flat, Tpol=0);
+s.typed_limit = with(s.flat, dpa_threshold=-110, second_in_ratio=0);
+s.second_ratio = with(s.flat, second_in_ratio=0);
 s.empty = with(s.flat, sim_radius_km=0.5);                       % the whole area is inside 1 km
 
 labels = string(fieldnames(s));
@@ -142,4 +145,6 @@ for label = string(csd(2:end, 1)).'
     end
     r.(label) = site;
 end
+[~, leaf] = fileparts(rev);
+r.summary.table = removevars(readtable(fullfile(rev, "part2_summary_ITM_" + extractAfter(leaf, "Rev") + ".csv"), TextType="string"), "status");
 end

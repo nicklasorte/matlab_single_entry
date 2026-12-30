@@ -246,7 +246,7 @@ delete_if(error_file);
 
 % 4. Zones for every mitigation and reliability
 t0 = tic;
-r = p2_margin_rev1(azi, rx_pts, bs, pathloss, prop_mode);
+r = p2_margin_rev1(azi, rx_pts, bs, pathloss, prop_mode, L.tf_ellipsoid);
 p2p_trace_rev1(app, label + ": margins done, " + numel(rels)*numel(mitis) + " zone sets");
 M = numel(mitis);
 cell_bound_miti = cell(M, 10, K);
@@ -411,13 +411,13 @@ end
 function h = code_sha256()
 % SHA-256 of this file and the helpers, so a code change recomputes zones
 names = ["p2_nearest_azimuth_rev1", "p2_margin_rev1", "p2_zones_rev2", "p2_radial_zones_rev1", "p2_zone_checks_rev1", "p2_zone_population_rev1", ...
-    "p2_boundary_check_rev1", "p2_load_site_rev1", "part0_min_dist_rev1", "cell_option_rev1"];
+    "p2_boundary_check_rev1", "p2_load_site_rev1", "part0_min_dist_rev1", "cell_option_rev1", "new_pattern_name_rev1"];
 files = [string(mfilename("fullpath")) + ".m", arrayfun(@(n) string(which(n)), names)];
 if any(files == "")
     error("p2p:Part2Inputs", "A part 2 helper isn't on the path.");
 end
 md = java.security.MessageDigest.getInstance("SHA-256");
-for f = files                    % ten files
+for f = files                    % eleven files
     md.update(read_bytes(f));
 end
 h = hex(md.digest());

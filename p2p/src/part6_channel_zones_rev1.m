@@ -153,7 +153,7 @@ for k = 1:n                                                   % one receiver's f
     if ~all(ok)
         error("p2p:Part6Inputs", "%s has no path loss at %g%% reliability.", S.label(k), rels(find(~ok, 1)));
     end
-    m = p2_margin_rev1(L.azi, L.rx_pts, L.bs, L.pathloss, L.prop_mode);
+    m = p2_margin_rev1(L.azi, L.rx_pts, L.bs, L.pathloss, L.prop_mode, L.tf_ellipsoid);
     need_db(k) = max(L.azi(:, 2));
     for i = 1:numel(rels)
         z = p2_radial_zones_rev1(L.rx_pts(1, 1:2), L.bs, m.margin_db(:, col(i)), reshape(shift(k, :).' + mitis, 1, []), L.grid_km, 1, L.whole_grid);

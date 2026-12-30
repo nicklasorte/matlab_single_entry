@@ -45,7 +45,7 @@ function cell_sim_data = build_cell_sim_data_rev1(app, locations, run)
 %
 %   limit_rule exact (an optional column, 2026-12-30): the two limits come
 %   from rx_limit_rev1, and the two required path losses aren't rounded. A
-%   row that also gives dpa_threshold stops.
+%   row that also gives dpa_threshold or dpa_second_threshold stops.
 %
 %   Text values are stored as char, numbers as double, as the Generic_Bugsplat
 %   init scripts store them.
@@ -85,6 +85,7 @@ if ~isempty(miss)
 end
 extra = loc_names(~ismember(loc_names, cols.name));
 names = [cols.name; extra(:)];
+check_option_names_rev1(app, names.');
 
 % Start every row from the defaults, then copy the non-blank location values.
 vals = repmat(cols.default.', n, 1);
@@ -163,11 +164,11 @@ for k = 1:n
     in2 = vals{k, col("second_in_ratio")};
     exact = rx_limit_rev1(app, names.', vals(k, :));      % [] unless limit_rule is exact
     if ~isempty(exact)
-        if ~is_blank(thr)
-            error("single_entry:CellSimData", "%s: dpa_threshold is typed in, and limit_rule is exact. Use one of them.", lab);
+        if ~is_blank(thr) || ~is_blank(thr2)
+            error("single_entry:CellSimData", "%s: dpa_threshold or dpa_second_threshold is typed in, and limit_rule is exact. Use one of them.", lab);
         end
         thr = exact;
-        if is_blank(thr2) && ~is_blank(in2)
+        if ~is_blank(in2)
             thr2 = rx_limit_rev1(app, names.', vals(k, :), "second_in_ratio");
         end
     elseif is_blank(thr)

@@ -4,8 +4,8 @@ DRAFT//PRE-DECISIONAL
 
 - **Status:** stage 2, December 30, 2026. An independent reviewer checked the first version: 0
   critical, 12 major, and 6 minor findings. This version answers them, and hasn't been
-  reviewed again. Steps 0, 1, and 2 are built on the branch `single-entry-expansion`, and not
-  yet reviewed. See [Progress](#progress).
+  reviewed again. Steps 0 to 3 are built on the branch `single-entry-expansion`. An independent
+  reviewer checked steps 0 to 2, and the fixes are in. Step 3 isn't reviewed yet. See [Progress](#progress).
 - **Based on:** `matlab_single_entry` `39b24c2` and `matlab_aggregate` `c62d4d5`.
 - **Home:** `docs/PLAN_SINGLE_ENTRY_EXPANSION.md` in `matlab_single_entry`.
 
@@ -112,9 +112,9 @@ required = EIRP - limit                         dB, not rounded
 - The same rule applies to `second_in_ratio`.
 - **`rx_limit_rev1`** (new) serves both `part0_dpa_threshold_rev1` and `build_cell_sim_data_rev1`
   (lines 160 to 188) for `exact` only.
-- **The run stops when:** `rx_nf` is blank (0 is allowed), `dpa_threshold` is typed in, `rx_loss_dB`
-  is filled in without `exact`, or the row comes from the radio astronomy path, which works
-  back from today's constant.
+- **The run stops when:** `rx_nf` is blank (0 is allowed), `dpa_threshold` or `dpa_second_threshold` is typed in, `rx_loss_dB`
+  is filled in without `exact`. The radio astronomy workbook works back from today's constant and has
+  no `limit_rule`, so don't add one to its rows by hand.
 - **Pass:** hand-worked limits to 1e-9 dB, with each term changed alone. A filled-in `rx_nf`
   without `exact` changes nothing.
 
@@ -223,15 +223,16 @@ Decided December 30: a code update must not throw away saved path loss.
 
 | Step | State |
 |---|---|
-| 0, freeze results | Built: `tests/compat`, frozen from `39b24c2`. 21 pattern and option sites and 2 radio astronomy sites through Parts 0, 1, and 2. Still to freeze: Parts 4 to 7, the handset and `base_stations` grids, and `tf_itm_dll` = 1. Freeze Parts 4 to 7 before step 4 |
+| 0, freeze results | Built: `tests/compat`, frozen from `39b24c2`. 23 pattern and option sites and 2 radio astronomy sites through Parts 0, 1, and 2. Still to freeze: Parts 4 to 7, the handset and `base_stations` grids, and `tf_itm_dll` = 1. Freeze Parts 4 to 7 before step 4 |
 | 1, antenna patterns | Built: `sector_gain_rev1` and `tabulated` |
 | 2, exact limit | Built: `rx_limit_rev1` |
 | 3, land only | Built: `part0_land_filter_rev1` |
 | 4 to 7 | Not started |
 
 Found on the way: Part 0 lays its radials on the WGS84 ellipsoid, and Part 2 reads each tower's azimuth
-on a sphere. The two differ by up to 0.12 degrees at 38.5 degrees north. The frozen results keep
-this as it is, because fixing it would change old results.
+on a sphere. The two differ by up to 0.12 degrees at 38.5 degrees north. The error in dB is the pattern's
+slope times that angle. `sector_sweep` and `tabulated` now use WGS84 in both parts. The older patterns
+keep the sphere, because fixing them would change old results.
 
 ## Grid spacing
 

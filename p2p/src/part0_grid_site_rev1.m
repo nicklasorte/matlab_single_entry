@@ -61,7 +61,9 @@ function part0_grid_site_rev1(app, rev_folder, cell_sim_data, label, array_dist_
 %     tabulated         (2026-12-30) array_ant_pattern holds the azimuth
 %                       clockwise from gs_azimuth (0 to 360, the same gain at
 %                       both) and the gain. Its peak must be rx_ant_gain_mb. A blank
-%                       gs_azimuth is 0, north (cell_sim_data_columns_rev1)
+%                       gs_azimuth is 0, north (cell_sim_data_columns_rev1).
+%                       The radials start on the peak, and none is thinned
+%                       near the receiver, whatever main_beam_halfwidth_deg says
 %     TF_Custom_Ant_Pattern 0 (older rows): flat (ant_hor_beamwidth 360) or a
 %     beamwidth. The same numbers as flat_gain. A row that also names one of
 %     the two true-gain patterns above stops
@@ -204,8 +206,12 @@ save_atomic_rev1(path_of("wider_keyhole"), struct(wider_keyhole=azi_required_pat
 
 % 6. Buffer and grid
 base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, data_label1, base_protection_pts, opts.tf_plot == 1);
+halfwidth_deg = sim_inputs.main_beam_halfwidth_deg;
+if new_pattern_name_rev1(app, header, row) == "tabulated"
+    halfwidth_deg = 180;                       % a table can have a narrow lobe anywhere: thin no line
+end
 [grid_points, layout] = part0_grid_points_rev2(app, data_label1, azi_required_pathloss, base_protection_pts, site_spacing.spacing_km, ...
-    base_buffer, base_polygon, sim_inputs.tx_height_m, gs_azimuth, main_beam_halfwidth_deg=sim_inputs.main_beam_halfwidth_deg, min_dist_km=part0_min_dist_rev1(header, row));
+    base_buffer, base_polygon, sim_inputs.tx_height_m, gs_azimuth, main_beam_halfwidth_deg=halfwidth_deg, min_dist_km=part0_min_dist_rev1(header, row));
 n = size(grid_points, 1);
 sim_array_list_bs = [grid_points, repmat(sim_inputs.bs_eirp_reductions, n, 1), (1:n).'];    % lat, lon, height, EIRP, ID
 [on_land, land_filter] = part0_land_filter_rev1(app, header, row, label, sim_array_list_bs(:, 1), sim_array_list_bs(:, 2), elevation_fn=opts.elevation_fn);
@@ -242,12 +248,12 @@ if any(header == "gs_azimuth")
     gs_azimuth = get("gs_azimuth");
 end
 azimuth = (0:1:360).';
-named = cell_option_rev1(app, header, row, "Antenna_Pattern_Str");
-if (isequal(named, "sector_sweep") || isequal(named, "tabulated")) && get("TF_Custom_Ant_Pattern") ~= 1
+named = new_pattern_name_rev1(app, header, row);
+if named ~= "" && ~isequal(double(get("TF_Custom_Ant_Pattern")), 1)
     error("p2p:Part0Pattern", "%s: Antenna_Pattern_Str is %s, so TF_Custom_Ant_Pattern must be 1.", label, named);
 end
 sector = {cell_option_rev1(app, header, row, "sector_start_deg"), cell_option_rev1(app, header, row, "sector_width_deg")};
-if ~isequal(named, "sector_sweep") && ~all(cellfun(@isempty, sector))
+if named ~= "sector_sweep" && ~all(cellfun(@isempty, sector))
     error("p2p:Part0Pattern", "%s: sector_start_deg and sector_width_deg do nothing unless Antenna_Pattern_Str is sector_sweep.", label);
 end
 name = "";
@@ -309,7 +315,7 @@ elseif name == "tabulated"
     if table_in(1, 2) ~= table_in(end, 2)
         error("p2p:Part0Pattern", "%s: array_ant_pattern has %g dBi at 0 degrees and %g dBi at 360.", label, table_in(1, 2), table_in(end, 2));
     end
-    if ~(isscalar(gs_azimuth) && isfinite(gs_azimuth))
+    if ~(isnumeric(gs_azimuth) && isreal(gs_azimuth) && isscalar(gs_azimuth) && isfinite(gs_azimuth))
         error("p2p:Part0Pattern", "%s: tabulated needs gs_azimuth, one number.", label);
     end
     azimuth = azimuths_with(gs_azimuth + [(0:359).'; table_in(:, 1)]);
@@ -317,6 +323,8 @@ elseif name == "tabulated"
     [off, at] = min(abs(from_aim - table_in(:, 1).'), [], 2);
     from_aim(off < 1e-9) = table_in(at(off < 1e-9), 1);     % a typed angle keeps its typed gain
     pattern = [azimuth, interp1(table_in(:, 1), table_in(:, 2), from_aim, "linear")];
+    [~, best] = max(pattern(:, 2));             % the peak can be anywhere in the table
+    gs_azimuth = azimuth(best);
 else
     error("p2p:Part0Pattern", "Part 0: %s needs a custom antenna pattern type that part 0 does not handle.", label);
 end

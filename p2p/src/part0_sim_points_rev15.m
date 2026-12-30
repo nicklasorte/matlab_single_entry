@@ -69,7 +69,7 @@ function result = part0_sim_points_rev15(app, rev_folder, cell_sim_data, towers,
 %
 %   towers is the table from read_base_stations_rev1. Only base_stations reads it, so it can be table().
 %
-%   Errors: agg:Part0NotSupported, agg:Part0 (bad inputs), agg:Part0Failed.
+%   Errors: agg:Part0NotSupported, agg:Part0 (bad inputs), single_entry:OptionName, agg:Part0Failed.
 %
 %   Library: part0_is_current_rev1, part0_base_stations_rev3,
 %   part0_grid_site_rev1, part0_ue_grid_rev1, p2p_waitbar_rev1, and
@@ -107,6 +107,7 @@ if size(cell_sim_data, 1) < 2 || ~strcmp(cell_sim_data{1, 1}, 'data_label1')
 end
 cell_sim_data = drop_mitigation_column_rev1(app, cell_sim_data);
 header = string(cell_sim_data(1, :));
+check_option_names_rev1(app, header);
 labels = string(cell_sim_data(2:end, 1));
 n = numel(labels);
 if numel(unique(lower(labels))) < n
@@ -137,8 +138,7 @@ for k = find(mode ~= "grid").'                      % single entry's options do 
             error("agg:Part0NotSupported", "%s: %s is only for a single-entry grid, not tx_source %s.", labels(k), name, mode(k));
         end
     end
-    named = cell_option_rev1(app, header, cell_sim_data(k + 1, :), "Antenna_Pattern_Str");       % [] when blank
-    if isequal(named, "sector_sweep") || isequal(named, "tabulated")
+    if new_pattern_name_rev1(app, header, cell_sim_data(k + 1, :)) ~= ""
         error("agg:Part0NotSupported", "%s: this antenna pattern is only for a single-entry grid, not tx_source %s.", labels(k), mode(k));
     end
 end

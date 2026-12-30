@@ -60,7 +60,7 @@ classdef test_backward_compat_rev1 < matlab.unittest.TestCase
             r = tc.Old.Rev1;
             part = 0;
             need = {};
-            for label = string(fieldnames(r)).'
+            for label = setdiff(string(fieldnames(r)), "summary", "stable").'
                 z = r.(label).(label + "_ITM_1_zones").zones;
                 n = size(r.(label).(label + "_sim_array_list_bs").sim_array_list_bs, 1);
                 part = part + any(z.n_kept > 0 & z.n_kept < n);

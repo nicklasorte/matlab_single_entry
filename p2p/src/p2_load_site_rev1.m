@@ -15,7 +15,8 @@ function L = p2_load_site_rev1(app, folder, label, sim_number, csd_rows)
 %   by K), prop_mode (N by P), reliability (1 by K), mitigation_dB, tf_clutter,
 %   part1_files, part1_record, min_dist_km (1, or the row's own), whole_grid
 %   (0 by 2, or for a row with a land_rule [lat lon] of the grid before points
-%   were dropped).
+%   were dropped), tf_ellipsoid (p2_margin_rev1's, true for sector_sweep and
+%   tabulated).
 %
 %   Errors: p2p:Part2Inputs, p2p:Part2Load.
 %
@@ -107,7 +108,7 @@ for k = 1:P                      % P receive points, each its own files
 end
 L = struct(rx_pts=rx_pts, bs=bs, azi=azi, grid_km=grid_km, pathloss=pathloss, prop_mode=prop_mode, reliability=rels, ...
     mitigation_dB=mitis, tf_clutter=tf_clutter, part1_files=p1_files, part1_record=p1_record, min_dist_km=part0_min_dist_rev1(string(csd_rows(1, :)), row), ...
-    whole_grid=whole_grid);
+    whole_grid=whole_grid, tf_ellipsoid=new_pattern_name_rev1(app, string(csd_rows(1, :)), row) ~= "");
 end
 
 % ------------------------------------------------------------------------

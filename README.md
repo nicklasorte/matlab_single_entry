@@ -187,7 +187,12 @@ gain (dBi) in the second. Its peak must be `rx_ant_gain_mb`, and
 
 - `sector_sweep`: off-axis angle, 0 to 180 degrees. Each tower gets the largest
   gain that a beam pointed anywhere in the sector gives it.
-- `tabulated`: azimuth clockwise from `gs_azimuth`, 0 to 360 degrees.
+- `tabulated`: azimuth clockwise from `gs_azimuth`, 0 to 360 degrees. The grid
+  keeps every radial line, starting from the pattern's peak, so it has more
+  points than other patterns.
+
+A column whose name differs from one of these optional names only in letter case or
+punctuation, such as `rx_loss_db`, stops the run.
 
 Clutter: when `tf_clutter` is 1, P.2108 clutter uses the ITM `reliability`
 value as its percentage of locations, so there is no separate clutter field.

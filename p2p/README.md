@@ -313,6 +313,11 @@ centroid, population, number of links, and one list of the links by GMF number, 
 study link numbers beside it. A link over several areas is in the row of each, and
 the tab **Links in several areas** counts and lists those links.
 
+Two maps show the zone of the link over the most PEAs: `most_PEAs_link_map_PEAs.png` and
+`most_PEAs_link_map_urban_areas.png`. The first run downloads the Census Bureau's urban area
+boundaries (9 MB) to the part 7 folder. To map another link, call `p7_link_maps_rev1` with
+`link="<study link ID>"`. The maps show a real link's location, so keep them private.
+
 Each entry in `link_gmf_numbers` is one link, written as its two GMF numbers: `A / B`. The
 `also_move` columns list links that don't encumber the area but share a GMF number with one
 that does, so they have to move too. Each sheet is also a CSV file. They hold GMF numbers, so keep them private.

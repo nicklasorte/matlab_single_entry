@@ -22,6 +22,7 @@ function out = part7_encumbrance_workbook_rev1(app, rev_folders, links, opts)
 %     census       struct with tracts, ua, pea (tests)
 %     band_mhz     [7125 7400], for the links' center-frequency columns
 %     source       text for the Read me sheet: the links file and code version
+%     tf_maps      true draws the two maps below
 %
 %   Files in each subfolder: encumbrance.xlsx, and each sheet as a CSV file
 %     Census tracts  one row per tract, every tract in the census file: geo_id (11
@@ -45,11 +46,14 @@ function out = part7_encumbrance_workbook_rev1(app, rev_folders, links, opts)
 %   links_by_area.xlsx, in the same subfolder, is the simple version for people: one row per
 %   area with its name and centroid, and one list of links (p7_simple_links_rev1). The
 %   optimizer reads encumbrance.xlsx.
+%   most_PEAs_link_map_PEAs.png and most_PEAs_link_map_urban_areas.png show the zone of the
+%   link over the most PEAs (p7_link_maps_rev1). The urban area boundaries are downloaded
+%   from the Census Bureau once, to out_folder. A failed map is a warning, p2p:Part7Map.
 %   A cell over Excel's 32,767 characters points to the CSV file. The files hold GMF
 %   numbers: keep them private.
 %
 %   Returns a struct array, one per combination: tracts, urban_areas, peas, links,
-%   summary, read_me, folder. comparison.csv in out_folder has every summary.
+%   summary, read_me, folder, maps. comparison.csv in out_folder has every summary.
 %
 %   Errors: p2p:Part7Inputs, and those of p4_link_table_rev1 and s5_read_rev_zones_rev2.
 %
@@ -69,6 +73,7 @@ arguments
     opts.census struct = struct([])
     opts.band_mhz (1, 2) double = [7125 7400]
     opts.source (1, 1) string = ""
+    opts.tf_maps (1, 1) logical = true
 end
 if ~all(isfield(opts, ["zone_type", "reliability", "mitigation_dB"]))
     error("p2p:Part7Inputs", "Set zone_type, reliability, and mitigation_dB.");
@@ -99,12 +104,21 @@ for k = 1:numel(t)                                            % a few combinatio
     type = opts.zone_type(t(k));
     rel = opts.reliability(r(k));
     miti = opts.mitigation_dB(m(k));
-    o = one_set(s5_read_rev_zones_rev2(rev_folders, type, rel, miti), K, c);
+    zones = s5_read_rev_zones_rev2(rev_folders, type, rel, miti);
+    o = one_set(zones, K, c);
     o.summary = [table(type, rel, miti, VariableNames=["zone_type", "reliability", "mitigation_dB"]), o.summary];
     o.folder = fullfile(opts.out_folder, type + "_" + compose("%g", rel) + "pct_" + compose("%g", miti) + "dB");
     o.read_me = read_me(o, rev_folders, opts);
     write_set(o);
     p7_simple_links_rev1(o, c, fullfile(o.folder, "links_by_area.xlsx"));
+    o.maps = struct([]);
+    if opts.tf_maps
+        try                                                   % the workbooks are complete without the maps
+            o.maps = p7_link_maps_rev1(o, c, zones, links, o.folder, boundary_folder=opts.out_folder);
+        catch err
+            warning("p2p:Part7Map", "The workbooks are complete, but the maps failed: %s", err.message);
+        end
+    end
     s = o.summary;
     show(app, sprintf("Part 7, %s, %g%%, %g dB: links over %d of %d tracts, %d of %d urban areas, and %d of %d PEAs, %.0f s.", type, rel, miti, ...
         s.tracts_encumbered, s.tracts, s.urban_areas_encumbered, s.urban_areas, s.peas_encumbered, s.peas, toc(t0)));

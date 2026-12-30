@@ -48,6 +48,8 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             ua(:, 1) = {'Ua A'; 'Ua B'; 'Ua C'; 'Ua D'};
             ua(:, 2) = {1; 2; 3; 4};
             ua(:, 4) = {600; 300; 1000; 300};
+            near = @(a, b) [a - 1, b - 1; a - 1, b + 1; a + 1, b + 1; a + 1, b - 1; a - 1, b - 1; NaN NaN];
+            ua(:, 3) = {near(5, 5); near(9, 9); near(5, 15); near(25, 5)};   % the real file has none: part 7's maps download them
             ua(:, 5) = {[5 5]; [9 9]; [5 15]; [25 5]};         % centroids of the boundaries
             ua(:, 6) = num2cell(geo([1 2 3 5]));
             ua(:, 7) = num2cell(pop([1 2 3 5]));

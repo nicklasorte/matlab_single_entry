@@ -175,6 +175,45 @@ classdef test_part7_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() p7_simple_links_rev1(bad, c, f), "p2p:Part7Simple");
         end
 
+        function maps_of_the_link_over_the_most_peas(tc)
+            links = test_part4_rev1.links();
+            o = tc.part7(links);
+            m = o.maps;
+            tc.verifyEqual(m.link, "L1");                              % 2 PEAs; the others have 1 at most
+            tc.verifyEqual(m.files, fullfile(o.folder, ["most_PEAs_link_map_PEAs.png"; "most_PEAs_link_map_urban_areas.png"]));
+            tc.verifyTrue(all(isfile(m.files)));
+            % L1_A is 2 by 2 degrees, all in Pea A (10 by 10). L1_B is 8 to 10 by 8.5 to 10.5: 1.5
+            % wide in A and 0.5 in B. T1 and T2 (600 + 300) are in A, and no tract of B is in the zone
+            w = @(a, b) sind(b) - sind(a);                             % equal-area height
+            tc.verifyEqual(m.peas.number, [1; 2]);
+            tc.verifyEqual(m.peas.people_in_zone, [900; 0]);
+            tc.verifyEqual(m.peas.covered_pct, 100*[2*w(4, 6) + 1.5*w(8, 10); 0.5*w(8, 10)] / (10*w(0, 10)), RelTol=1e-9);
+            % Ua A is under L1_A whole. Ua B is 8 to 10 by 8 to 10: 1.5 of 2 wide
+            tc.verifyEqual(m.urban_areas.number, [1; 2]);
+            tc.verifyEqual(m.urban_areas.covered_pct, [100; 75], RelTol=1e-9);
+            tc.verifyEqual(m.urban_areas.people_in_zone, [600; 300]);
+            % A link by name, over a PEA and no urban area: one map
+            zones = s5_read_rev_zones_rev2(tc.Rev, "radial", 50, 0);
+            c = test_part4_rev1.census();
+            n = p7_link_maps_rev1(o, c, zones, links, tc.Tmp, link="L5");
+            tc.verifyEqual(n.files, fullfile(tc.Tmp, "L5_map_PEAs.png"));
+            wide = imfinfo(n.files).Width;
+            p7_link_maps_rev1(o, c, zones, links, tc.Tmp, link="L5", map_only=true);
+            tc.verifyLessThan(imfinfo(n.files).Width, 0.75*wide);      % no table beside it
+            tc.verifyError(@() p7_link_maps_rev1(o, c, zones, links, tc.Tmp, link="L6"), "p2p:Part7Map");   % over no PEA
+            tc.verifyError(@() p7_link_maps_rev1(o, c, zones, links, tc.Tmp, link="L9"), "p2p:Part7Map");
+            % The most PEAs first, then urban areas; no link over a PEA draws nothing
+            o.links.peas(:) = 1;
+            o.links.urban_areas(:) = [1 0 2 0 0 0 0];
+            tc.verifyEqual(p7_link_maps_rev1(o, c, zones, links, tc.Tmp).link, "L3");
+            o.links.peas(:) = 0;
+            tc.verifyEmpty(p7_link_maps_rev1(o, c, zones, links, tc.Tmp).files);
+            % A failed map leaves the workbooks and warns
+            links.A_LAT_WGS84(1) = NaN;
+            [~] = evalc("tc.verifyWarning(@() part7_encumbrance_workbook_rev1([], tc.Rev, links, zone_type=""radial"", reliability=50, mitigation_dB=0, census=c), ""p2p:Part7Map"")");
+            tc.verifyTrue(isfile(fullfile(o.folder, "links_by_area.xlsx")));
+        end
+
         function reruns_folders_and_mitigations(tc)
             % A rerun replaces the workbook: with no L5 zone, only 2 PEAs are encumbered, and
             % a sheet that someone added is gone

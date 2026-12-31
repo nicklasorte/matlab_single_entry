@@ -7,7 +7,8 @@ function out = part4_clearing_lists_rev1(app, rev_folders, links, opts)
 %     links        the links table (read_p2p_links_rev1)
 %   Rules (Nick, 2026-12-25)
 %     - A zone intersects an urban area when it holds the centroid of at least
-%       one of its census tracts.
+%       one of its census tracts (ua_test "center"), or when it overlaps the
+%       area's boundary at all (ua_test "boundary", as part 7 counts them).
 %     - A zone intersects a PEA when it overlaps the PEA's area at all.
 %     - Areas go by population, largest first. Urban areas use the Census
 %       Bureau's published count.
@@ -32,6 +33,9 @@ function out = part4_clearing_lists_rev1(app, rev_folders, links, opts)
 %     census      struct with tracts, ua, pea (tests); by default the
 %                 census_2020_dataset tiger2023 files on the path
 %     band_mhz    [7125 7400]: the band that is being cleared
+%     ua_test     "center" (default) or "boundary". "boundary" reads the urban
+%                 areas from census.ua_boundary, or from the census_2020_dataset
+%                 files (p7_boundaries_rev1)
 %
 %   Returns a struct array, one per combination, with the tables below and
 %   zone_type, reliability, mitigation_dB, folder.
@@ -72,6 +76,7 @@ arguments
     opts.out_folder (1, 1) string = ""
     opts.census struct = struct([])
     opts.band_mhz (1, 2) double = [7125 7400]
+    opts.ua_test (1, 1) string {mustBeMember(opts.ua_test, ["center", "boundary"])} = "center"
     opts.zones = []                                           % [] reads part 2's files; a table, even an empty one, is used
 end
 if ~all(isfield(opts, ["zone_type", "reliability", "mitigation_dB"]))
@@ -102,6 +107,9 @@ c = opts.census;
 if isempty(c)
     c = p4_load_census_rev1();
 end
+if opts.ua_test == "boundary"
+    c = p7_boundaries_rev1(c, false);
+end
 if ~isequal(unique(c.tracts(:, 1)), sort(c.tracts(:, 1)))
     error("p2p:Part4Inputs", "The tract array has repeated geo IDs.");
 end
@@ -117,7 +125,7 @@ for k = 1:numel(t)                                            % a few combinatio
     if ~given
         zones = s5_read_rev_zones_rev2(rev_folders, type, rel, miti);
     end
-    o = one_set(zones, K, c);
+    o = one_set(zones, K, c, opts.ua_test);
     o.zone_type = type;
     o.reliability = rel;
     o.mitigation_dB = miti;
@@ -138,7 +146,7 @@ writetable(vertcat(out.summary), fullfile(opts.out_folder, "comparison.csv"), Qu
 end
 
 % ------------------------------------------------------------------------
-function o = one_set(zones, K, c)
+function o = one_set(zones, K, c, ua_test)
 % Every table for one set of zones
 n = height(zones);
 id = extractBefore(zones.zone_id, strlength(zones.zone_id) - 1);
@@ -155,14 +163,13 @@ L = height(K);
 geo = c.tracts(:, 1);
 pop = c.tracts(:, 4);
 tz = s5_tract_zone_rev1(zones.polygon, c.tracts(:, 2), c.tracts(:, 3));
-[ua_tracts, ua_people] = p4_members_in_zone_rev1(c.ua, geo, pop, tz);
 [pea_tracts, pea_people] = p4_members_in_zone_rev1(c.pea, geo, pop, tz);
 pea_share = p4_zone_overlap_rev1(zones.polygon, c.pea(:, 3));
-ua = area_table(c.ua, 14);
 pea = area_table(c.pea, 4);
-% ASSUMPTION: an urban area counts when a zone holds the centroid of one of its tracts. A PEA counts
-% when a zone overlaps its boundary
-ua_hit = ua_tracts > 0;
+% ASSUMPTION: ua_test says when an urban area counts. A PEA counts when a zone overlaps its boundary
+u = p4_urban_areas_rev1(zones.polygon, c, tz, ua_test, true);
+ua = u.areas;
+ua_hit = u.hit;
 pea_hit = pea_share > 0;
 
 % Order and moves
@@ -193,7 +200,7 @@ o.zone_areas = table(zones.zone_id, id, side, heard, own, in_band, full(sum(ua_h
     full(sum(pea_hit, 1)).', names_by_zone(pea_hit, pea), zones.circle_1km, zones.source_folder, ...
     VariableNames=["data_label1", "study_link_id", "receiver_end", "gmf_number_heard", "gmf_number_other", ...
     "hears_in_band", "urban_areas", "urban_area_names", "peas", "pea_names", "circle_1km", "source_folder"]);
-o.zone_area_pairs = [pairs("urban area", ua_hit, ua, ua_tracts, ua_people, sparse(height(ua), n), zones.zone_id, heard, in_band); ...
+o.zone_area_pairs = [pairs("urban area", ua_hit, ua, u.tracts, u.people, u.share, zones.zone_id, heard, in_band); ...
     pairs("PEA", pea_hit, pea, pea_tracts, pea_people, pea_share, zones.zone_id, heard, in_band)];
 
 % Receivers that hear the band but have no zone here
@@ -313,9 +320,6 @@ a = a(:);
 z = z(:);
 i = sub2ind(size(hit), a, z);
 covered = full(share(i));
-if type == "urban area"
-    covered(:) = NaN;                                         % urban areas go by centroid; there's no boundary here
-end
 T = table(label(z), heard(z), in_band(z), repmat(type, numel(a), 1), A.number(a), A.name(a), full(tracts(i)), full(people(i)), 100*covered, ...
     VariableNames=["data_label1", "gmf_number_heard", "hears_in_band", "area_type", "area_number", "area_name", "tracts_in_zone", ...
     "population_in_zone", "percent_of_area_in_zone"]);

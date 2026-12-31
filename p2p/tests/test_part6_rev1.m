@@ -329,6 +329,24 @@ classdef test_part6_rev1 < matlab.unittest.TestCase
                 ["Summary"; "Free MHz by PEA"; "Channels"; "Blocked PEA channels"; "Receivers"]);
         end
 
+        function urban_areas_by_boundary(tc)
+            % The urban areas here have the PEAs' boundaries, so every channel has the same
+            % free flags and links as the PEAs. By center, there are only the two with a tract
+            rev = tc.make_rev(3, ["L1_A"; "L1_B"], ["L1_A"; "L1_B"]);
+            c = tc.census();
+            c.ua_boundary = [{'Ua1'; 'Ua2'; 'Ua3'}, {11; 12; 13}, c.pea(:, 3), c.pea(:, 4)];
+            q = tc.part6(rev, "census", c, "ua_test", "boundary");
+            p = tc.part6(rev);
+            for k = 1:numel(q)
+                u = q(k).urban_area_channels;
+                tc.verifyEqual(u{:, 4:end}, q(k).pea_channels{:, 4:end});
+                tc.verifyEqual(unique(u.ua_number), [11; 12; 13]);
+                tc.verifyEqual(unique(p(k).urban_area_channels.ua_number), [11; 12]);
+                tc.verifyEqual(q(k).pea_channels, p(k).pea_channels);
+            end
+            tc.verifyTrue(any(q(1).urban_area_channels.free == 0) && any(q(1).urban_area_channels.free));
+        end
+
         function leakage_and_overlap(tc)
             % 20 dB down: other channels keep r <= (30 - 20)/3 = 3.3 km (3 rings), so Near has no
             % free channel, but by overlap only it still has 9

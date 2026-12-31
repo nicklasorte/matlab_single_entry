@@ -15,8 +15,8 @@ function out = p6_open_areas_rev1(app, part4_folder, part6_folder, opts)
 %   Two tests, with no link moved
 %     no_zone      no zone meets the area when a base station uses the whole band
 %     range_free   every channel inside range_mhz is free in the area
-%   An area is met by the rules of parts 4 and 6: an urban area when a zone holds the
-%   center of one of its census tracts, and a PEA on any overlap.
+%   An area is met by the rules of parts 4 and 6: a PEA on any overlap, and an urban area
+%   by their ua_test. Run both parts with the same one, or the areas differ and it stops.
 %
 %   Output struct
 %     urban_areas, peas   every area that passes at least one test, most populated first:

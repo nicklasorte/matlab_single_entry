@@ -107,6 +107,7 @@ s.part4_zone_type     = strings(1, 0);  % "radial", "radial_unfilled", "convex",
 s.part4_reliability   = [];             % percent, for example 50
 s.part4_mitigation_dB = [];             % dB, for example 0
 s.part4_folder        = "";             % "" puts the lists in <rev_folder>_part4
+s.part4_ua_test       = "boundary";     % as part7_ua_test. A PEA always counts by its boundary
 % Part 5 (optional): stacked zones, front and back distances, and error checks
 s.tf_part5            = false;
 s.part5_folder        = "";             % "" puts the results in <rev_folder>_part5
@@ -120,13 +121,14 @@ s.part6_limits        = [];             % rows of low MHz, high MHz, dBm/MHz out
 s.part6_compare_dB    = 45;             % a second case, this many dB down outside a channel, inside the band; [] for none
 s.part6_range_mhz     = [7125 7225];    % count the PEAs, and their share of the population, with all of this range free; rows for several, [] for none
 s.part6_folder        = "";             % "" puts the results in <rev_folder>_part6
+s.part6_ua_test       = "boundary";     % as part7_ua_test. Use the same one for parts 4, 6, and 7
 % Part 7 (optional; leave all three empty to skip it): workbook of the links over each tract, urban area, and PEA
 s.part7_zone_type     = strings(1, 0);  % "radial", "radial_unfilled", "convex", or several
 s.part7_reliability   = [];             % percent, for example 50
 s.part7_mitigation_dB = [];             % dB, for example 0
 s.part7_folder        = "";             % "" puts the workbook in <rev_folder>_part7
 s.part7_ua_test       = "boundary";     % an urban area counts when a zone overlaps its "boundary", or holds the "center" of one of its tracts
-s.part7_tract_test    = "center";       % a tract counts when a zone holds its "center", or overlaps its "boundary" (slower)
+s.part7_tract_test    = "boundary";     % a tract counts when a zone overlaps its "boundary" or holds its center, or only when it holds its "center" (faster)
 % ----------------------------------------------------------------------------
 
 s.pipeline_url  = "https://github.com/nicklasorte/matlab_single_entry.git";
@@ -254,7 +256,7 @@ if ~isempty(s.part4_zone_type)
         args = sheet_args(s);
         links = read_p2p_links_rev1([], s.workbook, args{:});
         out = part4_clearing_lists_rev1([], s.rev_folder, links, zone_type=s.part4_zone_type, ...
-            reliability=s.part4_reliability, mitigation_dB=s.part4_mitigation_dB, out_folder=s.part4_folder);
+            reliability=s.part4_reliability, mitigation_dB=s.part4_mitigation_dB, out_folder=s.part4_folder, ua_test=s.part4_ua_test);
         result.part4 = vertcat(out.summary);
         fprintf("Clearing lists: %s\n", s.part4_folder);
     catch err
@@ -285,7 +287,7 @@ if ~isempty(s.part6_reliability)
         end
         out = part6_channel_zones_rev1([], s.rev_folder, links, "reliability", s.part6_reliability, "mitigation_dB", s.part6_mitigation_dB, ...
             "zone_type", s.part6_zone_type, "channels_mhz", s.part6_channels_mhz, "step_mhz", s.part6_step_mhz, ...
-            "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, args{:});
+            "compare_dB", s.part6_compare_dB, "out_folder", s.part6_folder, "ua_test", s.part6_ua_test, args{:});
         result.part6 = vertcat(out.summary);
         if ~isempty(s.part6_range_mhz)
             result.part6_range = p6_free_range_rev1([], vertcat(out.folder), s.part6_range_mhz);
@@ -384,8 +386,8 @@ s.code_folder = full_path(s.code_folder);
 s = check_zone_settings(s, "step5", "Step 5");
 s = check_zone_settings(s, "part4", "Part 4");
 s = check_zone_settings(s, "part7", "Part 7");
-if ~all(ismember([s.part7_ua_test, s.part7_tract_test], ["boundary", "center"]))
-    error("p2pRun:Settings", "part7_ua_test and part7_tract_test must be ""boundary"" or ""center"".");
+if ~all(ismember([s.part4_ua_test, s.part6_ua_test, s.part7_ua_test, s.part7_tract_test], ["boundary", "center"]))
+    error("p2pRun:Settings", "part4_ua_test, part6_ua_test, part7_ua_test, and part7_tract_test must be ""boundary"" or ""center"".");
 end
 s = check_kml(s);
 s = check_part6(s);
@@ -935,8 +937,8 @@ end
 function names = optional_settings()
 % Settings of the steps after part 2 that a handoff carries
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
-    "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "tf_part5", ...
-    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB", "part6_range_mhz", ...
+    "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "part4_ua_test", "tf_part5", ...
+    "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB", "part6_range_mhz", "part6_ua_test", ...
     "part7_zone_type", "part7_reliability", "part7_mitigation_dB", "part7_ua_test", "part7_tract_test"];
 end
 

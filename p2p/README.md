@@ -170,7 +170,8 @@ combination of settings:
 - **`summary.csv`:** people outside every zone, as a count and a percentage.
 - **`clearing_lists.xlsx`:** the lists to read, in one workbook.
 
-A zone meets an urban area when it holds the centroid of at least one of its
+A zone meets an urban area when it overlaps the area's boundary (`ua_test="boundary"`,
+the runner's setting), or when it holds the centroid of at least one of its
 census tracts. It meets a PEA when it overlaps the PEA's area at all. Both ends
 of a link move, and the count is links. A receiver with no kept points has a 1 km
 circle as its zone. The no-zone lists cover only the receivers in the run, not other systems
@@ -322,8 +323,8 @@ listens to, and whether it has a zone or why not.
 
 `ua_test` and `tract_test` choose when a zone counts: `"boundary"` when it overlaps the area at
 all, and `"center"` when it holds a tract's center point. Urban areas use the boundary by default,
-and tracts use the center. The starter script sets both to the boundary. In the runner, they're `part7_ua_test` and `part7_tract_test`. Parts 4
-and 6 always use the center.
+and tracts use the center. The runner uses the boundary for both, and for the urban areas of parts 4 and 6, so every list counts the same
+way. Its settings are `part4_ua_test`, `part6_ua_test`, `part7_ua_test`, and `part7_tract_test`. PEAs always count by their boundary.
 
 Two maps show the zone of the link over the most PEAs: `most_PEAs_link_map_PEAs.png` and
 `most_PEAs_link_map_urban_areas.png`. To map another link, call `p7_link_maps_rev1` with

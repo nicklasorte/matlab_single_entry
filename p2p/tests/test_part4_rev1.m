@@ -145,6 +145,45 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             tc.verifyEqual(u.status, ["needs moves"; "needs moves"; "cleared by earlier moves"; "no zone"]);
         end
 
+        function urban_areas_by_boundary(tc)
+            % L5_A's zone is at (16.5,5), lat 15.5-17.5. Ua E is lat 14-16, lon 4-6, so the zone
+            % covers 0.5 by 2 of its 2 by 2 degrees: 25%, with no tract center
+            z = tc.zone_list();
+            z.polygon{5} = tc.sq(16.5, 5, 1);
+            f = tc.rev(7, z, z.label);
+            c = tc.census(); %#ok<NASGU>
+            a = {"zone_type", "radial", "reliability", 50, "mitigation_dB", 0}; %#ok<NASGU>
+            [~] = evalc("o = part4_clearing_lists_rev1([], f, tc.links(), a{:}, census=c, ua_test=""boundary"", out_folder=f + ""_b"");");
+            [~] = evalc("p = part4_clearing_lists_rev1([], f, tc.links(), a{:}, census=c);");
+            u = o.urban_area_order;                         % by people: C 1000, B 700, A 500, D 300, E 80
+            tc.verifyEqual(u.area_name, ["Ua C"; "Ua B"; "Ua A"; "Ua D"; "Ua E"]);
+            tc.verifyEqual(u.links_to_clear, [1; 3; 1; 0; 1]);
+            tc.verifyEqual(u.gmf_numbers_to_move(5), "DOI 10; DOI 9");
+            tc.verifyEqual([o.summary.urban_areas_with_zones, o.summary.links_to_clear_urban_areas], [4 5]);
+            q = o.zone_area_pairs(o.zone_area_pairs.area_name == "Ua E", :);
+            tc.verifyEqual([q.percent_of_area_in_zone, q.tracts_in_zone, q.population_in_zone], [25 0 0], AbsTol=1e-9);
+            % By center, Ua E isn't listed. The PEA lists don't depend on the test
+            tc.verifyEqual(p.urban_area_order.area_name, ["Ua C"; "Ua B"; "Ua A"; "Ua D"]);
+            tc.verifyTrue(all(isnan(p.zone_area_pairs.percent_of_area_in_zone(p.zone_area_pairs.area_type == "urban area"))));
+            tc.verifyEqual(o.pea_order, p.pea_order);
+            tc.verifyEqual(o.pea_moves, p.pea_moves);
+        end
+
+        function urban_area_helper(tc)
+            c = tc.census();
+            z = {tc.sq(5, 5, 1); tc.sq(16.5, 5, 1); zeros(0, 2)};
+            tz = s5_tract_zone_rev1(z, c.tracts(:, 2), c.tracts(:, 3));
+            a = p4_urban_areas_rev1(z, c, tz, "boundary", true);
+            b = p4_urban_areas_rev1(z, c, tz, "boundary");
+            tc.verifyEqual(full(a.hit), logical([1 0 0; 0 0 0; 0 0 0; 0 0 0; 0 1 0]));
+            tc.verifyEqual(b.hit, a.hit);                   % the quick test gives the same areas
+            tc.verifyEqual(full(b.people(1, 1)), 600);      % T1
+            tc.verifyError(@() p4_urban_areas_rev1(z, rmfield(c, "ua_boundary"), tz, "boundary"), "p2p:UrbanAreas");
+            tc.verifyError(@() p4_urban_areas_rev1(z(1), c, tz, "center"), "p2p:UrbanAreas");
+            c.ua_boundary(1, :) = [];                       % Ua A has a tract and no boundary
+            tc.verifyError(@() p4_urban_areas_rev1(z, c, tz, "boundary"), "p2p:UrbanAreas");
+        end
+
         function moves_list(tc)
             z = tc.zone_list();
             o = tc.lists(tc.rev(7, z, z.label));

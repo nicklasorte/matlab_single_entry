@@ -35,6 +35,10 @@ function out = part6_channel_zones_rev1(app, rev_folders, links, opts)
 %     ranges_mhz    [7125 7250; 7250 7400]: free MHz is also counted in each
 %     tf_finished_only  false; true leaves out receivers that part 1 hasn't finished
 %     tf_plot       true: figures V18 and V19
+%     ua_test       "center" (default): a zone counts in an urban area when it holds
+%                   the center of one of its tracts. "boundary": when it overlaps
+%                   the area at all, which reads census.ua_boundary or the
+%                   census_2020_dataset files
 %     out_folder    default <first Rev folder>_part6
 %     census        struct with tracts, ua, pea (tests)
 %     run_options   the transmit and receiver options (default: p6_run_options_rev1)
@@ -83,6 +87,7 @@ arguments
     opts.ranges_mhz (:, 2) double = [7125 7250; 7250 7400]
     opts.tf_finished_only (1, 1) logical = false
     opts.tf_plot (1, 1) logical = true
+    opts.ua_test (1, 1) string {mustBeMember(opts.ua_test, ["center", "boundary"])} = "center"
     opts.out_folder (1, 1) string = ""
     opts.census struct = struct([])
     opts.run_options struct = struct([])
@@ -106,6 +111,9 @@ K = p4_link_table_rev1(links, opts.band_mhz);
 c = opts.census;
 if isempty(c)
     c = p4_load_census_rev1();
+end
+if opts.ua_test == "boundary"
+    c = p7_boundaries_rev1(c, false);
 end
 
 % Receivers and their offsets
@@ -319,16 +327,15 @@ people(blocks) = full(pop.' * double(tz)).';
 
 % Areas by zones
 pea_hit = p4_zone_overlap_rev1(zones, c.pea(:, 3)) > 0;
-ua_hit = p4_members_in_zone_rev1(c.ua, c.tracts(:, 1), pop, tz) > 0;
+u = p4_urban_areas_rev1(zones, c, tz, opts.ua_test);
 pea = area_table(c.pea, 4);
-ua = area_table(c.ua, 14);
 over = false(Z, 1);
 over(ch > 1) = off.overlaps(sub2ind([n C], r(ch > 1), ch(ch > 1) - 1));
 % ASSUMPTION: a zone that reaches under 30 km rests on few points, so it has low confidence
 low = reach(blocks) < 30;
 low = low(:);
 q.pea_channels = area_channels(pea, pea_hit, r, ch, over, low, R, K, edges);
-q.urban_area_channels = area_channels(ua, ua_hit, r, ch, over, low, R, K, edges);
+q.urban_area_channels = area_channels(u.areas, u.hit, r, ch, over, low, R, K, edges);
 use = ch > 1;
 q.zones = table(R.data_label1(r(use)), ch(use) - 1, zones(use), reshape(circle(sub2ind(size(circle), r(use), ch(use))), [], 1), r(use), ...
     VariableNames=["zone_id", "channel", "polygon", "circle_1km", "receiver"]);

@@ -47,8 +47,8 @@ function z = p2_zones_rev2(bs, rx_pts, margin_db, margin_pp_db, miti_dB, azi_tab
 arguments
     bs (:, :) double {mustBeFinite}
     rx_pts (:, :) double {mustBeFinite, mustBeNonempty}
-    margin_db (:, 1) double
-    margin_pp_db (:, :) double
+    margin_db (:, 1) double {mustMatchRows(margin_db, bs)}
+    margin_pp_db (:, :) double {mustMatchRows(margin_pp_db, bs)}
     miti_dB (1, 1) double {mustBeFinite}
     azi_table (:, :) double {mustBeNonempty}
     grid_km (1, 1) double {mustBePositive, mustBeFinite}
@@ -151,4 +151,11 @@ restore = onCleanup(@() warning(w));
 % NumRegions, not isempty: isempty is false for a polyshape with no
 % regions (R2025b), so rev15's ~isempty(outlier_poly) was always true
 tf = subtract(polyshape(zone(:, 2), zone(:, 1)), check).NumRegions > 0;
+end
+
+function mustMatchRows(a, b)
+% Stop when a doesn't have one row for each sim point of b. A shorter one would be used without an error
+if size(a, 1) ~= size(b, 1)
+    error("p2p:Part2Inputs", "Expected one margin for each sim point: %d. Got %d.", size(b, 1), size(a, 1));
+end
 end

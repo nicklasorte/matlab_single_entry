@@ -14,7 +14,7 @@ function share = p7_share_rev1(zones, areas, hit)
 arguments
     zones (:, 1) cell
     areas (:, 1) cell
-    hit (:, :)
+    hit (:, :) {mustBeNumericOrLogical, mustBePairs(hit, areas, zones)}
 end
 w = warning("off", "MATLAB:polyshape:repairedBySimplify");    % closed rings and shared points are expected
 restore = onCleanup(@() warning(w));
@@ -45,5 +45,12 @@ if isempty(b)
     p = polyshape;
 else
     p = polyshape(b(:, 2), rad2deg(sind(b(:, 1))));
+end
+end
+
+function mustBePairs(h, areas, zones)
+% Stop when h isn't areas by zones
+if ~isequal(size(h), [numel(areas), numel(zones)])
+    error("p2p:Part7Inputs", "Expected areas by zones, %d by %d. Got %d by %d.", numel(areas), numel(zones), size(h, 1), size(h, 2));
 end
 end

@@ -30,9 +30,9 @@ function base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, da
 
 arguments
     app
-    azi_required_pathloss (:, :) double
+    azi_required_pathloss (:, :) double {mustBeNonempty}
     data_label1
-    base_protection_pts (:, :) double
+    base_protection_pts (:, :) double {mustBeNonempty}
     tf_plot (1, 1) logical = false
 end
 buffer_km = ceil(max(azi_required_pathloss(:, 3)));

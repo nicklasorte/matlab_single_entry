@@ -11,8 +11,8 @@ function c = p2_zone_checks_rev1(zone, rx_pts)
 %   away before the check), issimplified, isinterior.
 
 arguments
-    zone (:, :) double
-    rx_pts (:, :) double
+    zone (:, :) double {mustBeLatLon(zone)}
+    rx_pts (:, :) double {mustBeNonempty, mustBeLatLon(rx_pts)}
 end
 c = struct(simple=false, contains_rx=false);
 if isempty(zone)
@@ -24,4 +24,11 @@ w = warning("off", "all");
 restore = onCleanup(@() warning(w));
 p = polyshape(zone(:, 2), zone(:, 1));
 c.contains_rx = all(isinterior(p, rx_pts(:, 2), rx_pts(:, 1)));
+end
+
+function mustBeLatLon(p)
+% Two columns or more, latitude and then longitude. An empty zone passes
+if ~isempty(p) && size(p, 2) < 2
+    error("p2p:Part2Inputs", "Expected rows of [lat lon]. Got %d column(s).", size(p, 2));
+end
 end

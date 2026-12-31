@@ -15,9 +15,9 @@ function [pop, geoids, inside] = p2_zone_population_rev1(zone, lat, lon, tract_p
 arguments
     zone (:, :) double
     lat (:, 1) double
-    lon (:, 1) double
-    tract_pop (:, 1) double
-    tract_geoid (:, 1) double
+    lon (:, 1) double {mustMatchRows(lon, lat)}
+    tract_pop (:, 1) double {mustMatchRows(tract_pop, lat)}
+    tract_geoid (:, 1) double {mustMatchRows(tract_geoid, lat)}
 end
 inside = false(size(lat));
 if ~isempty(zone)
@@ -33,4 +33,11 @@ if ~isempty(zone)
 end
 pop = sum(tract_pop(inside));
 geoids = tract_geoid(inside);
+end
+
+function mustMatchRows(a, b)
+% Stop when a doesn't have one row for each tract of b. A shorter one would be used without an error
+if size(a, 1) ~= size(b, 1)
+    error("p2p:Part2Inputs", "Expected one value for each tract: %d. Got %d.", size(b, 1), size(a, 1));
+end
 end

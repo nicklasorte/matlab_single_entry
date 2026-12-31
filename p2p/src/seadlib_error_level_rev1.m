@@ -14,10 +14,17 @@ function pathloss = seadlib_error_level_rev1(pathloss, prop_mode)
 
 arguments
     pathloss (:, :) double
-    prop_mode (:, :) double
+    prop_mode (:, :) double {mustMatchRows(prop_mode, pathloss)}
 end
 
 % ASSUMPTION: a loss of exactly 999 or 1000 dB is an error code, not a path loss
 pathloss(~isfinite(pathloss) | pathloss == 999 | pathloss == 1000) = 9999;
 pathloss(ismember(prop_mode(:, 1), [999 333]), :) = 9999;
+end
+
+function mustMatchRows(a, b)
+% Stop when a doesn't have one row for each path of b. A shorter one would be used without an error
+if size(a, 1) ~= size(b, 1)
+    error("p2p:SeadlibError", "Expected one mode for each path: %d. Got %d.", size(b, 1), size(a, 1));
+end
 end

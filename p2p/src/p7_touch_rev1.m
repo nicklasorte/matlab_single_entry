@@ -16,7 +16,7 @@ function hit = p7_touch_rev1(zones, areas, known)
 arguments
     zones (:, 1) cell
     areas (:, 1) cell
-    known (:, :) logical
+    known (:, :) logical {mustBePairs(known, areas, zones)}
 end
 [lo, hi] = boxes(areas);
 [zlo, zhi] = boxes(zones);
@@ -54,5 +54,12 @@ for k = 1:n
         lo(k, :) = min(c{k}, [], 1);
         hi(k, :) = max(c{k}, [], 1);
     end
+end
+end
+
+function mustBePairs(h, areas, zones)
+% Stop when h isn't areas by zones
+if ~isequal(size(h), [numel(areas), numel(zones)])
+    error("p2p:Part7Inputs", "Expected areas by zones, %d by %d. Got %d by %d.", numel(areas), numel(zones), size(h, 1), size(h, 2));
 end
 end

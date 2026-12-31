@@ -46,7 +46,7 @@ function z = p2_radial_zones_rev1(rx, bs, margin_db, offset_db, grid_km, step_km
 arguments
     rx (1, 2) double {mustBeFinite}
     bs (:, :) double {mustBeFinite}
-    margin_db (:, 1) double
+    margin_db (:, 1) double {mustMatchRows(margin_db, bs)}
     offset_db (1, :) double {mustBeFinite}
     grid_km (1, 1) double {mustBePositive, mustBeFinite}
     step_km (1, 1) double {mustBePositive, mustBeFinite} = 1
@@ -100,5 +100,12 @@ function p = outline(rx, km)
 p = cell(1, size(km, 2));
 for k = 1:size(km, 2)                                         % a cell for each offset
     p{k} = [la(:, k), lo(:, k); la(1, k), lo(1, k)];
+end
+end
+
+function mustMatchRows(a, b)
+% Stop when a doesn't have one row for each sim point of b. A shorter one would be used without an error
+if size(a, 1) ~= size(b, 1)
+    error("p2p:Part2Inputs", "Expected one margin for each sim point: %d. Got %d.", size(b, 1), size(a, 1));
 end
 end

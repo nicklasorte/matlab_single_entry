@@ -99,6 +99,7 @@ if ~any(done) || (~all(done) && opts.tf_finished_only == 0)
 end
 S = S(done, :);
 n = height(S);
+% ASSUMPTION: receivers within 0.001 deg (about 100 m) are one place
 [~, ~, S.place] = uniquetol([S.latitude, S.longitude], 1e-3, ByRows=true, DataScale=1);   % about 100 m: one tower
 place_weight = 1 ./ accumarray(S.place, 1);
 place_weight = place_weight(S.place);
@@ -172,6 +173,8 @@ receivers = [S, array2table(M, VariableNames=["front_km", "back_km", "back_wide_
 receivers = p5_flags_rev1([receivers, L(:, 2:end)]);
 
 % Stacks: a cell that under half of the receivers were simulated in is blank
+% OUTPUT: share of the receivers whose threshold is exceeded in each cell, each turned to its own
+% main beam
 stack = @(c) struct(share=blank(hits(:, c) ./ known(:, c), known(:, c) < 0.5*sum(weights(:, c))), known=known(:, c), ...
     receivers=nnz(weights(:, c)), x=g.x, y=g.y);
 out.receivers = receivers;
@@ -284,6 +287,7 @@ end
 end
 
 function v = load_part1(file, var, digest)
+% Load one Part 1 variable, and stop when it is not from the current run
 s = load(file, var, "part1_digest");
 if string(s.part1_digest) ~= digest
     error("p2p:Part5Inputs", "Path loss for a receiver isn't from part 1's last run; run part 1 again.");
@@ -376,10 +380,12 @@ end
 end
 
 function v = blank(v, mask)
+% Set the masked values to NaN
 v(mask) = NaN;
 end
 
 function s = summary_row(out, n_run)
+% One row of totals for part5_summary.csv
 R = out.receivers;
 ring = @(st, sgn) mean(st.share(abs(hypot(st.x, st.y) - 100) <= 5 & abs(atan2d(st.x, sgn*st.y)) <= 3), "omitnan");
 flagged = ~isnan(R.review_order);
@@ -395,6 +401,7 @@ s = table(height(R), n_run, numel(unique(R.place)), ...
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window
 if isempty(app) || isnumeric(app)
     disp(msg);
 else

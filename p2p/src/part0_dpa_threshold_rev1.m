@@ -61,11 +61,18 @@ if rx_bw_mhz <= 0 || rx_temp_k <= 0
     error("p2p:Part0Threshold", "rx_if_bw_mhz (%g) and Noise_TempK (%g) must be positive.", rx_bw_mhz, rx_temp_k);
 end
 
+% EQ: threshold (dBm in the receiver bandwidth) = -138.7 + 10*log10(rx_bw_mhz) + 10*log10(rx_temp_k)
+% + I/N (dB) + polarization loss (dB) - peak gain (dBi) + FDR (dB)
+% CHECK: -138.7 stands for thermal noise in 1 MHz at 1 K, but 10*log10(1.38e-23*1e6) + 30 is -138.60
+% dBm. The threshold is 0.10 dB lower than that, so zones are slightly larger
 dpa_threshold = -138.7 + 10*log10(rx_bw_mhz) + 10*log10(rx_temp_k) + in_ratio + x_pol_dB - rx_ant_gain + fdr_dB;
+% EQ: required path loss (dB) = EIRP (dBm in the carrier bandwidth) - threshold (dBm), rounded up to
+% a whole dB
 required_pathloss = ceil(bs_eirp_reductions - dpa_threshold);
 end
 
 function v = column_value(row, header, name)
+% One finite number from the named column of the row
 idx = find(matches(string(header), name));
 if numel(idx) ~= 1
     error("p2p:Part0Threshold", "cell_sim_data needs exactly one %s column (found %d).", name, numel(idx));

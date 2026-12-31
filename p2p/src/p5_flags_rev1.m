@@ -25,11 +25,11 @@ function T = p5_flags_rev1(T, opts)
 
 arguments
     T table
-    opts.link_db (1, 1) double = 20
-    opts.ground_m (1, 1) double = 30
-    opts.azimuth_deg (1, 1) double = 5
-    opts.length_km (1, 1) double = 1
-    opts.front_km (1, 1) double = 10
+    opts.link_db (1, 1) double = 20   % Loss over free space that counts as blocked (dB)
+    opts.ground_m (1, 1) double = 30   % Difference in ground height (m)
+    opts.azimuth_deg (1, 1) double = 5   % Difference in azimuth (deg)
+    opts.length_km (1, 1) double = 1   % Difference in link length (km)
+    opts.front_km (1, 1) double = 10   % Main beam distance that counts as short (km)
 end
 blocked = T.link_excess_db > opts.link_db;           % NaN compares as false
 hit = [blocked, abs(T.ground_diff_m) > opts.ground_m, abs(T.azimuth_diff_deg) > opts.azimuth_deg, ...
@@ -42,6 +42,8 @@ both = T.front_km > 0 & T.back_km > 0;               % a zero has no log (red te
 x = log([T.front_km(both), T.back_km(both)]);
 if size(x, 1) >= 20 && rank(cov(x)) == 2             % too few points, or no spread, give no fit
     [~, ~, dist] = robustcov(x, Method="ogk");
+    % ASSUMPTION: the logs of the front and back distances are close to a bivariate normal. About 1% of
+    % ordinary sites are over this limit
     unusual(both) = dist.^2 > chi2inv(0.99, 2);
 end
 T.labels = names_of([unusual, T.front_km == 0, T.back_km == 0, T.clip_cut], ...

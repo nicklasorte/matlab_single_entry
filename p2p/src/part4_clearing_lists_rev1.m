@@ -160,6 +160,8 @@ tz = s5_tract_zone_rev1(zones.polygon, c.tracts(:, 2), c.tracts(:, 3));
 pea_share = p4_zone_overlap_rev1(zones.polygon, c.pea(:, 3));
 ua = area_table(c.ua, 14);
 pea = area_table(c.pea, 4);
+% ASSUMPTION: an urban area counts when a zone holds the centroid of one of its tracts. A PEA counts
+% when a zone overlaps its boundary
 ua_hit = ua_tracts > 0;
 pea_hit = pea_share > 0;
 
@@ -227,6 +229,7 @@ o.summary = table(n, nnz(hears), height(o.receivers_without_zone), numel(unique(
 end
 
 function T = area_table(cells, pop_col)
+% Name, number, and population of each area
 T = table(string(cells(:, 1)), cell2mat(cells(:, 2)), cell2mat(cells(:, pop_col)), VariableNames=["name", "number", "population"]);
 end
 
@@ -288,6 +291,7 @@ T = T(i, :);
 end
 
 function s = text_ends(tf, ends)
+% "A", "B", "A; B", or "" for each link
 s = strings(size(tf, 1), 1);
 s(tf(:, 1)) = ends(1);
 s(tf(:, 2)) = ends(2);
@@ -303,6 +307,7 @@ s = p4_join_by_rev1(name(a), z, size(hit, 2));
 end
 
 function T = pairs(type, hit, A, tracts, people, share, label, heard, in_band)
+% One row for each area and zone that meet
 [a, z] = find(hit);
 a = a(:);
 z = z(:);
@@ -359,6 +364,7 @@ p = string(f.getCanonicalPath());
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window
 if isempty(app) || isnumeric(app)
     disp(msg);
 else

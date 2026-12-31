@@ -98,6 +98,7 @@ end
 
 % ------------------------------------------------------------------------
 function [k, name] = pick(L, id)
+% Row of the asked link and its file name, or of the link over the most PEAs
 name = "most_PEAs_link";
 if id ~= ""
     k = find(L.study_link_id == id);
@@ -138,6 +139,7 @@ must(all(isfinite([E.lat; E.lon])), "Link " + id + " has no location.");
 end
 
 function k = has_link(T, id)
+% True for the rows whose list names the link
 k = contains("; " + T.study_link_ids + ";", "; " + id + ";");
 end
 
@@ -158,6 +160,8 @@ must(area(p) > 0, "A boundary is empty.");
 end
 
 function q = equal_area(p)
+% EQ: x = longitude (deg), y = (180/pi)*sin(latitude). Equal areas on a sphere are equal in this
+% plane
 w = warning("off", "MATLAB:polyshape:repairedBySimplify");
 restore = onCleanup(@() warning(w));
 q = p;
@@ -173,6 +177,7 @@ end
 
 % ------------------------------------------------------------------------
 function file = draw(T, Z, ends, c, words, map_only, folder, name)
+% Save one map: the areas, the zone, the link ends, and a table unless map_only is true
 dark = [31 56 100]/255;
 mid = [86 116 196]/255;
 light = [200 211 236]/255;
@@ -320,14 +325,17 @@ at = q(k, :);
 end
 
 function s = with_commas(n)
+% A whole number with commas, as text
 s = string(regexprep(sprintf("%.0f", n), "(\d)(?=(\d{3})+$)", "$1,"));
 end
 
 function s = plural(n, word)
+% The word, with an s unless n is 1
 s = word + repmat('s', 1, n ~= 1);
 end
 
 function s = why(named, reason)
+% End of the subtitle: the reason for the choice, when the link was not asked for by name
 s = ". " + reason;
 if named ~= ""
     s = ".";
@@ -335,6 +343,7 @@ end
 end
 
 function must(ok, msg)
+% Stop with the message when ok is false
 if ~ok
     error("p2p:Part7Map", "%s", msg);
 end

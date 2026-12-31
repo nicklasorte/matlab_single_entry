@@ -24,6 +24,7 @@ arguments
     allowance_db (1, 1) double {mustBeNonnegative, mustBeFinite}
 end
 
+% EQ: distance (km) = 10^((required + allowance - 32.45 - 20*log10(FreqMHz)) / 20), at least 2 km
 free_space_km = max(2, 10.^((azi_table(:, 2) + allowance_db - 32.45 - 20*log10(FreqMHz)) / 20));
 azi_table(:, 4) = azi_table(:, 3);
 azi_table(:, 3) = min(azi_table(:, 3), free_space_km);

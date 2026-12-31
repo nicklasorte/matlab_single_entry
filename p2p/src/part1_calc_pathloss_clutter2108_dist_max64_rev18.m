@@ -220,6 +220,7 @@ if parallel_flag == 1
 end
 
 p2p_trace_rev1(app, numel(labels) + " locations, parallel_flag " + parallel_flag);
+% RANDOM: the order of the locations only. It does not change a result
 order = randperm(process_rand_stream_rev1(), numel(labels));   % folder_idx order, unique per process (RT-03)
 failed = strings(0, 1);
 before = tf_recalc_pathloss == 0 & isfile(fullfile(rev_folder, labels, labels + "_ITM_" + sim_number + "_dll_status.mat"));
@@ -266,6 +267,7 @@ end
 
 % ------------------------------------------------------------------------
 function run_location(app, folder, label, sim_number, csd_rows, rev_inputs, tf_itm_dll, tf_recalc, parallel_flag, mse_commit, p2108_commit, code_sha)
+% Path loss for one location: check the inputs, compute what is missing, save, then mark it done
 if ~isfolder(folder)
     error("p2p:Part1Inputs", "%s has a cell_sim_data row but no folder.", label);
 end
@@ -382,6 +384,8 @@ digest_parts = {bs, rx_pts, used.tf_clutter};
 if used.tf_clutter == 3
     digest_parts{end + 1} = area_code;             % a changed area code changes the clutter
 end
+% CACHE: the digest covers the settings, the code, the grid points, and the receive points. A
+% location with finished files for the same digest is skipped. tf_recalculate 1 computes it again
 digest = sha256_hex(jsonencode(sig) + clutter_tag, digest_parts{:});
 record = struct(digest=digest, engine=engine_name(tf_itm_dll), settings=rmfield(used, "tx_height_m"));
 final = @(k) fullfile(folder, ["ITM_pathloss", "ITM_prop_mode", "P2108_clutter_loss"] + ...
@@ -421,6 +425,7 @@ t0 = tic;
 fn = @(t, r) compute_paths(app, folder, t, r, used, tf_itm_dll);
 n_cached = 0;
 n_skipped = 0;
+% RANDOM: the order of the receive points only. It does not change a result
 for point_idx = randperm(process_rand_stream_rev1(), num_rx)
     files = final(point_idx);
     if tf_recalc == 0 && final_point_ready_rev1(files, digest)
@@ -455,6 +460,8 @@ for point_idx = randperm(process_rand_stream_rev1(), num_rx)
     prop_mode = res.mode_code;
     check_loss(label, pathloss, prop_mode, bs, rx, used, num_bs);
     p2p_trace_rev1(app, label + ": path loss checked, saving");
+    % OUTPUT: path loss (dB, without clutter), ITM mode, and clutter loss (dB), one file each for the
+    % receive point. Part 2 adds the clutter
     clutter_loss = clutter(bs, rx, used, num_bs, area_code);
     save_atomic(files(1), "pathloss", pathloss, digest);
     save_atomic(files(2), "prop_mode", prop_mode, digest);
@@ -490,6 +497,7 @@ d_km = distance(rx(1, 1), rx(1, 2), tx(:, 1), tx(:, 2), wgs84Ellipsoid("km"));
 short = d_km < 1;
 loss_db = NaN(n, K);
 mode_code = zeros(n, 1);
+% ASSUMPTION: paths under 1 km get free-space loss, with no terrain
 loss_db(short, :) = repmat(fspl_db(d_km(short), tx(short, 3) - rx(1, 3), used.FreqMHz), 1, K);
 if any(~short)
     if tf_itm_dll == 0
@@ -584,6 +592,7 @@ end
 end
 
 function check_loss(label, pathloss, prop_mode, bs, rx, used, num_bs)
+% Stop on a path loss that has the wrong size, is not finite, failed, or is too far below free space
 K = numel(used.reliability);
 if ~isequal(size(pathloss), [num_bs K]) || size(prop_mode, 1) ~= num_bs
     error("p2p:ItmEngine", "%s: path loss is %s, expected %d by %d.", label, mat2str(size(pathloss)), num_bs, K);
@@ -610,6 +619,7 @@ function L = fspl_db(d_km, dh_m, FreqMHz)
 % Free-space loss on the slant range (ground distance and height
 % difference), at least 1 m: 20 log10(km) + 20 log10(MHz) + 32.45 dB
 slant_km = max(hypot(d_km, dh_m/1000), 1e-3);
+% EQ: free-space loss (dB) = 20*log10(slant_km) + 20*log10(FreqMHz) + 32.45
 L = 20*log10(slant_km) + 20*log10(FreqMHz) + 32.45;
 end
 
@@ -656,6 +666,7 @@ end
 end
 
 function clutter_loss = clutter(bs, rx, used, num_bs, area_code)
+% P.2108 clutter loss (dB), paths by reliabilities. 0 dB where the method does not apply
 K = numel(used.reliability);
 clutter_loss = zeros(num_bs, K);
 if used.tf_clutter == 0             % 2026-12-19: P.2108 clutter for tf_clutter == 1
@@ -667,6 +678,8 @@ if used.tf_clutter == 3
     in_range = in_range & area_code ~= 3;          % rural towers are above the clutter: 0 dB (rev14)
 end
 if any(in_range)                    % none when every tower is rural or close: p2108 takes no empty list
+    % ASSUMPTION: the P.2108 location percentage is the reliability of the run (percent). The clutter is
+    % added once, for the base station end
     clutter_loss(in_range, :) = p2108_terrestrial_rev1(used.FreqMHz/1000, d_km(in_range), used.reliability);   % column x row: N by K
 end
 end
@@ -685,6 +698,7 @@ end
 end
 
 function name = engine_name(tf_itm_dll)
+% Name of the ITM code that tf_itm_dll selects
 if tf_itm_dll == 1
     name = "SEADLib";
 else
@@ -715,6 +729,7 @@ end
 end
 
 function v = load_bounded(file, var)
+% Load one variable, with up to 10 tries, because another server can hold the file
 for attempt = 1:10
     try
         v = load(file, var).(var);
@@ -795,12 +810,14 @@ end
 end
 
 function delete_if(file)
+% Delete the file when it exists
 if isfile(file)
     delete(file);
 end
 end
 
 function delete_pattern(folder, pattern)
+% Delete the files in the folder that match the pattern
 delete_files(dir(fullfile(folder, pattern)));
 end
 

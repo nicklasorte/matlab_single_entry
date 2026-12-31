@@ -83,6 +83,8 @@ link_status(ok & isnan(link_excess_db)) = "failed";
 link_excess_shifted_db = link_excess_db;
 b = find(link_excess_db > opts.blocked_db);
 if ~isempty(b)
+    % ASSUMPTION: small shifts stand in for errors in the coordinates. Each end moves 30 and 100 m in 8
+    % directions
     [move_az, move_km] = meshgrid(0:45:315, [0.03 0.1]);
     moves = numel(move_az);
     k = repelem(b, moves, 1);                                 % a column, also for one blocked link
@@ -107,6 +109,7 @@ function x = excess(opts, far, rx)
 % Loss over free space (dB), NaN where a link fails
 d = distance(far(:, 1), far(:, 2), rx(:, 1), rx(:, 2), wgs84Ellipsoid("km"));
 L = one_by_one(@(i) opts.loss_fn(far(i, :), rx(i, :)), numel(d), "links");
+% EQ: excess loss (dB) = path loss - (20*log10(km) + 20*log10(MHz) + 32.4478)
 x = L - (20*log10(d) + 20*log10(opts.freq_mhz) + 32.4478);   % ITU-R P.525, km and MHz
 end
 
@@ -151,6 +154,7 @@ e = table(string(links.("Study LINK ID")) + "_" + s, links.(s + "_LAT_WGS84"), l
 end
 
 function v = optional_number(links, name)
+% A numeric column of the links table, or NaN when it has none
 v = NaN(height(links), 1);
 if ismember(name, string(links.Properties.VariableNames))
     v = links.(name);

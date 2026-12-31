@@ -152,6 +152,7 @@ md.update([typecast(reshape(t{:, :}, 1, []), "uint8"), unicode2native(char(info.
 info.sha256 = string(lower(reshape(dec2hex(typecast(md.digest(), "uint8"), 2).', 1, [])));
 
     function too_many(count)
+        % Stop with the count and the two settings that lower it
         error("agg:UeGrid", "The grid has about %.3g million handsets, and Part 2 takes 1,000,000 at most. Use a larger ue_grid_km (it is %g) or a smaller ue_sim_radius_km (%g).", ...
             count/1e6, ue_grid_km, radius_km);
     end

@@ -25,9 +25,13 @@ arguments
 end
 array_azi = (0:1:360).';
 delta_azi = abs(mod(array_azi - gs_azimuth + 180, 360) - 180);   % 0 to 180 degrees
+% BRANCH: tf_square 1 takes the larger of the azimuth and elevation angles. Any other value takes
+% the root of the sum of their squares
 if tf_square == 1
     min_azi = max(delta_azi, gs_elevation);
 else
+    % ASSUMPTION: a flat-plane angle off the main beam (deg), close to the great-circle angle for small
+    % angles only
     min_azi = sqrt(delta_azi.^2 + gs_elevation^2);
 end
 nn_idx = nearestpoint_app(app, min_azi, array_ant_gain(:, 1));

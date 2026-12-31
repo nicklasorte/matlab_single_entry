@@ -70,6 +70,7 @@ end
 end
 
 function remove_if(f)
+% Delete the file when it exists
 if isfile(f)
     delete(f);
 end

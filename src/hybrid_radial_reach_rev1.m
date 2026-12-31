@@ -28,5 +28,6 @@ end
 d = abs(mod(az(:).' - wider_keyhole(:, 1) + 180, 360) - 180);
 % Nearest row; on a tie (an azimuth halfway between rows) the larger reach
 tie = d <= min(d, [], 1) + 1e-9;
+% OUTPUT: reach at each azimuth (km), from the nearest row of the table
 reach_km = reshape(max(tie .* wider_keyhole(:, 3), [], 1), size(az));
 end

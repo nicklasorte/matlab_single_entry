@@ -24,8 +24,10 @@ if ~isempty(zone)
     box = lat >= min(zone(:, 1)) & lat <= max(zone(:, 1)) & lon >= min(zone(:, 2)) & lon <= max(zone(:, 2));
     w = warning("off", "all");                          % polyshape repair messages
     restore = onCleanup(@() warning(w));
+    % ASSUMPTION: zone edges are straight lines in latitude and longitude
     p = polyshape(zone(:, 2), zone(:, 1));
     if any(box)                                         % isinterior errors on zero query points
+        % ASSUMPTION: a tract counts, with all its people, when the zone holds its centroid
         inside(box) = isinterior(p, lon(box), lat(box));
     end
 end

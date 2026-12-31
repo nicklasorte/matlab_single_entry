@@ -118,6 +118,8 @@ for k = 1:m
     ovl(k) = sum(mpop(cnt >= 2));
     zids(k) = strjoin(zone_ids(any(tz(loc, :), 1)), ";");
 end
+% OUTPUT: people in tracts whose centroid is in a zone, for each area. A tract in several zones
+% counts once
 total = cell2mat(cells(:, 4));
 frac = enc ./ total;
 g = table(string(cells(:, 1)), cell2mat(cells(:, 2)), total, enc, exc, ovl, frac, zids, ...

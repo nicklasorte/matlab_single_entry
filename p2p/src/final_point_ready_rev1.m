@@ -30,6 +30,7 @@ ready = true;
 end
 
 function ok = is_ready(file, digest)
+% True when the file loads and carries this digest
 ok = false;
 for attempt = 1:3
     if ~isfile(file)
@@ -59,11 +60,13 @@ end
 end
 
 function tf = is_corrupt(msg)
+% True when a load error or warning says that the file is damaged
 tf = contains(string(msg), ["corrupt" "Cannot read file" "Unable to read" "Unexpected end-of-file" ...
     "not a binary MAT-file"], IgnoreCase=true);
 end
 
 function delete_quietly(file)
+% Delete the file. A failure is ignored, because another server may have done it
 try
     delete(file);
 catch

@@ -70,6 +70,7 @@ c = struct(tracts=v{1}, ua=v(2), pea=v(3));   % v(2) is a 1-by-1 cell, so the fi
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window without one
 if isempty(app)
     disp(msg);
 else

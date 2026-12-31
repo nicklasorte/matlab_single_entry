@@ -46,6 +46,7 @@ for k = 1:n                                                   % one file each
     p = z.(zone_type){row};
     if z.n_kept(row) == 0 || isempty(p)
         p = zeros(0, 2);
+        % ASSUMPTION: a receiver with no kept point gets a circle, 1 km in radius by default
         if opts.empty_radius_m > 0
             [lat, lon] = scircle1(rows.latitude(k), rows.longitude(k), opts.empty_radius_m, [], wgs84Ellipsoid("m"), "degrees", 360);
             p = [lat, lon];

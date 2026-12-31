@@ -36,12 +36,15 @@ end
 
 function c = unpacked(b)
 % As unpack_boundaries_rev1 in that repo, whose src isn't on the path
+% SOURCE: census_2020_dataset stores vertices as whole millionths of a degree. The lowest int32
+% marks a break between rings
 v = double(b.vertices) / 1e6;
 v(b.vertices(:, 1) == intmax("int32"), :) = NaN;
 c = mat2cell(v, diff([0; b.last]), 2);
 end
 
 function f = find_file(name)
+% Path of a census file, or stop when it is not on the path
 f = string(which(name));
 if f == ""
     error("p2p:Part7Inputs", "Can't find %s. Pin a census_2020_dataset commit that has it, and run setup_p2p_rev1.", name);

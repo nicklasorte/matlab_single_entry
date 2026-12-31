@@ -64,6 +64,7 @@ lon = repmat(pts(:, 2).', n, 1);
 tx_lat = repmat(bs(:, 1), 1, p);
 tx_lon = repmat(bs(:, 2), 1, p);
 g.dist_km = distance(lat, lon, tx_lat, tx_lon, wgs84Ellipsoid("km"));
+% ASSUMPTION: azimuths are on a sphere, and distances are on the WGS84 ellipsoid
 g.az_site_to_tx_deg = azimuth(lat, lon, tx_lat, tx_lon);
 
 % Receive gain: the nearest row of each antenna's pattern. Antennas whose
@@ -90,6 +91,8 @@ end
 % Transmitter gain: the angle between the sector azimuth and the bearing to
 % the antenna, kept inside -180 to 180
 az_tx_to_site = azimuth(tx_lat, tx_lon, lat, lon);
+% EQ: angle off the sector azimuth (deg) = bearing to the receiver - sector azimuth (column 7),
+% folded to -180 to 180
 off_deg = mod(az_tx_to_site - bs(:, 7) + 180, 360) - 180;
 [aas_az, order] = sort(aas(:, 1));
 row = interp1(aas_az, order, off_deg, "nearest", "extrap");

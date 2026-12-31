@@ -176,6 +176,7 @@ end
 hears = [K.b_in_band, K.a_in_band];                           % at A, at B
 simulated = full(sparse(R.link_row, 1 + (R.receiver_end == "B"), 1, height(K), 2)) > 0;
 missing = nnz(hears & ~simulated);
+% EQ: free-space loss at 1 km (dB) = 32.45 + 20*log10(FreqMHz)
 fspl_1km = 32.45 + 20*log10(R.FreqMHz);
 out = cell(numel(rels), numel(mitis), X, Y);
 for set = 1:numel(out)                                        % a few sets of tables
@@ -183,6 +184,8 @@ for set = 1:numel(out)                                        % a few sets of ta
     w = 1 + before(x) + (1:count(x));
     edges = plans(x).edges;
     miss_db = need_db - off{x}.offset_dB - mitis(j);
+    % EQ: distance (km) where free-space loss alone reaches the required path loss after the offset and
+    % mitigation
     near_km = 10.^((miss_db - fspl_1km)/20);                  % where free-space loss alone clears the threshold
     q = one_set(R, K, c, edges, opts, off{x}, poly(:, [1, w], i, j, y), kept(:, [1, w], i, j), reach(:, [1, w], i, j), near_km);
     q.name = case_name(x);
@@ -250,6 +253,7 @@ end
 end
 
 function h = short_hash(v)
+% First 6 hex digits of the SHA-256 of the values, for a folder name
 md = java.security.MessageDigest.getInstance("SHA-256");
 md.update(typecast(double(v(:)), "uint8"));
 h = lower(string(reshape(dec2hex(typecast(md.digest(), "uint8"), 2).', 1, [])));
@@ -297,6 +301,8 @@ function q = one_set(R, K, c, edges, opts, off, poly, kept, reach, near_km)
 % poly, kept, and reach is the whole band; the rest are the channels.
 n = height(R);
 C = size(edges, 1);
+% ASSUMPTION: a receiver blocks a channel when a grid point exceeds, or when the channel overlaps
+% its passband
 blocks = [true(n, 1), kept(:, 2:end) > 0 | off.overlaps];     % the whole band always has its 1 km circle, as in part 2
 circle = blocks & kept == 0;
 [r, ch] = find(blocks);                                       % one row for each zone
@@ -318,6 +324,7 @@ pea = area_table(c.pea, 4);
 ua = area_table(c.ua, 14);
 over = false(Z, 1);
 over(ch > 1) = off.overlaps(sub2ind([n C], r(ch > 1), ch(ch > 1) - 1));
+% ASSUMPTION: a zone that reaches under 30 km rests on few points, so it has low confidence
 low = reach(blocks) < 30;
 low = low(:);
 q.pea_channels = area_channels(pea, pea_hit, r, ch, over, low, R, K, edges);
@@ -435,6 +442,7 @@ n = accumarray(v(:, 1), reshape(in_group(v(:, 2)), [], 1), [rows, 1]);
 end
 
 function T = area_table(cells, pop_col)
+% Name, number, and population of each area
 T = table(string(cells(:, 1)), cell2mat(cells(:, 2)), cell2mat(cells(:, pop_col)), VariableNames=["name", "number", "population"]);
 end
 
@@ -472,6 +480,7 @@ p = string(f.getCanonicalPath());
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window
 if isempty(app) || isnumeric(app)
     disp(msg);
 else

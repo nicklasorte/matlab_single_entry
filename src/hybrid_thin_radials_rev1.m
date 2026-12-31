@@ -49,6 +49,8 @@ k = mod(round(k), n_rad);
 % or above the need, so kept radials are evenly spaced around the circle
 % (no short gap at the wrap) and nested (each m divides the larger ones).
 chain = cumprod([1, sort(factor(n_rad))]);
+% EQ: keep one radial in every grid_spacing / (dist_km * step in rad), rounded up, so neighbors on a
+% circle are not closer than grid_spacing
 need = ceil(grid_spacing ./ (dist_km(:) * deg2rad(step_deg)) - 1e-9);
 m = chain(min(numel(chain), 1 + sum(need > chain, 2)));
 m = reshape(m, size(k));

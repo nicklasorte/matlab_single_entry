@@ -76,6 +76,7 @@ for c = 1:C                                                   % one mask for eac
             error("p2p:Part6Inputs", "A limit outside %g-%g MHz is above the channel's own level.", lo, hi);
         end
         [off, att] = fdr_mask_from_psd_rev1(x, eirp);
+        % EQ: channel FDR (dB) = SM.337 FDR - leakage, so the reference power is the power in the channel
         page(k) = fdr_receivers_rev1(app, off, att, o.rx_if_norm, o.rx_loss_db, bw_all(k), abs(freq_mhz(k) - center), ...
             tx_slope_db_dec=o.tx_slope_db_dec, rx_slope_db_dec=o.rx_slope_db_dec) - leakage_db(off, att, width/2, o.tx_slope_db_dec);
     end
@@ -93,5 +94,6 @@ out = x > half;
 x = x(out);
 p = p(out);
 tail = p(end)*x(end)/(-slope/10 - 1);                         % past the last point the curve falls at slope dB a decade
+% EQ: leakage (dB) = 10*log10(1 + power outside the channel / power in the channel)
 db = 10*log10(1 + (trapz(x, p) + tail)/half);
 end

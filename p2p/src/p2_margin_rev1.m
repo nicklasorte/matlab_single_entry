@@ -29,12 +29,17 @@ if size(pathloss, 1) ~= N || size(pathloss, 2) ~= P || ~isequal(size(prop_mode),
     error("p2p:Part2Inputs", "pathloss must be %d by %d by K and prop_mode %d by %d (sim points by receive points).", N, P, N, P);
 end
 K = size(pathloss, 3);
+% ASSUMPTION: the azimuth to a grid point is on a sphere
 az = azimuth(repmat(rx_pts(:, 1).', N, 1), repmat(rx_pts(:, 2).', N, 1), ...
     repmat(bs(:, 1), 1, P), repmat(bs(:, 2), 1, P));    % N by P, every sim point from every receive point
 row = p2_nearest_azimuth_rev1(azi_table(:, 1), az);
 required = reshape(azi_table(row, 2), N, P);
+% EQ: margin (dB) = required path loss at the nearest azimuth - path loss. 0 or more exceeds the
+% threshold
 r.margin_pp_db = required - pathloss;                   % N by P by K
 [m, ip] = max(r.margin_pp_db, [], 2);
+% OUTPUT: the highest margin over the receive points (dB), grid points by reliabilities. Each is
+% single-entry
 r.margin_db = reshape(m, N, K);
 r.point_idx = reshape(ip, N, K);
 r.mode_code = prop_mode(sub2ind([N P], repmat((1:N).', 1, K), r.point_idx));

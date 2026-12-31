@@ -34,5 +34,6 @@ if ~(isfinite(grid_spacing) && grid_spacing > 0) || ~(isfinite(d_max_km) && d_ma
         ~(isfinite(opts.min_spacing_km) && opts.min_spacing_km > 0)
     error("p2p:SiteSpacing", "grid_spacing, steps_per_distance, and min_spacing_km must be finite and positive, and d_max_km finite and 0 or more.");
 end
+% EQ: spacing (km) = min(grid_spacing, max(min_spacing_km, d_max_km / steps_per_distance))
 spacing_km = min(grid_spacing, max(opts.min_spacing_km, d_max_km / opts.steps_per_distance));
 end

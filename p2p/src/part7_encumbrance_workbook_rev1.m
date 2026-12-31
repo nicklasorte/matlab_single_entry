@@ -147,6 +147,7 @@ end
 
 % ------------------------------------------------------------------------
 function o = one_set(zones, K, c, opts)
+% Every table for one zone type, reliability, and mitigation
 n = height(zones);
 [found, at] = ismember(extractBefore(zones.zone_id, strlength(zones.zone_id) - 1), K.study_link_id);
 if ~all(found)
@@ -157,12 +158,16 @@ geo = c.tracts(:, 1);
 pop = c.tracts(:, 4);
 tz = s5_tract_zone_rev1(zones.polygon, c.tracts(:, 2), c.tracts(:, 3));
 tract_by = tz;
+% BRANCH: tract_test "boundary" counts a tract that a zone overlaps. "center" counts a tract whose
+% centroid is in a zone
 if opts.tract_test == "boundary"
     tract_by = p7_touch_rev1(zones.polygon, c.tract_boundary, tz);
 end
+% BRANCH: ua_test "boundary" counts an urban area that a zone overlaps. "center" needs the centroid
+% of one of its tracts
 if opts.ua_test == "boundary"
     ua = c.ua_boundary;
-    ua_pop = 4;
+    ua_pop = 4;   % Column of the published 2020 population
     ua_by = p4_zone_overlap_rev1(zones.polygon, ua(:, 3)) > 0;
 else
     ua = c.ua;
@@ -170,6 +175,7 @@ else
     ua_by = p4_members_in_zone_rev1(ua, geo, pop, tz) > 0;
 end
 pea_by = p4_zone_overlap_rev1(zones.polygon, c.pea(:, 3)) > 0;
+% ASSUMPTION: a link encumbers an area when the zone of either of its receivers does
 tract_hit = double(tract_by) * link_zone > 0;                 % areas by links, from either receiver
 ua_hit = double(ua_by) * link_zone > 0;
 pea_hit = double(pea_by) * link_zone > 0;
@@ -208,6 +214,7 @@ o.summary = table(n, height(K), nnz(any(link_zone, 1)), nnz(o.links.peas > 0), h
 end
 
 function tf = ends(K, zones, side)
+% True for the links whose receiver at this end is in the table of zones
 tf = ismember(K.study_link_id + side, zones.zone_id);
 end
 
@@ -218,6 +225,7 @@ s = accumarray(at(found), value(found), [numel(number), 1]);
 end
 
 function T = add_shares(T, key, number, land, people)
+% Add the share of land and of people in a zone, 0 to 1
 [~, at] = ismember(T.(key), number);
 T.land_encumbered = full(land(at));
 T.people_encumbered = full(people(at));
@@ -242,12 +250,14 @@ T = table(n, gmf, id, n + full(sum(extra, 2)), more_gmf, more_id, VariableNames=
 end
 
 function [gmf, id] = joined(hit, txt, K)
+% "; "-joined GMF numbers and link IDs for each area
 [l, a] = find(hit.');
 gmf = p4_join_by_rev1(txt(l), a, size(hit, 1));
 id = p4_join_by_rev1(K.study_link_id(l), a, size(hit, 1));
 end
 
 function T = read_me(o, rev_folders, opts)
+% The Read me sheet: what each column means
 [~, name, ext] = fileparts(rev_folders);
 band = compose("%g-%g MHz", opts.band_mhz);
 T = [ ...
@@ -274,6 +284,7 @@ T = array2table([T; v, string(table2cell(s)).'], VariableNames=["item", "meaning
 end
 
 function s = tract_rule(opts)
+% The test for a census tract, in words
 s = "Encumbered when a zone holds the tract's centroid (the Census Bureau's internal point).";
 if opts.tract_test == "boundary"
     s = "Encumbered when a zone overlaps the tract at all (Census Bureau boundaries, 1:500,000), or holds its centroid. A tract that is all water has no boundary, so only its centroid counts.";
@@ -281,6 +292,7 @@ end
 end
 
 function s = ua_rule(opts)
+% The test for an urban area, in words
 s = "Encumbered when a zone holds the centroid of at least one of its tracts.";
 if opts.ua_test == "boundary"
     s = "Encumbered when a zone overlaps the urban area at all (Census Bureau boundaries, TIGER/Line 2023).";
@@ -288,6 +300,7 @@ end
 end
 
 function write_set(o)
+% Write the workbook and the CSV files, and replace those of an earlier run
 if ~isfolder(o.folder)
     mkdir(o.folder);
 end
@@ -329,6 +342,7 @@ p = string(f.getCanonicalPath());
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window
 if isempty(app) || isnumeric(app)
     disp(msg);
 else

@@ -17,6 +17,7 @@ arguments
     prop_mode (:, :) double
 end
 
+% ASSUMPTION: a loss of exactly 999 or 1000 dB is an error code, not a path loss
 pathloss(~isfinite(pathloss) | pathloss == 999 | pathloss == 1000) = 9999;
 pathloss(ismember(prop_mode(:, 1), [999 333]), :) = 9999;
 end

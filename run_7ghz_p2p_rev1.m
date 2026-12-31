@@ -345,6 +345,7 @@ end
 end
 
 function s = apply_overrides(s, args)
+% Replace the settings that the name-value pairs give
 if mod(numel(args), 2) ~= 0
     error("p2pRun:Settings", "Overrides come as name-value pairs.");
 end
@@ -362,6 +363,7 @@ end
 end
 
 function s = check_settings(s)
+% Check the settings, and fill in the folders left empty
 if s.workbook == "" || ~isfile(s.workbook)
     error("p2pRun:Settings", "Set workbook to the links workbook (.xlsx): %s", s.workbook);
 end
@@ -411,6 +413,7 @@ end
 end
 
 function check_matlab(s)
+% Stop when the release or a toolbox is missing
 if isMATLABReleaseOlderThan("R2025b")
     error("p2pRun:Matlab", "This pipeline needs MATLAB R2025b or later; this is %s.", version("-release"));
 end
@@ -532,6 +535,7 @@ r = gitclone(url, repo, RecurseSubmodules=true);
 end
 
 function notes = library_notes(info)
+% One line for each library whose main branch is newer than the commit in use
 notes = strings(0, 1);
 for k = 1:height(info)              % a few repos
     try
@@ -551,6 +555,7 @@ end
 
 % ------------------------------------------------------------------------
 function build_or_reuse_rev_folder(s, inputs)
+% Build the Rev folder, or reuse one that has the same inputs
 record = fullfile(s.rev_folder, "run_inputs.mat");
 if isfolder(s.rev_folder) && isfile(record)
     old = load(record, "run_inputs").run_inputs;
@@ -579,6 +584,7 @@ save(record, "run_inputs");          % last: a Rev folder without it is rebuilt
 end
 
 function file = write_run_record(s, info, pipeline_commit, wb_sha, inputs)
+% Write the settings and commits of this run to a file in the Rev folder
 names = ["matlab_release"; "computer"; "matlab_single_entry"; info.name; "workbook_file"; "workbook_sha256"; ...
     "rev_folder"; "locations"; "workers"; "tf_itm_dll"; "time"];
 [~, wb_name, wb_ext] = fileparts(s.workbook);
@@ -803,6 +809,7 @@ end
 end
 
 function [s, ref_file, wb_sha] = read_handoff(s)
+% Settings, workbook, and reference results from a handoff folder
 h = full_path(s.handoff_folder);
 settings_file = fullfile(h, "run_settings.csv");
 if ~isfile(settings_file)
@@ -886,6 +893,7 @@ end
 end
 
 function write_handoff(s, pipeline_commit, wb_sha, summary, step5, inputs)
+% Write the workbook, settings, and results that recreate this run
 h = full_path(s.make_handoff);
 if ~isfolder(h)
     mkdir(h);
@@ -982,6 +990,7 @@ end
 
 % ------------------------------------------------------------------------
 function p = full_path(p)
+% Absolute path, from the current folder when the path is relative
 p = string(p);
 if ~startsWith(p, filesep) && ~(ispc && ~isempty(regexp(p, "^[A-Za-z]:", "once")))
     p = fullfile(pwd, p);
@@ -990,6 +999,7 @@ p = strip(p, "right", filesep);
 end
 
 function h = file_sha256(file)
+% SHA-256 of the file, as hex
 fid = fopen(file, "r");
 if fid < 0
     error("p2pRun:Settings", "Can't read %s.", file);

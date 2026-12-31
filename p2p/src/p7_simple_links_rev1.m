@@ -88,6 +88,7 @@ T = table(L.study_link_id, L.gmf_number_a, L.gmf_number_b, L.b_transmit_mhz, L.a
 end
 
 function s = zone_at(simulated, circle, mhz, limit)
+% Whether the receiver has a zone, and the reason when it has none
 s = repmat("Yes", numel(simulated), 1);
 s(circle) = "Yes: 1 km circle only";
 s(~simulated) = "No: not in the run";
@@ -142,6 +143,7 @@ R = ["DRAFT//PRE-DECISIONAL. This file has GMF numbers, so keep it private.", ""
 end
 
 function s = commas(n)
+% A whole number with commas, as text
 s = string(regexprep(sprintf("%d", n), "(\d)(?=(\d{3})+$)", "$1,"));
 end
 
@@ -160,6 +162,7 @@ L = sortrows(L(any(n > 1, 2), :), ["PEAs", "Urban areas", "Census tracts", "Stud
 end
 
 function T = columns(s, name)
+% A table with one column for each part of a list too long for one cell
 T = array2table(s, VariableNames=[name, name + ", continued " + (1:size(s, 2) - 1)]);
 end
 
@@ -210,6 +213,7 @@ T = [T, table(A.links, gmf, id, VariableNames=["Links", "P2P links (GMF numbers)
 end
 
 function p = centroid(number, cells)
+% Centroid [lat lon] of each area, from column 5 of the census cell
 p = vertcat(cells{:, 5});
 if ~isequal(size(p), [size(cells, 1), 2])
     error("p2p:Part7Simple", "Column 5 of the census cell must have one [lat lon] centroid per area.");
@@ -218,12 +222,14 @@ p = p(find_row(number, cell2mat(cells(:, 2))), :);
 end
 
 function s = name_of(number, all_numbers, names)
+% Name of each area number
 s = strings(size(number));                                    % a tract outside every urban area stays blank
 k = ~isnan(number);
 s(k) = names(find_row(number(k), all_numbers));
 end
 
 function at = find_row(number, all_numbers)
+% Row of each area number, or stop when one is missing
 [found, at] = ismember(number, all_numbers);
 if ~all(found)
     error("p2p:Part7Simple", "%d area number(s) aren't in the census tables.", nnz(~found));

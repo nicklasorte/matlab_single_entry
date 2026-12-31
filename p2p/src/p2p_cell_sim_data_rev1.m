@@ -64,28 +64,31 @@ arguments
     workbook (1, 1) string {mustBeFile}
     opts.sheet (1, 1) string = "Revised Table for FCC"
     opts.tx_bw_mhz (1, 1) double = 275                % base stations on all of 7125-7400 MHz (Nick, 2026-12-21)
-    opts.tx_center_mhz (1, 1) double = 7262.5
+    opts.tx_center_mhz (1, 1) double = 7262.5   % Carrier center, the middle of 7125-7400 MHz (MHz)
     opts.cond_pwr_dbm (1, 1) double = 37.5 + 10*log10(275/100)   % 37.5 dBm per 100 MHz, same PSD
+    % Conducted limits for each transceiver: start MHz, end MHz, dBm/MHz. The last two rows overlap, and
+    % the later row wins, so -40 applies from 7430 MHz. TODO: state the rule that these limits come from
     opts.oobe_seg (:, 3) double = [7400 7420 -13; 7420 7440 -30; 7430 Inf -40]
-    opts.tx_eirp_dbm_mhz (1, 1) double = 42.5
+    opts.tx_eirp_dbm_mhz (1, 1) double = 42.5   % Base station EIRP density (dBm/MHz). TODO: source
     opts.fdr_dB double {mustBeScalarOrEmpty, mustBeFinite} = []
+    % Receiver selectivity: offset / receiver bandwidth, and the loss at each offset (dB). TODO: source
     opts.rx_if_norm (1, :) double = [210 180 150 120 90 60 30 18 15.1 15 0] / 30
     opts.rx_loss_db (1, :) double = [310 270 230 190 150 110 70 30 15 0.1 0]
-    opts.tx_slope_db_dec (1, 1) double = -60
-    opts.rx_slope_db_dec (1, 1) double = -80
-    opts.in_ratio_db (1, 1) double = -10
-    opts.noise_temp_k (1, 1) double = 293
-    opts.x_pol_db (1, 1) double = 2
-    opts.FreqMHz (1, 1) double = 7125
-    opts.reliability double = 50
-    opts.confidence (1, 1) double = 50
-    opts.Tpol (1, 1) double = 1
-    opts.tx_height_m (1, 1) double = 25
-    opts.mitigation_dB double = 0
-    opts.grid_spacing (1, 1) double = 1
+    opts.tx_slope_db_dec (1, 1) double = -60   % Past the last emission point (dB/decade). TODO: source
+    opts.rx_slope_db_dec (1, 1) double = -80   % Past the last selectivity point (dB/decade). TODO: source
+    opts.in_ratio_db (1, 1) double = -10   % Protection criterion, I/N (dB). TODO: source
+    opts.noise_temp_k (1, 1) double = 293   % Receiver noise temperature (K). TODO: source
+    opts.x_pol_db (1, 1) double = 2   % Polarization loss (dB), raises the threshold. TODO: source
+    opts.FreqMHz (1, 1) double = 7125   % Frequency for ITM and the antenna pattern (MHz), the low band edge
+    opts.reliability double = 50   % ITM reliability (percent)
+    opts.confidence (1, 1) double = 50   % ITM confidence (percent)
+    opts.Tpol (1, 1) double = 1   % ITM polarization: 0 horizontal, 1 vertical
+    opts.tx_height_m (1, 1) double = 25   % Base station antenna height above ground (m)
+    opts.mitigation_dB double = 0   % Mitigation subtracted from each margin (dB), one zone set for each value
+    opts.grid_spacing (1, 1) double = 1   % Largest distance between grid points (km)
     opts.sim_scale_factor (1, 1) double = 7   % Nick, 2026-12-22 (PLAN_sim_size.md)
-    opts.tf_clutter (1, 1) double = 0
-    opts.max_itm_dist_km (1, 1) double = 500
+    opts.tf_clutter (1, 1) double = 0   % 0 none, 1 P.2108 clutter, 3 P.2108 except rural
+    opts.max_itm_dist_km (1, 1) double = 500   % End of the area-mode distance table (km)
     opts.tf_itm_dll (1, 1) double {mustBeMember(opts.tf_itm_dll, [0 1])} = 0
     opts.antenna_pattern (1, 1) string {mustBeMember(opts.antenna_pattern, ["itu_antenna_f1245", "itu_antenna_f699", "fcc_101_115_cat_a", "ntia_5_3_5", "manufacturer_fb", "itu_antenna_appendix8_annex3"])} = "itu_antenna_f1245"   % Antenna_Pattern_Str for every site (PLAN_antenna_backlobe.md)
     opts.pattern_base (1, 1) string {mustBeMember(opts.pattern_base, ["itu_antenna_f1245", "itu_antenna_f699"])} = "itu_antenna_f1245"      % the pattern the FCC, NTIA, and F/B caps lower (Nick, 2026-12-22)
@@ -109,10 +112,14 @@ if opts.fb_table ~= ""
     sites = p2p_antenna_fb_join_rev1(sites, opts.fb_table);   % ant_fb_db, ant_fb_source
 end
 % 2. FDR against the base station OOBE mask, or one value for every site
+% BRANCH: fdr_dB empty (the default) calculates FDR for each receiver. A number gives every receiver
+% that FDR
 if isempty(opts.fdr_dB)
     [off, eirp] = oobe_eirp_mask_rev1(app, opts.tx_bw_mhz, opts.tx_center_mhz, opts.cond_pwr_dbm, opts.oobe_seg);
     [tx_off, tx_att] = fdr_mask_from_psd_rev1(off, eirp);
     freq_all = sites.rx_freq_all_mhz;
+    % BRANCH: freq_rule "lowest_fdr" (the default) tests every assigned frequency. "first" uses Original
+    % Freq1 only
     if opts.freq_rule == "first"
         freq_all = sites.rx_freq_mhz;
     end

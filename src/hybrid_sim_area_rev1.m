@@ -33,6 +33,8 @@ if area(buffer_poly) <= 0
     error("single_entry:HybridGrid", "base_buffer has no area.");
 end
 overlap = rmholes(intersect(buffer_poly, clip_poly));
+% BRANCH: the clip cuts the area in pieces: their convex hull. One piece: that piece. No overlap:
+% the whole buffer
 if overlap.NumRegions > 1
     sim_poly = convhull(overlap);
 elseif overlap.NumRegions == 1

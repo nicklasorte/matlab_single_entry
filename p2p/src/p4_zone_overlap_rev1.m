@@ -30,11 +30,14 @@ end
 [a, z] = find(B(:, 1) < X(:, 2).' & B(:, 2) > X(:, 1).' & B(:, 3) < X(:, 4).' & B(:, 4) > X(:, 3).');
 a = a(:);
 z = z(:);
+% ASSUMPTION: any overlap counts as an encumbrance, however small
 hit = reshape(overlaps(P(a), Z(z)), [], 1);
 a = a(hit);
 z = z(hit);
 part = reshape(area(intersect(P(a), Z(z))), [], 1);
 size_of = reshape(area(P), [], 1);
+% OUTPUT: overlap area / area of the shape, areas by zones. ASSUMPTION: both are in square degrees,
+% so the share is not exact over a large area
 share = sparse(a, z, max(part ./ size_of(a), realmin), numel(P), numel(Z));   % realmin keeps an overlap whose area rounds to 0
 end
 

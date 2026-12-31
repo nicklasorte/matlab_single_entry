@@ -63,6 +63,7 @@ for k = 1:numel(labels)
     p = z.(zone_type){row};
     if z.n_kept(row) == 0 || isempty(p)
         p = zeros(0, 2);
+        % ASSUMPTION: a receiver with no kept point gets a circle, 1 km in radius by default
         if opts.empty_radius_m > 0
             ll = matches(header, ["latitude", "longitude"]);
             if nnz(ll) ~= 2

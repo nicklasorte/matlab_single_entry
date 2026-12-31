@@ -29,6 +29,7 @@ h = lower(reshape(dec2hex(d(1:8)).', 1, []));
 end
 
 function add(md, v)
+% Add one value to the digest: its type, its size, then its content
 if (isnumeric(v) || islogical(v)) && isreal(v)
     put(md, 'd', [ndims(v), size(v)], double(v(:)));
 elseif ischar(v)
@@ -67,6 +68,7 @@ end
 end
 
 function put(md, tag, header, values)
+% Add a type tag, and then the numbers as bytes
 md.update(uint8(tag));
 md.update(typecast(double([header(:); values(:)]).', "uint8"));
 end

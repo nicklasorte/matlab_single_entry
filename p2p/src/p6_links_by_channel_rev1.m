@@ -59,6 +59,7 @@ end
 
 % ------------------------------------------------------------------------
 function [T, V] = by_channel(part4_folder, part6_folder, kind, top_n)
+% Links to move for each area and channel, most people first: all of them, and overlap only
 O = read(fullfile(part4_folder, kind + "_order.csv"));
 C = read(fullfile(part6_folder, kind + "_channels.csv"));
 if ~all(ismember(["links_to_clear", "links_to_clear_overlap"], string(C.Properties.VariableNames)))
@@ -84,12 +85,14 @@ T = [head, counts(C.links_to_clear)];
 V = [head, counts(C.links_to_clear_overlap)];
 
     function t = counts(v)
+        % One column of links for each channel, in the order of the areas
         m = reshape(v, channels, n).';                        % areas by channels
         t = array2table(m(at(by_people), :), VariableNames=names);
     end
 end
 
 function T = read(file)
+% Read a CSV file from Part 4 or 6
 if ~isfile(file)
     error("p2p:LinksByChannel", "No %s: run parts 4 and 6 first.", file);
 end
@@ -97,6 +100,7 @@ T = readtable(file, TextType="string", Delimiter=",");
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window
 if isempty(app) || isnumeric(app)
     disp(msg);
 else

@@ -50,6 +50,7 @@ h = string(lower(reshape(dec2hex(typecast(md.digest(), "uint8"), 2).', 1, [])));
 end
 
 function names = own_names(mode)
+% The functions that only this mode uses
 if mode == "grid"
     names = ["base_buffer_azi_multi_rev5"; "curvspace_app_rev2"; "grid_points_app_rev2"; "grid_points_hybrid_rev1"; ...
         "hybrid_crop_poly_rev1"; "hybrid_inside_area_rev1"; "hybrid_merge_points_rev1"; "hybrid_radial_azimuths_rev1"; ...

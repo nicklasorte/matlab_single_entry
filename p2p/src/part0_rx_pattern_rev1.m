@@ -99,6 +99,7 @@ rx_pattern = struct(requested=requested, used=requested, base=base, fallback=fal
 % The cap, if any: suppression edges (degrees) and values (dB below the main beam)
 edges = [];
 supp = [];
+% BRANCH: requested selects a suppression cap on the base pattern. The two ITU-R names have no cap
 switch requested
     case "fcc_101_115_cat_a"
         if gmax >= 38 || (isfinite(bw) && bw <= 2.2)      % 47 CFR 101.115(b)(1): beamwidth or gain
@@ -117,6 +118,7 @@ switch requested
         if from < 5 || from >= 180                        % the caps never touch angles under 5 degrees (red team RT-01)
             error("p2p:Part0Pattern", "fb_from_deg is %g degrees; it must be at least 5 and under 180.", from);
         end
+        % BRANCH: no front-to-back ratio in the row means no cap, so the base pattern applies
         if isnan(fb)
             rx_pattern.used = base;
             rx_pattern.fallback = true;
@@ -138,10 +140,12 @@ rx_pattern.back_gain_dbi = gain_phi(end);
 end
 
 function phi = fold(azimuth_deg, gs_azimuth)
+% Angle off the main beam (deg), 0 to 180
 phi = abs(mod(azimuth_deg - gs_azimuth + 180, 360) - 180);
 end
 
 function g = f1245(phi, gmax, f, d_m)
+% ITU-R F.1245 gain (dBi). A NaN diameter lets the library take D/lambda from the gain
 if isnan(d_m)
     g = antenna_f1245_rev1(phi, gmax, f);
 else
@@ -150,6 +154,7 @@ end
 end
 
 function g = f699(phi, gmax, f, d_m)
+% ITU-R F.699 gain (dBi). A NaN diameter lets the library take D/lambda from the gain
 if isnan(d_m)
     g = antenna_f699_rev1(phi, gmax, f);
 else
@@ -185,6 +190,7 @@ end
 end
 
 function v = text_value(row, header, name, default)
+% Text from the named column, or the default when the column is missing or blank
 idx = find(matches(string(header), name));
 if numel(idx) > 1
     error("p2p:Part0Pattern", "cell_sim_data has %d %s columns.", numel(idx), name);

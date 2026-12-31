@@ -55,6 +55,7 @@ end
 fdr_db = NaN(numel(rx_bw_mhz), 1);
 for bw = unique(rx_bw_mhz).'
     k = rx_bw_mhz == bw;
+    % The selectivity offsets are multiples of the bandwidth, so rx_if_norm * bw is in MHz
     o = struct("delta_f_mhz", delta_f_mhz(k), "tx_slope_db_dec", opts.tx_slope_db_dec, ...
         "rx_slope_db_dec", opts.rx_slope_db_dec);
     fdr_db(k) = fdr_sm337_vec_rev1(tx_off_mhz, tx_att_db, rx_if_norm * bw, rx_loss_db, o);

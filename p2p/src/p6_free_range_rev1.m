@@ -63,6 +63,7 @@ end
 
 % ------------------------------------------------------------------------
 function T = one_set(folder, range_mhz)
+% Count the free PEAs of one set, and write free_range_peas.csv
 P = readtable(fullfile(folder, "pea_channels.csv"), TextType="string", Delimiter=",");
 s = readtable(fullfile(folder, "summary.csv"), TextType="string", Delimiter=",");
 [id, first, g] = unique(P.pea_number);
@@ -114,6 +115,7 @@ T.set_folder = repmat(name, m, 1);
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window
 if isempty(app) || isnumeric(app)
     disp(msg);
 else

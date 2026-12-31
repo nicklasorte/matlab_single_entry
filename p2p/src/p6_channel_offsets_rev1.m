@@ -54,14 +54,18 @@ end
 
 each = p6_channel_fdr_rev1(app, edges_mhz, limits, R.rx_if_bw_mhz, freq, o, down_dB=opts.down_dB, band_mhz=opts.band_mhz);
 C = size(edges_mhz, 1);
+% ASSUMPTION: the lowest FDR over the assigned frequencies is the worst case for the receiver
 r.fdr_dB = reshape(min(each, [], 2, "omitnan"), [], C);
 width = diff(edges_mhz, 1, 2).';
+% EQ: offset (dB) = run EIRP - channel EIRP + channel FDR - run FDR. It lowers the margins of the
+% run to those of the channel
 offset = eirp - (o.tx_eirp_dbm_mhz + 10*log10(width)) + r.fdr_dB - R.fdr_dB;
 if any(offset < -0.01, "all")
     k = find(any(offset < -0.01, 2));
     error("p2p:Part6Inputs", "%d receiver(s) have a channel offset under 0 dB (lowest %.2f; the first hears %s MHz). The limits let more power through there than the run's mask, so its zone would pass the run's points.", ...
         numel(k), min(offset, [], "all"), strjoin(compose("%g", freq(k(1), isfinite(freq(k(1), :)))), " "));
 end
+% ASSUMPTION: an offset from -0.01 to 0 dB is rounding, and counts as 0 dB
 r.offset_dB = max(offset, 0);
 half = R.rx_if_bw_mhz/2;
 lo = reshape(edges_mhz(:, 1), 1, 1, []);

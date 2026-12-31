@@ -26,6 +26,7 @@ for s = ["A", "B"]
     txt = compose("%g", f);
     txt(isnan(f)) = "";
     K.(lower(s) + "_mhz") = strip(regexprep(join(txt, " ", 2), " +", " "));
+    % A frequency on either band edge counts as in the band
     K.(lower(s) + "_in_band") = any(f >= band(1) & f <= band(2), 2);
 end
 % A link whose ends (either way round) differ from another in its group

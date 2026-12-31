@@ -70,6 +70,7 @@ end
 end
 
 function show(h, s, num_failed)
+% Update the text and the length of the bar
 m = s.name + ": ";
 if s.detail ~= ""
     m = m + s.detail + ": ";
@@ -91,6 +92,7 @@ drawnow limitrate
 end
 
 function t = span(sec)
+% A time as text, in s, min, h, or days
 if sec < 60
     t = sprintf("%.0f s", sec);
 elseif sec < 3600

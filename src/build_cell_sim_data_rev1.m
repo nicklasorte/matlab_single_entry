@@ -171,6 +171,10 @@ for k = 1:n
         if bw <= 0 || temp_k <= 0
             error("single_entry:CellSimData", "%s: rx_if_bw_mhz and Noise_TempK must be positive.", lab);
         end
+        % EQ: threshold (dBm in the receiver bandwidth) = -138.7 + 10*log10(bw, MHz) + 10*log10(temp_k, K) +
+        % I/N + polarization loss + FDR - peak gain
+        % CHECK: -138.7 stands for thermal noise in 1 MHz at 1 K, but 10*log10(1.38e-23*1e6) + 30 is -138.60
+        % dBm. The threshold is 0.10 dB lower than that, so zones are slightly larger
         base = -138.7 + 10*log10(bw) + 10*log10(temp_k) + xpol + fdr - g;
         thr = base + in;
         if is_blank(thr2) && ~is_blank(in2)
@@ -218,11 +222,13 @@ end
 end
 
 function tf = is_blank(x)
+% True for [], a scalar NaN or missing value, and empty text
 tf = isempty(x) || (isscalar(x) && ((isnumeric(x) && isnan(x)) || ismissing(x))) ...
     || ((ischar(x) || isstring(x)) && strlength(string(x)) == 0);
 end
 
 function x = number(x, lab, name)
+% Return x when it is one finite number, and stop when it is not
 if ~(isnumeric(x) && isscalar(x) && isfinite(x))
     error("single_entry:CellSimData", "%s: %s must be one finite number.", lab, name);
 end
@@ -230,6 +236,7 @@ x = double(x);
 end
 
 function v = run_or_nan(run, name)
+% The value of a run input, or NaN when the run has none
 v = NaN;
 if isfield(run, name)
     v = run.(name);

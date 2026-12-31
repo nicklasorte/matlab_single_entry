@@ -113,6 +113,7 @@ T = addvars(T, (1:height(T)).', Before=1, NewVariableNames="day1_rank");
 end
 
 function T = read(file)
+% Read a CSV file from Part 4 or 6
 if ~isfile(file)
     error("p2p:OpenAreas", "No %s: run parts 4 and 6 first.", file);
 end
@@ -120,6 +121,7 @@ T = readtable(file, TextType="string", Delimiter=",");
 end
 
 function show(app, msg)
+% Show a message in the app, or in the Command Window
 if isempty(app) || isnumeric(app)
     disp(msg);
 else

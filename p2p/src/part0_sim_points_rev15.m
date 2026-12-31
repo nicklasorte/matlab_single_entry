@@ -288,6 +288,7 @@ end
 end
 
 function delete_if(file)
+% Delete the file when it exists
 if isfile(file)
     delete(file);
 end

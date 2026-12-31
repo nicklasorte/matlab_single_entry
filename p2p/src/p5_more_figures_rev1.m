@@ -256,10 +256,12 @@ files = files(:);
 end
 
 function f = page(sz)
+% A hidden white figure of the given size (pixels)
 f = figure(Visible="off", Color="w", Position=[50 50 sz], Theme="light");
 end
 
 function heading(ax, headline, sub)
+% Set the title and the subtitle
 title(ax, headline);
 subtitle(ax, sub);
 end
@@ -290,5 +292,6 @@ ylabel(ax, "In front of the antenna (km)")
 end
 
 function m = ramp()
+% Color map from white to dark red, 256 steps
 m = interp1([0 0.02 0.3 1], [1 1 1; 0.99 0.90 0.78; 0.90 0.45 0.10; 0.35 0.08 0.02], linspace(0, 1, 256));
 end

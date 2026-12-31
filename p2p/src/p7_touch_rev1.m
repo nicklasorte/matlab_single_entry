@@ -44,6 +44,7 @@ hit = known | sparse(a(yes), z(yes), true, numel(areas), numel(zones));
 end
 
 function [lo, hi] = boxes(c)
+% Lowest and highest latitude and longitude of each shape
 n = numel(c);
 lo = inf(n, 2);
 hi = -lo;

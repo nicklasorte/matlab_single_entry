@@ -53,12 +53,15 @@ arguments
 end
 C = numel(offset_db);
 if step_km == 1
+    % ASSUMPTION: distances are rounded up to a whole km, so a radial zone reaches up to 1 km past its
+    % last point
     d = ceil(deg2km(distance(rx(1), rx(2), bs(:, 1), bs(:, 2))));
 else
     d = step_km*ceil(distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"))/step_km - 1e-4);
 end
 a = azimuth(rx(1), rx(2), bs(:, 1), bs(:, 2));
 bin = 1 + mod([floor(a); ceil(a)], 360);                      % 360 degrees is 0
+% EQ: a grid point is in the zone when margin (dB) - offset (dB) is 0 or more
 keep = margin_db - offset_db >= 0;                            % points by offsets
 z.n_kept = sum(keep, 1);
 z.reach_km = max([d .* keep; zeros(1, C)], [], 1);
@@ -70,6 +73,8 @@ far = max(far, step_km);
 start = accumarray(bin, [d; d], [360 1], @min, Inf);          % where each direction's points begin
 
 long = far;
+% 57.3 is 180/pi: past 57.3 grid steps, radials that are 1 deg apart are a full step apart, so none
+% is thinned
 last = 57.3*grid_km + step_km;
 at = unique(start(start <= last)).';
 for s = at(2:end)                                             % lines that start at the first distance need no fill
@@ -77,6 +82,8 @@ for s = at(2:end)                                             % lines that start
     if isscalar(known)
         between = repmat(long(known, :), nnz(start == s), 1);
     else
+        % ASSUMPTION: a thinned direction takes its reach from its neighbors, by linear interpolation in
+        % log(distance)
         between = interp1([known - 360; known; known + 360], log(repmat(long(known, :), 3, 1)), find(start == s));
         between = exp(reshape(between, [], C));
     end

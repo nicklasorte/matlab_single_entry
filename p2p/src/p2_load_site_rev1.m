@@ -90,6 +90,7 @@ for k = 1:P                      % P receive points, each its own files
         if ~isequal(size(cl), [N K])
             error("p2p:Part2Inputs", "%s: receive point %d's clutter is %s, expected %d by %d.", label, k, mat2str(size(cl)), N, K);
         end
+        % EQ: total loss (dB) = path loss + clutter loss at the same reliability
         pl = pl + cl;            % P.2108 clutter, column by column (Nick, 2026-12-19)
     end
     pathloss(:, k, :) = reshape(pl, N, 1, K);
@@ -113,6 +114,7 @@ end
 end
 
 function v = load_digest(file, var, digest, label)
+% Load one variable, and stop when the file is not from the current Part 1 run
 S = load_struct(file, [var, "part1_digest"]);
 if ~isfield(S, "part1_digest") || string(S.part1_digest) ~= string(digest)
     [~, n] = fileparts(file);
@@ -122,10 +124,12 @@ v = S.(var);
 end
 
 function v = load_bounded(file, var)
+% Load one variable, with up to 10 tries, because another server can hold the file
 v = load_struct(file, var).(var);
 end
 
 function S = load_struct(file, vars)
+% Load the named variables, with up to 10 tries. Stops when the first one is not in the file
 names = cellstr(vars);
 for attempt = 1:10
     try

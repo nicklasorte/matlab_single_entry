@@ -57,6 +57,7 @@ full = all(isfinite(fold), 2);
 N.family = [];
 N.family_km = [];
 if nnz(full) >= 20 && size(unique(fold(full, :), "rows"), 1) >= 4
+    % RANDOM: the k-means starts, with a fixed seed, so the families repeat
     s = RandStream("mrg32k3a", Seed=1);
     g = kmeans(fold(full, :), 4, Replicates=20, MaxIter=500, Options=statset(Streams=s, UseSubstreams=false));
     [~, rank] = sort(accumarray(g, mean(fold(full, :), 2), [4 1], @mean));

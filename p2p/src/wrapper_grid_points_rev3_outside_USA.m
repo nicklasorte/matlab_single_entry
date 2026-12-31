@@ -33,10 +33,13 @@ arguments
 end
 gridpoints_filename = strcat(data_label1, '_grid_points_', num2str(sim_radius_km), 'km', num2str(grid_spacing), ...
     'km_', input_key(base_buffer, bs_height), '.mat');
+% CACHE: the file name holds a hash of the buffer and the height. Part 0 deletes the files before it
+% computes a site
 if persistent_var_exist_with_corruption(app, gridpoints_filename) == 2   % as rev2: a corrupt cache is redone
     grid_points = load_retry(gridpoints_filename, "grid_points");
     return
 end
+% SOURCE: ds_poly_us_cont_50km.mat, the outline of the lower 48 states with a 50 km buffer
 clip = load_retry("ds_poly_us_cont_50km.mat", "ds_poly_us_cont_50km");
 
 circle_poly = rmholes(polyshape(base_buffer(:, 2), base_buffer(:, 1)));
@@ -62,6 +65,7 @@ save_atomic(gridpoints_filename, grid_points);
 end
 
 function v = load_retry(file, var)
+% Load one variable, with up to 10 tries, because another server can hold the file
 for k = 1:10
     try
         v = load(file, var).(var);
@@ -76,6 +80,7 @@ end
 end
 
 function save_atomic(file, grid_points)
+% Write a temporary file and rename it, so no server reads a partial file
 tmp = [char(file) '.' char(java.util.UUID.randomUUID()) '.part.mat'];
 for k = 1:10
     try

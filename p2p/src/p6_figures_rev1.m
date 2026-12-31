@@ -81,6 +81,7 @@ clear closer closer2
 end
 
 function s = limit_text(name)
+% Plain-language name of the limit case, for the note under a figure
 s = "Limit case: " + name + ".";
 if name == "limits"
     s = "Limit outside a channel: absolute (dBm/MHz).";

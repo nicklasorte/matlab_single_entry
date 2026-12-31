@@ -59,6 +59,7 @@ if numel(margin_db) ~= size(bs, 1) || any(isnan(margin_db)) || ~isfinite(boresig
     error("p2p:Part5Inputs", "Each of the %d sim points needs a margin that isn't NaN (%d given), and the boresight must be finite.", ...
         size(bs, 1), numel(margin_db));
 end
+% EQ: a grid point exceeds the threshold when its margin (dB) is 0 or more
 exceeds = margin_db >= 0;
 [d, az] = distance(rx(1), rx(2), bs(:, 1), bs(:, 2), wgs84Ellipsoid("km"));
 off = mod(az - boresight_deg, 360);
@@ -80,7 +81,9 @@ if ~isempty(d)
     near = gap <= max_gap_km;
     m.state(near) = exceeds(k(near));
 end
+% ASSUMPTION: past the search reach, nothing exceeds
 m.state(cell_d > p2_nearest_reach_rev1(azi_table, cell_az)) = 0;
+% OUTPUT: exceeding area (square km), a count of 4 km cells
 m.area_km2 = nnz(m.state == 1) * g.cell_km^2;
 end
 

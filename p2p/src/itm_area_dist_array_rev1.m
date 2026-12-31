@@ -37,15 +37,15 @@ arguments
     rx_height_m (1, 1) double {mustBePositive}
     max_itm_dist_km (1, 1) double {mustBeGreaterThan(max_itm_dist_km, 1)}
     FreqMHz (1, 1) double {mustBePositive}
-    opts.delta_h_m (1, 1) double = 0
-    opts.climate (1, 1) double = 7
-    opts.tx_siting (1, 1) double = 1
-    opts.rx_siting (1, 1) double = 0
-    opts.epsilon (1, 1) double = 15
-    opts.sigma (1, 1) double = 0.005
-    opts.N_0 (1, 1) double = 301
+    opts.delta_h_m (1, 1) double = 0   % Terrain irregularity (m), 0 for smooth earth
+    opts.climate (1, 1) double = 7   % 7 is maritime temperate over sea
+    opts.tx_siting (1, 1) double = 1   % 1 is careful siting
+    opts.rx_siting (1, 1) double = 0   % 0 is random siting
+    opts.epsilon (1, 1) double = 15   % Relative permittivity of the ground
+    opts.sigma (1, 1) double = 0.005   % Ground conductivity (S/m)
+    opts.N_0 (1, 1) double = 301   % Surface refractivity (N-units)
     opts.polarization (1, 1) double = 1
-    opts.mdvar (1, 1) double = 2
+    opts.mdvar (1, 1) double = 2   % ITM mode of variability, 2 is mobile
     opts.confidence (1, 1) double = NaN
     opts.location (1, 1) double = NaN
 end
@@ -58,6 +58,8 @@ end
 if isnan(opts.location)
     opts.location = p;
 end
+% ASSUMPTION: smooth earth and one climate for every site. The table only sizes the grid, and Part 1
+% calculates the path loss that sets a zone
 loss = itm_area_rev1(tx_height_m, rx_height_m, d_km, opts.delta_h_m, FreqMHz, p, ...
     confidence=opts.confidence, location=opts.location, climate=opts.climate, tx_siting=opts.tx_siting, ...
     rx_siting=opts.rx_siting, epsilon=opts.epsilon, sigma=opts.sigma, N_0=opts.N_0, ...
@@ -65,5 +67,6 @@ loss = itm_area_rev1(tx_height_m, rx_height_m, d_km, opts.delta_h_m, FreqMHz, p,
 if any(~isfinite(loss))
     error("p2p:AreaTable", "Area-mode loss is not finite at %g km.", d_km(find(~isfinite(loss), 1)));
 end
+% OUTPUT: distance (km) and basic transmission loss (dB) at the lowest reliability of the run
 array_dist_pl = [d_km, loss(:)];
 end

@@ -18,6 +18,8 @@ gmf = fillmissing(gmf(:), "constant", "");
 none = cellfun(@isempty, regexp(cellstr(gmf), "\d", "once"));
 gmf(none) = "none " + find(none);                              % its own number each
 [~, ~, number] = unique(gmf);
+% ASSUMPTION: links that share a GMF number move together, and so do links joined through another
+% link
 G = graph([(1:n).'; (1:n).'], n + number, [], n + max([number; 0]));
 group = conncomp(G).';
 [~, ~, group] = unique(group(1:n), "stable");

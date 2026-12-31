@@ -56,6 +56,7 @@ arguments
 end
 z = struct(n_kept=0, max_knn_km=[], convex=[], radial=[], radial_unfilled=[], radial_filled=0, convex_from_radial=false, ...
     max_margin_db=[], buffer_exceeded_convex=false, buffer_exceeded_radial=false);
+% EQ: a grid point is in the zone when its margin (dB) - mitigation (dB) is 0 or more
 keep = (margin_db - miti_dB) >= 0;
 z.n_kept = nnz(keep);
 if z.n_kept == 0
@@ -86,6 +87,7 @@ else
         bare{p} = one.polygon_unfilled{1};
         z.radial_filled = z.radial_filled + one.filled;
     end
+    % ASSUMPTION: with several receive points, the radial zone is the convex hull of their radial zones
     all_pts = vertcat(parts{:});
     h = convhull(all_pts(:, 2), all_pts(:, 1));
     z.radial = all_pts(h, :);
@@ -97,6 +99,8 @@ end
 pts = [kept; rx];
 w = warning("off", "MATLAB:boundary:CollinearPoints");
 restore = onCleanup(@() warning(w));
+% ASSUMPTION: shrink factor 0 gives the convex hull, so the convex zone also holds points that do
+% not exceed
 b = boundary(pts(:, 2), pts(:, 1), 0);
 extent = max([range(pts(:, 1)), range(pts(:, 2))]);
 if numel(b) < 4 || polyarea(pts(b, 2), pts(b, 1)) <= 1e-9 * extent^2   % collinear points give area ~1e-26, not 0
@@ -107,6 +111,7 @@ else
 end
 clear restore
 
+% OUTPUT: the highest margin after mitigation, rounded to a whole dB
 z.max_margin_db = max(round(margin_db(keep) - miti_dB));
 
 check = buffer_polygon(rx, azi_table);
@@ -140,6 +145,7 @@ end
 end
 
 function tf = outside(zone, check)
+% True when part of the zone lies outside the polygon to check
 w = warning("off", "all");                              % polyshape repair messages
 restore = onCleanup(@() warning(w));
 % NumRegions, not isempty: isempty is false for a polyshape with no

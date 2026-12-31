@@ -13,5 +13,7 @@ md = java.security.MessageDigest.getInstance("SHA-256");
 md.update(unicode2native(char(java.util.UUID.randomUUID().toString()), "UTF-8"));
 b = typecast(md.digest(), "uint8");
 seed = double(typecast(b(1:4), "uint32"));
+% RANDOM: a new seed on every call. The stream sets the order of the work only, so results do not
+% depend on it
 s = RandStream("mt19937ar", Seed=mod(seed, 2^32 - 1));
 end

@@ -108,6 +108,8 @@ end
 rx = rx(1, :);
 sig_json = string(jsonencode(sig));
 p2p_trace_rev1(app, "chunk cache: " + n_rows + " rows");
+% CACHE: the folder name holds a hash of the settings (sig) and the receive point. Other settings
+% make another folder. Delete the pathloss_ folders to compute every path again
 folder = fullfile(cache_dir, "pathloss_" + extractBefore(sha256_hex(sig_json, rx), 13));
 if opts.cache_name ~= ""
     folder = folder + "_" + opts.cache_name;
@@ -183,6 +185,7 @@ if ~isempty(todo)
     counts = accumarray(chunk_of(~have), 1, [numel(chunk_idx) 1]);
     need = mat2cell(find(~have), counts);
     work = find(counts > 0);
+    % RANDOM: the order of the chunks only. It does not change a result
     order = reshape(work(randperm(process_rand_stream_rev1(), numel(work))), 1, []);
     wrote = false(numel(order), 1);
     skip = false(numel(order), 1);
@@ -341,11 +344,13 @@ end
 end
 
 function tf = is_corrupt_message(msg)
+% True when a load error or warning says that the file is damaged
 tf = contains(string(msg), ["corrupt" "Cannot read file" "Unable to read" "Unexpected end-of-file" ...
     "not a binary MAT-file"], IgnoreCase=true);
 end
 
 function deleted = delete_quietly(file)
+% Delete the file, and return true when it is gone
 deleted = false;
 try
     delete(file);
@@ -355,6 +360,7 @@ end
 end
 
 function h = sha256_hex(text, values)
+% SHA-256 of the text and then of the numbers, as hex
 md = java.security.MessageDigest.getInstance("SHA-256");
 md.update(unicode2native(char(text), "UTF-8"));
 md.update(typecast(double(values(:)).', "uint8"));
@@ -362,6 +368,7 @@ h = lower(string(reshape(dec2hex(typecast(md.digest(), "uint8"), 2).', 1, [])));
 end
 
 function lb_log(app, msg)
+% Show a message when an app is running
 if ~isempty(app) && isobject(app) && exist("disp_progress", "file") == 2
     disp_progress(app, char(msg));
 end

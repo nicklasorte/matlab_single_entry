@@ -137,6 +137,7 @@ files = files(:);
 end
 
 function f = page(sz)
+% A hidden white figure of the given size (pixels)
 f = figure(Visible="off", Color="w", Position=[50 50 sz], Theme="light");
 end
 

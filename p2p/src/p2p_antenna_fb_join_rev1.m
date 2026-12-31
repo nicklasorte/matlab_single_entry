@@ -60,6 +60,7 @@ site_key = upper(strtrim(string(sites.ant_model)));
 site_key(ismissing(site_key)) = "";
 [hit, loc] = ismember(site_key, key);
 hit = hit & site_key ~= "";
+% ASSUMPTION: a model that is not in the table gets the mean front-to-back ratio of the table (dB)
 sites.ant_fb_db = repmat(fb_mean, height(sites), 1);
 sites.ant_fb_db(hit) = fb.fb_db(loc(hit));
 sites.ant_fb_source = repmat("table_mean", height(sites), 1);

@@ -35,6 +35,7 @@ tract_zone = sparse(vertcat(rows{:}, zeros(0, 1)), vertcat(cols{:}, zeros(0, 1))
 end
 
 function mustBeEqualSize(a, b)
+% Stop when the two inputs have different lengths
 if numel(a) ~= numel(b)
     error("p2p:Step5Inputs", "lat and lon must have the same number of tracts.");
 end

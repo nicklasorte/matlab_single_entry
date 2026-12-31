@@ -141,6 +141,8 @@ end
 
 % Census, once per call
 census_file = opts.census_file;
+% SOURCE: 2020 Census tracts from census_2020_dataset (tiger2023). Columns 1 to 4: GEOID, latitude,
+% longitude, population
 if census_file == ""
     census_file = string(which("Cascade_new_full_census_2023_UA.mat"));
 end
@@ -152,6 +154,7 @@ p2p_trace_rev1(app, "census read: " + size(census, 1) + " tracts");
 census_sha = file_sha256(census_file);
 code_sha = code_sha256();
 
+% RANDOM: the order of the locations only. It does not change a result
 order = randperm(process_rand_stream_rev1(), numel(labels));
 p2p_trace_rev1(app, numel(labels) + " locations");
 status = repmat("failed", numel(labels), 1);
@@ -202,6 +205,7 @@ end
 % ------------------------------------------------------------------------
 function [status, n_zones, buffer_any, checks_any, boundary_any] = run_location(app, folder, label, sim_number, csd_rows, ...
     census, census_sha, code_sha, tf_recalc, opts)
+% Zones and population for one location: check Part 1, compute, save, then mark it done
 if ~isfolder(folder)
     error("p2p:Part2Inputs", "%s has a cell_sim_data row but no folder.", label);
 end
@@ -225,6 +229,8 @@ K = numel(rels);
 % 3. Digest; skip if every output carries it
 settings = struct(part1_digest=string(p1_record.digest), mitigation_dB=mitis, reliability=rels, ...
     tf_clutter=tf_clutter, method="part2_rev16", code_sha=code_sha, census_sha=census_sha);
+% CACHE: the digest covers the Part 1 digest, the settings, the code, and the census file. A
+% location whose three files carry it is skipped. tf_recalculate 1 computes it again
 digest = sha256_hex(jsonencode(settings), azi, rx_pts, bs);
 p2p_trace_rev1(app, label + ": path loss read");
 if tf_recalc == 0 && carries(marker, digest) && carries(cb_file, digest) && carries(zones_file, digest)
@@ -269,6 +275,8 @@ for ri = 1:K                     % K reliabilities by M mitigations, each a zone
             bc.status, bc.worst_ratio, {bc.bins}, z.radial_filled, {z.radial_unfilled}, pop_u};
     end
 end
+% OUTPUT: one row for each mitigation (dB) and reliability (percent), with the convex and radial
+% zones and the people in each
 zones = cell2table(vertcat(rows{:}), VariableNames=["mitigation_dB", "reliability", "n_kept", "max_knn_km", ...
     "max_margin_db", "convex", "radial", "convex_from_radial", "buffer_exceeded_convex", "buffer_exceeded_radial", ...
     "convex_simple", "convex_contains_rx", "radial_simple", "radial_contains_rx", "pop_convex", "pop_radial", ...
@@ -322,6 +330,7 @@ end
 
 % ------------------------------------------------------------------------
 function v = nan_if_empty(v)
+% NaN in place of an empty value
 if isempty(v)
     v = NaN;
 end
@@ -377,6 +386,7 @@ clear cleanup
 end
 
 function write_summary(file, summary)
+% Write the summary CSV to a temporary file and rename it
 tmp = file + ".part_" + string(java.util.UUID.randomUUID()) + ".csv";
 writetable(summary, tmp);
 move_atomic(tmp, file);
@@ -423,12 +433,14 @@ h = hex(md.digest());
 end
 
 function h = file_sha256(file)
+% SHA-256 of the file, as hex
 md = java.security.MessageDigest.getInstance("SHA-256");
 md.update(read_bytes(file));
 h = hex(md.digest());
 end
 
 function b = read_bytes(file)
+% Every byte of the file, as uint8
 fid = fopen(file, "r");
 if fid < 0
     error("p2p:Part2Load", "Can't read %s.", file);
@@ -438,6 +450,7 @@ b = fread(fid, Inf, "*uint8");
 end
 
 function h = sha256_hex(json, varargin)
+% SHA-256 of the text, and of the size and values of each array, as hex
 md = java.security.MessageDigest.getInstance("SHA-256");
 md.update(unicode2native(char(json), "UTF-8"));
 bytes = cellfun(@(v) typecast([size(v), reshape(double(v), 1, [])], "uint8"), varargin, UniformOutput=false);
@@ -446,14 +459,17 @@ h = hex(md.digest());
 end
 
 function h = hex(d)
+% Digest bytes as lowercase hex text
 h = lower(string(reshape(dec2hex(typecast(d, "uint8"), 2).', 1, [])));
 end
 
 function v = load_bounded(file, var)
+% Load one variable, with up to 10 tries, because another server can hold the file
 v = load_struct(file, var).(var);
 end
 
 function S = load_struct(file, vars)
+% Load the named variables, with up to 10 tries. Stops when the first one is not in the file
 names = cellstr(vars);
 for attempt = 1:10
     try
@@ -472,6 +488,7 @@ end
 end
 
 function save_atomic(file, S)
+% Write a temporary file and rename it, so no server reads a partial file
 [folder, name] = fileparts(file);
 for attempt = 1:10
     tmp = fullfile(folder, name + ".part_" + string(java.util.UUID.randomUUID()) + ".mat");
@@ -490,11 +507,13 @@ end
 end
 
 function move_atomic(src, dst)
+% Replace dst with src in one step
 java.nio.file.Files.move(java.io.File(char(src)).toPath(), java.io.File(char(dst)).toPath(), ...
     [java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE]);
 end
 
 function delete_if(file)
+% Delete the file when it exists
 if isfile(file)
     delete(file);
 end

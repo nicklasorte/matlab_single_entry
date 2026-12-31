@@ -32,6 +32,8 @@ end
 if numel(population) ~= m || numel(number) ~= m || numel(group) ~= n
     error("p2p:Part4Inputs", "hit is %d areas by %d links; the populations, numbers, or groups don't fit.", m, n);
 end
+% ASSUMPTION: areas clear in order of population, most people first. Equal populations go by area
+% number
 [~, area_row] = sortrows([-population, number]);
 rank_of = zeros(m, 1);
 rank_of(area_row) = 1:m;
@@ -43,6 +45,7 @@ links_to_clear = full(double(met) * full(sum(in_group, 1)).');
 
 [a, g] = find(met);
 first = accumarray(g(:), rank_of(a), [size(met, 2), 1], @min, NaN);
+% OUTPUT: each link moves for the first area in the order that its group meets
 link_rank = first(group);
 
 moved = link_rank(~isnan(link_rank));

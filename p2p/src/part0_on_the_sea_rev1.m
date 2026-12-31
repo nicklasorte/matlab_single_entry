@@ -40,6 +40,7 @@ if ~isequal(size(z), size(lat)) || any(~isfinite(z))
     error("agg:UeGrid", "The terrain has no elevation for %d handset(s), so they can't be told from the sea.", nnz(~isfinite(z)));
 end
 no_data = tile.source_code(:) == 0;
+% ASSUMPTION: a point with no elevation data, or at exactly 0 m, is in the sea
 sea = no_data | z == 0;
 below = z < 0 & ~sea;
 end

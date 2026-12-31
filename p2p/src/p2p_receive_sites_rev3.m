@@ -64,6 +64,8 @@ end
 
 ell = wgs84Ellipsoid("m");
 ids = string(links.("Study LINK ID"));
+% ASSUMPTION: each link is frequency-division duplex, so both ends receive, each on the frequency of
+% the other end
 parts = cell(2, 1);
 ends = ["A", "B"; "B", "A"];   % receive site, far site
 for k = 1:2
@@ -85,9 +87,12 @@ for k = 1:2
     t.ant_hor_beamwidth = links.(s + "_ANT_3DBBW");
     t.Ground_Elevation_m = links.(s + "_SITE_GND_HT");
     t.rx_bw_mhz = links.(s + "_RAD_BW");
+    % ASSUMPTION: the radio bandwidth in the workbook is also the receiver IF bandwidth (MHz)
     t.rx_if_bw_mhz = links.(s + "_RAD_BW");
     t.rx_freq_mhz = links.(o + "_Original Freq1");   % the far end transmits on it
     t.freq_mhz = t.rx_freq_mhz;
+    % EQ: main beam azimuth (deg from north) = the WGS84 bearing to the far end, not the azimuth in the
+    % workbook
     t.gs_azimuth = mod(azimuth(lat, lon, far_lat, far_lon, ell), 360);
     t.far_lat = far_lat;
     t.far_lon = far_lon;

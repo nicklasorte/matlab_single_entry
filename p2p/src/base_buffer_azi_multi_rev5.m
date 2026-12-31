@@ -39,6 +39,8 @@ buffer_km = ceil(max(azi_required_pathloss(:, 3)));
 buffer_filename = strcat(data_label1, '_base_buffer_', num2str(buffer_km), 'km_', ...
     input_key(azi_required_pathloss, base_protection_pts(:, 1:2)), '.mat');
 var_exist_buffer = persistent_var_exist_with_corruption(app, buffer_filename);
+% CACHE: the file name holds a hash of the azimuth table and the receive points, so another input
+% makes another file. Part 0 deletes the files before it computes a site
 if var_exist_buffer == 2
     base_buffer = retry_io(@() load(buffer_filename, 'base_buffer').base_buffer, "load " + buffer_filename);
     return
@@ -57,6 +59,8 @@ if num_pp_pts > 1
     [lat, lon] = track1(lat0, lon0, az_all, arc_all, [], 'degrees', 1);
     lat = lat(:); lon = lon(:);
     lon = unwrap_lon(lon, base_protection_pts(1, 2));   % RT-05: continuous across 180
+    % ASSUMPTION: with several receive points, the simulation area is the convex hull of the reach of
+    % all of them
     hull = convhull(lon, lat);
     base_buffer = [lat(hull), lon(hull)];
 else

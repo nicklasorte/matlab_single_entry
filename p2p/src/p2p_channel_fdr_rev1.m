@@ -46,6 +46,7 @@ for c = find(any(has, 1))        % one call per column (at most 4), so Original 
         abs(tx_center_mhz - freq_all_mhz(k, c)), tx_slope_db_dec=opts.tx_slope_db_dec, rx_slope_db_dec=opts.rx_slope_db_dec);
 end
 
+% ASSUMPTION: the lowest FDR over the assigned frequencies is the worst case for the receiver
 lowest = min(fdr_all, [], 2, "omitnan");
 [~, col] = max(fdr_all - lowest <= 0.01, [], 2);   % the first column within 0.01 dB of the lowest (NaN is false)
 k = sub2ind(size(fdr_all), (1:n).', col);

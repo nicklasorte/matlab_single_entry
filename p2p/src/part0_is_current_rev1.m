@@ -106,6 +106,7 @@ end
 end
 
 function h = saved_inputs_sha(saved)
+% The input hash in the saved file, or "" when it has none
 h = "";
 if isfield(saved, "ue_grid")
     h = string(saved.ue_grid.sha256);

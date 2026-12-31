@@ -155,5 +155,6 @@ k = "<LinearRing><coordinates>" + strjoin(compose("%.9f,%.9f,0", v), " ") + "</c
 end
 
 function t = xml_text(t)
+% Escape the three characters that XML reserves
 t = replace(string(t), ["&", "<", ">"], ["&amp;", "&lt;", "&gt;"]);
 end

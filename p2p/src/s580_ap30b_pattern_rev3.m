@@ -37,6 +37,7 @@ arguments
 end
 
 % One value for each dish
+% EQ: D/lambda = sqrt(10^(Gmax/10) / (efficiency * pi^2))
 d_lambda = sqrt(10.^(gmax_dbi/10) ./ (efficiency * pi^2));
 gmax_dbi = gmax_dbi + zeros(size(d_lambda));
 small = d_lambda < 50;
@@ -63,6 +64,7 @@ end
 phi_m = 20 * (1 ./ d_lambda) .* sqrt(gmax_dbi - g1);
 
 % Every angle of every dish: fill with the main lobe, then replace the rest
+% EQ: main lobe gain (dBi) = Gmax - 2.5e-3 * (D/lambda * phi)^2, with phi in deg
 g_dbi = gmax_dbi - 2.5e-3 * (d_lambda .* phi_deg).^2;
 sz = size(g_dbi);
 full = @(x) x + zeros(sz);
@@ -72,12 +74,16 @@ in_g1 = phi >= phi_m & phi < phi_r;
 g_dbi(in_g1) = x(in_g1);
 side = phi >= max(phi_m, phi_r) & phi < phi_b;
 back = phi >= max(phi_m, phi_b);
+% EQ: side lobes for D/lambda >= 50: 29 - 25*log10(phi) dBi up to 19.95 deg, then the smaller of
+% -3.5 and 32 - 25*log10(phi) dBi, and -10 dBi past phi_b
 s = side & ~small & phi <= 19.95;
 g_dbi(s) = 29 - 25*log10(phi(s));
 s = side & ~small & phi > 19.95;
 g_dbi(s) = min(-3.5, 32 - 25*log10(phi(s)));
 g_dbi(back & ~small) = -10;
 if any(small, "all")
+    % EQ: side lobes for D/lambda < 50: 52 - 10*log10(D/lambda) - 25*log10(phi) dBi, and 10 -
+    % 10*log10(D/lambda) dBi past phi_b
     x = full(10*log10(d_lambda));
     s = side & small;
     g_dbi(s) = 52 - x(s) - 25*log10(phi(s));

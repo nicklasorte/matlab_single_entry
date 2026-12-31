@@ -66,6 +66,7 @@ message(app, "Server status: couldn't write " + file + " after " + opts.tries + 
 end
 
 function message(app, msg)
+% Show a message in the app, or in the Command Window
 if exist("disp_progress", "file") == 2
     disp_progress(app, char(msg));
 else

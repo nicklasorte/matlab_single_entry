@@ -32,12 +32,15 @@ for k = find(any(hit, 2)).'                                   % each area has it
             break
         end
     end
+    % OUTPUT: share of the area inside at least one of its zones, 0 to 1. Overlapping zones count once
     share(k) = 1 - area(left) / area(P);
 end
 share(cellfun(@isempty, areas)) = NaN;
 end
 
 function p = equal_area(b)
+% EQ: x = longitude (deg), y = (180/pi)*sin(latitude). Equal areas on a sphere are equal in this
+% plane
 if isempty(b)
     p = polyshape;
 else

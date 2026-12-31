@@ -52,6 +52,7 @@ if size(azi_required_pathloss, 2) < 2 || size(base_protection_pts, 2) < 3
     error("p2p:ReachBound", "azi_required_pathloss needs [azimuth, loss] and base_protection_pts [lat lon height].");
 end
 s = sim_inputs;
+% ASSUMPTION: raised antennas on smooth earth stand in for terrain that raises either end
 heights_m = s.bound_height_factor * [s.tx_height_m, max(base_protection_pts(:, 3))];
 percentage = min([s.reliability(:); s.confidence(:)]);
 site = base_protection_pts(1, 1:2);
@@ -72,6 +73,7 @@ dist_km = unique([0.01:0.005:0.1, 0.1:0.01:1, 1:0.1:s.max_itm_dist_km, s.max_itm
 loss_db = itm_area_rev1(heights_m(1), heights_m(2), dist_km, 0, s.FreqMHz, percentage, ...
     confidence=percentage, location=percentage, climate=climate, N_0=N_0, ...
     polarization=s.Tpol, epsilon=25, sigma=0.02, mdvar=13, tx_siting=1, rx_siting=1, validity="off");
+% OUTPUT: the search limit at each azimuth (km). It is an estimate, not a physical bound
 bound_km = reach_bound_lookup_rev1(dist_km, loss_db, azi_required_pathloss(:, 2), s.bound_margin_db);
 
 info = struct(heights_m=heights_m, percentage=percentage, climate=climate, N_0=N_0, ...

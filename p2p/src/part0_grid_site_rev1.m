@@ -128,14 +128,18 @@ save_atomic_rev1(path_of("dpa_threshold"), struct(dpa_threshold=dpa_threshold, r
 save_atomic_rev1(path_of("custom_antenna_pattern"), struct(custom_antenna_pattern=custom_antenna_pattern));
 relative = custom_antenna_pattern;
 if ~tf_true_gain                               % the peak gain is already in the required path loss
+    % EQ: relative gain (dB) = gain - peak gain, 0 dB in the main beam
     relative(:, 2) = custom_antenna_pattern(:, 2) - max(custom_antenna_pattern(:, 2));
 end
 azi_required_pathloss = relative;
+% EQ: required path loss at each azimuth (dB) = required path loss in the main beam + relative gain
 azi_required_pathloss(:, 2) = required_pathloss + relative(:, 2);
 
 % 4. Reach on each azimuth
 need = azi_required_pathloss(:, 2);
 tf_table_reaches = ~isempty(array_dist_pl) && max(array_dist_pl(:, 2)) >= max(need);     % the loss column only
+% BRANCH: sizing_mode 0 (the default) is the area-mode distance times sim_scale_factor, 1 is a
+% smooth-earth bound, and 2 is one radius from the row
 switch sim_inputs.sizing_mode
     case 0
         if ~tf_table_reaches
@@ -143,6 +147,8 @@ switch sim_inputs.sizing_mode
                 label, max([array_dist_pl(:, 2:end); NaN]), max(need));
         end
         nn_idx = nearestpoint_app(app, need, array_dist_pl(:, 2), 'next');
+        % ASSUMPTION: terrain does not reach farther than sim_scale_factor times the smooth-earth area-mode
+        % distance. Part 2 checks this (p2_boundary_check_rev1)
         azi_required_pathloss(:, 3) = array_dist_pl(nn_idx, 1)*sim_inputs.sim_scale_factor;
     case 1
         if tf_table_reaches                    % N_0 samples out to five times the area-mode reach
@@ -174,6 +180,7 @@ if tf_table_reaches && sim_inputs.sizing_mode ~= 2
 else
     d_max_km = max(azi_required_pathloss(:, 3));
 end
+% BRANCH: tf_fspl_cut 1 ends each azimuth at the free-space distance
 if sim_inputs.tf_fspl_cut == 1
     azi_required_pathloss = part0_free_space_reach_rev1(azi_required_pathloss, FreqMHz, sim_inputs.fspl_allowance_db);
 end
@@ -189,6 +196,7 @@ base_buffer = base_buffer_azi_multi_rev5(app, azi_required_pathloss, data_label1
 [grid_points, layout] = part0_grid_points_rev2(app, data_label1, azi_required_pathloss, base_protection_pts, site_spacing.spacing_km, ...
     base_buffer, base_polygon, sim_inputs.tx_height_m, gs_azimuth, main_beam_halfwidth_deg=sim_inputs.main_beam_halfwidth_deg, min_dist_km=part0_min_dist_rev1(header, row));
 n = size(grid_points, 1);
+% ASSUMPTION: every transmitter has the full EIRP (dBm) toward the receiver, with no sector pattern
 sim_array_list_bs = [grid_points, repmat(sim_inputs.bs_eirp_reductions, n, 1), (1:n).'];    % lat, lon, height, EIRP, ID
 if ~isempty(opts.point_filter_fn)
     sim_array_list_bs = feval(opts.point_filter_fn, app, sim_array_list_bs, ...
@@ -276,6 +284,7 @@ pattern = [right; middle, repmat(-min_ant_loss, numel(middle), 1); left];
 end
 
 function v = column_value(label, header, row, name)
+% The cell of the named column. Stops when the header has none, or more than one
 k = find(header == name);
 if ~isscalar(k)
     error("p2p:Part0Data", "%s: cell_sim_data has %d %s columns, not 1.", label, numel(k), name);
@@ -284,6 +293,7 @@ v = row{k};
 end
 
 function plot_gain(tf_plot, label, x, y, x_label, name)
+% Save a figure of gain (dBi) against angle (deg), when tf_plot is 1
 if tf_plot ~= 1
     return
 end
@@ -298,6 +308,7 @@ saveas(f, char(label + "_" + name + ".png"))
 end
 
 function plot_grid(label, grid_points, pts, buffer, spacing_km)
+% Save a map of the grid points, the receiver, and the simulation area
 f = figure;
 tidy = onCleanup(@() close(f));
 geoscatter(grid_points(:, 1), grid_points(:, 2), 5, "r", "filled", DisplayName="Grid points")

@@ -125,6 +125,7 @@ end
 end
 
 function clone_with_retry(url, folder)
+% Clone a repo, with up to 3 tries
 n_try = 3;
 for t = 1:n_try
     try

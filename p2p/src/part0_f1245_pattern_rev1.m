@@ -60,6 +60,7 @@ custom_antenna_pattern = [azimuth_deg, gain];
 end
 
 function v = required_value(row, header, name)
+% The value of a column. Stops when it is blank
 v = optional_value(row, header, name);
 if isnan(v)
     error("p2p:Part0Pattern", "%s must be a finite number.", name);
@@ -67,6 +68,7 @@ end
 end
 
 function v = optional_value(row, header, name)
+% The value of a column, or NaN when the column is missing or blank
 idx = find(matches(string(header), name));
 if numel(idx) > 1
     error("p2p:Part0Pattern", "cell_sim_data has %d %s columns.", numel(idx), name);

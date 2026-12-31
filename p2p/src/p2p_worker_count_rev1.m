@@ -27,5 +27,6 @@ workers = max(1, min([requested, opts.cores, ram_workers]));
 end
 
 function b = physical_ram_bytes()
+% Installed memory (bytes)
 b = double(java.lang.management.ManagementFactory.getOperatingSystemMXBean().getTotalPhysicalMemorySize());
 end

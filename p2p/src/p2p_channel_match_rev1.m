@@ -72,6 +72,7 @@ channel_id(hit) = strtrim(t.channel_id(row(hit)));
 end
 
 function mustBeEqualLength(a, b)
+% Stop when the two inputs have different lengths
 if numel(a) ~= numel(b)
     error("p2p:ChannelTable", "freq_mhz and bw_mhz need one value for each receiver (%d and %d).", numel(a), numel(b));
 end

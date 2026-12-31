@@ -39,8 +39,10 @@ arguments
 end
 dish = zeros(size(gs_azimuth + gs_elevation + diameter_m + FreqMHz + efficiency)); %#ok<ELARLOG> 1-by-P after implicit expansion, on purpose
 zero = zeros(numel(azimuth_deg), numel(dish));
+% ASSUMPTION: every transmitter is on a flat horizon, at 0 deg elevation
 off_axis_deg = distance("gc", zero, azimuth_deg + zero, gs_elevation + zero, gs_azimuth + zero);
 lambda_m = 299792458./(FreqMHz*1e6);
+% EQ: peak gain (dBi) = 10*log10(efficiency * (pi * diameter_m / lambda_m)^2)
 gmax_dbi = (10*log10(efficiency.*(pi*diameter_m./lambda_m).^2) + 300) - 300 + dish;   % rounded as rev1 rounds it
 gain_dbi = s580_ap30b_pattern_rev3(off_axis_deg, gmax_dbi, efficiency);
 end

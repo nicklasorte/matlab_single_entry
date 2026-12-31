@@ -126,6 +126,8 @@ if size(azi_table, 2) >= 4
     limit = min(opts.edge_fraction * reach, reach - grid_spacing_km);
     ratio = d_near ./ reach;
 end
+% OUTPUT: true for a kept point near the edge of the search, where the zone could go on past the
+% last point
 bad = keep & ~cut & d_near > limit;
 
 % One row per bin: its kept point with the largest ratio

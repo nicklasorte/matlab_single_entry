@@ -50,6 +50,9 @@ arguments
     array (1, 1) struct = struct()
 end
 
+% SOURCE: calc_oobe_7ghz_rev1 (see the help). n_trx: transceivers. g_elem_dbi: element gain (dBi).
+% n_elem_sub: elements in a subarray. n_mn: subarrays in the array factor. rho_bp: offset /
+% bandwidth, correlation
 d = struct(n_trx=128, g_elem_dbi=6.4, n_elem_sub=6, n_mn=64, ...
     rho_bp=[0 1; 0.5 1; 1.0 0.125; 1.5 0.063; 2.5 0], df_max_factor=2.5);
 for name = string(fieldnames(d)).'
@@ -76,6 +79,7 @@ half = snap(tx_bw_mhz/2);
 seg_off = snap(oobe_seg(:, 1:2) - center_mhz);
 
 psd = NaN(size(off_mhz));
+% EQ: in-band PSD (dBm/MHz) = cond_pwr_dbm (dBm) + 10*log10(n_trx) - 10*log10(tx_bw_mhz)
 psd(off_mhz <= half) = cond_pwr_dbm + 10*log10(array.n_trx) - 10*log10(tx_bw_mhz);
 % Out of band: offsets by segments at once; where segments overlap, the
 % last matching row wins (max on the column number of each true entry)
@@ -93,7 +97,11 @@ if any(isnan(psd))
         f(find(isnan(psd), 1)), off_mhz(find(isnan(psd), 1)));
 end
 
+% ASSUMPTION: the correlation between transceivers falls with offset, so the array gain drops
+% outside the channel
 rho = interp1(array.rho_bp(:, 1), array.rho_bp(:, 2), off_mhz / tx_bw_mhz, "linear", 0);
+% EQ: gain (dBi) = element gain + 10*log10(n_elem_sub) + 10*log10(1 + rho*(n_mn - 1))
 gain = array.g_elem_dbi + 10*log10(array.n_elem_sub) + 10*log10(1 + rho*(array.n_mn - 1));
+% OUTPUT: boresight EIRP density (dBm/MHz) at each one-sided offset, before any mitigation
 eirp_dbm_mhz = psd + gain;
 end

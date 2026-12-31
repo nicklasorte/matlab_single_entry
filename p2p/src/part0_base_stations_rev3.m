@@ -109,6 +109,7 @@ part0_reset_part2_rev1(app, rev_folder, label);
 % Towers in range of any antenna, as the 9-column list
 pts = double(get("base_protection_pts"));
 near = towers;                                 % handsets: the grid is already the circle
+% BRANCH: tx_source base_stations takes the towers in range. ue_grid takes every handset of the grid
 if ~handsets
     near = part0_towers_in_range_rev1(app, towers, pts, get("sim_radius_km"));
 end
@@ -130,6 +131,7 @@ end
 if ~ismember(string(name), ["", "flat_gain", "itu_antenna_aperec015v01"])
     error("agg:Part0", "%s: Antenna_Pattern_Str %s isn't a pattern for towers or handsets. Use flat_gain or itu_antenna_aperec015v01.", label, string(name));
 end
+% BRANCH: a dish pattern, or one flat gain (rx_ant_gain_mb, dBi) in every direction
 if string(name) == "itu_antenna_aperec015v01"
     if any(header == "TF_Custom_Ant_Pattern") && ~isequal(double(get("TF_Custom_Ant_Pattern")), 1)
         error("agg:Part0", "%s: Antenna_Pattern_Str is a dish, but TF_Custom_Ant_Pattern isn't 1. For a flat gain, use flat_gain.", label);
@@ -144,9 +146,13 @@ if string(name) == "itu_antenna_aperec015v01"
     [pointing.dish_gain_dbi(:, aim), pointing.off_axis_deg(:, aim), gmax_dbi] = rx_horizon_gain_rev3(app, az, ...
         pointing.gs_azimuth(aim), pointing.gs_elevation(aim), get("ant_diamter_m"), get("FreqMHz"), get("ant_efficiency"));
     pointing.gmax_dbi = repmat(gmax_dbi(1), p, 1);
+    % ASSUMPTION: an antenna that tracks several satellites has, at each azimuth, the highest gain of its
+    % pointings (dBi)
     pointing.gain_dbi = max(pointing.dish_gain_dbi, [], 3);        % max skips the NaN of a satellite the antenna doesn't use
 end
 patterns = reshape(num2cell(reshape([repmat(az, 1, p); pointing.gain_dbi], numel(az), 2, p), [1 2]), 1, p);
+% OUTPUT: the highest gain of the antennas at each azimuth (dBi). The path calculation uses each
+% antenna's own pattern
 site_pattern = [az, max(pointing.gain_dbi, [], 2)];
 geometry = part0_tx_geometry_rev1(app, bs, pts, patterns, norm_aas_zero_elevation_data);
 if handsets && any(geometry.tx_gain_db ~= 0, "all")

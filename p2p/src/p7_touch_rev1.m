@@ -20,6 +20,7 @@ arguments
 end
 [lo, hi] = boxes(areas);
 [zlo, zhi] = boxes(zones);
+% Only pairs whose bounding boxes overlap get the polygon test
 near = lo(:, 1) < zhi(:, 1).' & hi(:, 1) > zlo(:, 1).' & lo(:, 2) < zhi(:, 2).' & hi(:, 2) > zlo(:, 2).';
 [a, z] = find(near & ~known);
 a = a(:);

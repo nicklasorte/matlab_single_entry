@@ -47,6 +47,7 @@ elseif ~isfile(file)
 end
 sha256 = file_sha256_rev1(file);
 pea = load(file, "cell_pea_census_data_2020").cell_pea_census_data_2020;
+% SOURCE: the outlines of the Partial Economic Areas in census_2020_dataset. 416 is the Gulf of Mexico
 line = pea([pea{:, 2}] ~= 416, 3);                 % [latitude longitude], NaN rows between parts
 box = cell2mat(cellfun(@(x) [min(x), max(x)], line, UniformOutput=false));     % south, west, north, east
 in_us = @(lat, lon) inside(line, box, lat, lon);

@@ -43,6 +43,7 @@ d_hi = ae(hi) - q;
 reach_km = re(hi);
 use_lo = d_lo < d_hi - 1e-9;
 reach_km(use_lo) = re(lo(use_lo));
+% A tie takes the longer reach
 tie = abs(d_lo - d_hi) <= 1e-9;
 reach_km(tie) = max(re(lo(tie)), re(hi(tie)));
 reach_km = reshape(reach_km, size(az));

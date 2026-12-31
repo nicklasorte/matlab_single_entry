@@ -24,6 +24,8 @@ arguments
     height_m double {mustBeFinite}
     sat_lon_deg double {mustBeInRange(sat_lon_deg, -180, 180)}
 end
+% ASSUMPTION: the satellite is over the equator, at its assigned longitude
+% TODO: the source of the orbit's radius, 42164.17 km, isn't stated
 geo_height_m = 42164.17e3 - 6378.137e3;     % geostationary radius less the WGS84 equatorial radius
 [az_deg, el_deg] = geodetic2aer(0, sat_lon_deg, geo_height_m, lat, lon, height_m, wgs84Ellipsoid("m"));
 if any(el_deg <= 0, "all")

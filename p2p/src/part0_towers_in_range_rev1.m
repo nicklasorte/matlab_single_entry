@@ -38,6 +38,7 @@ p = size(pts, 1);
 in = any(6300*pi/180*abs(towers.latitude - pts(:, 1).') <= sim_radius_km, 2);
 n = nnz(in);
 d = distance(repmat(pts(:, 1).', n, 1), repmat(pts(:, 2).', n, 1), repmat(towers.latitude(in), 1, p), repmat(towers.longitude(in), 1, p), wgs84Ellipsoid("km"));
+% OUTPUT: towers within the radius of at least one antenna (km, WGS84 ellipsoid)
 close = min(d, [], 2) <= sim_radius_km;
 in(in) = close;
 idx = find(in);

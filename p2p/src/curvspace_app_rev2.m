@@ -31,6 +31,8 @@ part = part(~gap);
 if isempty(p)
     error("p2p:Curvspace", "The polyline has no points.");
 end
+% ASSUMPTION: length is in the units of p. For [lat lon] in degrees, points are closer in km at high
+% latitude
 seg = vecnorm(diff(p, 1, 1), 2, 2);
 seg(diff(part) ~= 0) = 0;                    % no length across a gap
 keep = [true; seg > 0 | diff(part) ~= 0];    % keep each part's first vertex

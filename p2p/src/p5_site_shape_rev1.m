@@ -44,6 +44,13 @@ function m = p5_site_shape_rev1(rx, bs, margin_db, azi_table, boresight_deg)
 %
 %   DRAFT//PRE-DECISIONAL.
 
+arguments
+    rx {mustBeNumeric, mustHoldLatLon(rx)} = zeros(0, 2)         % degrees
+    bs {mustBeNumeric, mustHoldLatLon(bs)} = zeros(0, 2)         % degrees
+    margin_db {mustBeNumericOrLogical} = []                      % dB
+    azi_table {mustBeNumeric} = []
+    boresight_deg {mustBeNumeric} = []                           % degrees
+end
 persistent g
 if isempty(g)
     [x, y] = meshgrid(-400:4:400);
@@ -90,4 +97,10 @@ end
 function v = window_max(by_deg, center, half)
 % max leaves out NaN (azimuths with no points) and gives NaN when all are
 v = max(by_deg(mod(center + (-half:half), 360) + 1));
+end
+
+function mustHoldLatLon(p)
+if ~isempty(p) && (size(p, 2) < 2 || any(~isfinite(p(:, 1:2)), "all") || any(abs(p(:, 1)) > 90))
+    error("p2p:Part5Inputs", "Expected rows of [lat lon] in degrees, latitude first.");
+end
 end

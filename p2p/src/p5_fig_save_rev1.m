@@ -4,6 +4,14 @@ function file = p5_fig_save_rev1(f, folder, name, note)
 %   Built-ins: annotation, exportgraphics.
 %
 %   DRAFT//PRE-DECISIONAL.
+
+arguments
+    f (1, 1) matlab.ui.Figure
+    folder (1, 1) string {mustBeFolder}
+    name (1, 1) string {mustBeNonzeroLengthText}
+    note (1, 1) string
+end
+
 annotation(f, "textbox", [0 0 1 0.035], String=strip("DRAFT//PRE-DECISIONAL. " + note), EdgeColor="none", ...
     FontSize=8, Color=[0.3 0.3 0.3], HorizontalAlignment="center");
 file = fullfile(folder, name + ".png");

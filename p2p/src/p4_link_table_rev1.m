@@ -10,6 +10,10 @@ function K = p4_link_table_rev1(links, band)
 %
 %   DRAFT//PRE-DECISIONAL.
 
+arguments
+    links table
+    band (1, 2) double {mustBeFinite, mustRise(band)}      % MHz: low, high
+end
 cols = ["Study LINK ID", "A_SITE_Serial Number", "B_SITE_Serial Number", "A_LAT_WGS84", "A_LON_WGS84", "B_LAT_WGS84", "B_LON_WGS84"];
 have = string(links.Properties.VariableNames);
 if ~all(ismember(cols, have))
@@ -49,4 +53,10 @@ end
 function tf = has_number(s)
 % A GMF serial has a digit; "", "N/A", and the like don't
 tf = ~cellfun(@isempty, regexp(cellstr(s), "\d", "once"));
+end
+
+function mustRise(band)
+if band(1) > band(2)
+    error("p2p:Part4Inputs", "The band has to be [low high] MHz. Got [%g %g].", band(1), band(2));
+end
 end

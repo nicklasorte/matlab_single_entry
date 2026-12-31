@@ -11,6 +11,14 @@ function files = p6_figures_rev1(folder, q, pea, edges)
 %   Built-ins: imagesc, geoplot with geopolyshape, geobasemap, exportgraphics.
 %
 %   DRAFT//PRE-DECISIONAL.
+
+arguments
+    folder (1, 1) string {mustBeFolder}
+    q (1, 1) struct
+    pea cell
+    edges {mustBeNumeric, mustBeFinite, mustHaveTwoColumns(edges)}      % MHz
+end
+
 T = q.pea_free_spectrum;                                      % already most populated first
 C = size(edges, 1);
 files = strings(1, 2);
@@ -87,5 +95,11 @@ if name == "limits"
     s = "Limit outside a channel: absolute (dBm/MHz).";
 elseif startsWith(name, "down_")
     s = "Outside a channel: " + extractBetween(name, "down_", "dB") + " dB down in the band.";
+end
+end
+
+function mustHaveTwoColumns(edges)
+if size(edges, 2) ~= 2
+    error("p2p:Part6Inputs", "edges needs two columns, the low and high edge of each channel. Got %d.", size(edges, 2));
 end
 end

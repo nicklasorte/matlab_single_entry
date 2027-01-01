@@ -170,6 +170,21 @@ combination of settings:
 - **`summary.csv`:** people outside every zone, as a count and a percentage.
 - **`clearing_lists.xlsx`:** the lists to read, in one workbook.
 
+To map one receiver's zone over the PEAs and urban areas that it overlaps, name the receiver
+and a part 4 subfolder. The map uses part 4's saved results and the saved zone, so no path loss or
+zone is recalculated:
+
+```matlab
+out = p4_zone_map_rev1("Rev1_part4/radial_50pct_0dB", "EXAMPLE1_A");
+```
+
+Leave out the receiver to map the zone over the most urban areas. In the runner, set
+`zone_maps` to `"most"` or to a list of receivers. The PNG shows the zone in red, the PEAs as
+tints, and the urban areas in blue, with a numbered key of the share and number of each area's
+people in the zone. People are counted at tract centers for PEAs and at block points for urban areas, as in
+part 7. An area that the zone only touches can have 0%. The map shows a real receiver's location,
+so keep it private.
+
 A zone meets an urban area when it overlaps the area's boundary (`ua_test="boundary"`,
 the runner's setting), or when it holds the centroid of at least one of its
 census tracts. It meets a PEA when it overlaps the PEA's area at all. Both ends

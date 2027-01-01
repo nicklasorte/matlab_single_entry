@@ -108,6 +108,15 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             end
         end
 
+        function f = part4_folder(tc)
+            % Part 4's results for the made-up zones, urban areas by boundary
+            z = tc.zone_list();
+            r = tc.rev(7, z, z.label);
+            c = tc.census(); %#ok<NASGU>
+            [~] = evalc("o = part4_clearing_lists_rev1([], r, tc.links(), zone_type=""radial"", reliability=50, mitigation_dB=0, census=c, ua_test=""boundary"");");
+            f = o.folder;
+        end
+
         function o = lists(tc, folders)
             [~] = evalc("o = part4_clearing_lists_rev1([], folders, tc.links(), zone_type=""radial"", reliability=50, mitigation_dB=0, census=tc.census());");
         end
@@ -182,6 +191,47 @@ classdef test_part4_rev1 < matlab.unittest.TestCase
             tc.verifyError(@() p4_urban_areas_rev1(z(1), c, tz, "center"), "p2p:UrbanAreas");
             c.ua_boundary(1, :) = [];                       % Ua A has a tract and no boundary
             tc.verifyError(@() p4_urban_areas_rev1(z, c, tz, "boundary"), "p2p:UrbanAreas");
+        end
+
+        function zone_map(tc)
+            % L1_B (9,9.5) 1 is over PEAs 1 and 2. It holds the center of T2, with 300 of Pea A's 900
+            % people, 33.3%, and no center in Pea B, 0 of 1000. Land: Pea A is lat 8-10, lon 8.5-10 =
+            % 3 of 100 square degrees, 3%; Pea B is lon 10-10.5, 1%.
+            % Ua B has all 700 people at (9,9), in the zone: 100%. Land: 1.5 of its 2 degrees of
+            % longitude, 75%
+            f = tc.part4_folder();
+            o = p4_zone_map_rev1(f, "L1_B", basemap="none", census=tc.census());
+            tc.verifyEqual(o.zone_id, "L1_B");
+            tc.verifyEqual(o.peas.name, ["Pea A"; "Pea B"]);
+            tc.verifyEqual(o.peas.people_in_zone, [300; 0]);
+            tc.verifyEqual(o.peas.percent_of_people_in_zone, [100/3; 0], AbsTol=1e-9);
+            tc.verifyEqual(o.peas.percent_of_land_in_zone, [3; 1], AbsTol=1e-6);
+            tc.verifyEqual(o.urban_areas.name, "Ua B");
+            tc.verifyEqual(o.urban_areas.people_in_zone, 700);
+            tc.verifyEqual(o.urban_areas.percent_of_people_in_zone, 100);
+            tc.verifyEqual(o.urban_areas.percent_of_land_in_zone, 75, AbsTol=1e-6);
+            tc.verifyEqual(o.file, fullfile(f, "zone_map_L1_B.png"));
+            % The key beside the map has 8 rows of text: receiver, settings, heading, 2 PEAs, whole zone, heading, 1 urban area
+            i = imread(o.file);
+            dark = any(min(i(round(end*0.12):end, round(end*0.65):end, :), [], 3) < 120, 2);
+            tc.verifyGreaterThanOrEqual(nnz(diff([false; dark]) == 1), 8);   % rows on top of each other leave 1 or 2; a swatch's outline can add one
+            % Most urban areas: L1_A, L1_B, L2_A, and L3_A tie at 1; L1_B has the most PEAs, 2
+            for id = ["", "most"]
+                tc.verifyEqual(p4_zone_map_rev1(f, id, basemap="none", census=tc.census(), out_folder=tc.Tmp + "/maps").zone_id, "L1_B");
+            end
+            tc.verifyTrue(isfile(fullfile(tc.Tmp, "maps", "zone_map_L1_B.png")));
+            % L5_A is over one PEA and no urban area
+            o = p4_zone_map_rev1(f, "L5_A", basemap="none", census=tc.census());
+            tc.verifyEqual([height(o.peas), height(o.urban_areas)], [1 0]);
+        end
+
+        function zone_map_stops(tc)
+            f = tc.part4_folder();
+            go = @(id, varargin) p4_zone_map_rev1(f, id, "basemap", "none", "census", tc.census(), varargin{:});
+            tc.verifyError(@() go("L9_A"), "p2p:ZoneMap");   % not in the run
+            tc.verifyError(@() go("L6_A"), "p2p:ZoneMap");   % over no PEA or urban area
+            tc.verifyError(@() go("L1_A", "rev_folder", tc.Tmp), "p2p:ZoneMap");   % not a Rev folder
+            tc.verifyError(@() p4_zone_map_rev1(tc.Tmp, "L1_A"), "p2p:ZoneMap");   % not a part 4 folder
         end
 
         function moves_list(tc)

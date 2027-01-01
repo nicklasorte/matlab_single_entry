@@ -30,7 +30,8 @@ function result = run_7ghz_p2p_rev1(varargin)
 %        part4_mitigation_dB are set: part 4 (part4_clearing_lists_rev1), the
 %        links to move to clear each urban area and PEA, most people first, and
 %        the PEAs with no zone, in part4_folder (default
-%        <rev_folder>_part4).
+%        <rev_folder>_part4). With zone_maps, also a map of each receiver named there
+%        over the PEAs and urban areas it overlaps (p4_zone_map_rev1).
 %    10. Optional, when tf_part5 is true: part 5 (part5_zone_visuals_rev1),
 %        which stacks every zone with its main beam to north, compares front
 %        and back distances, and lists receivers to check, in part5_folder
@@ -108,6 +109,7 @@ s.part4_reliability   = [];             % percent, for example 50
 s.part4_mitigation_dB = [];             % dB, for example 0
 s.part4_folder        = "";             % "" puts the lists in <rev_folder>_part4
 s.part4_ua_test       = "boundary";     % as part7_ua_test. A PEA always counts by its boundary
+s.zone_maps           = [];             % receivers to map over the PEAs and urban areas they overlap, for example "most" (the zone over the most urban areas) or ["EXAMPLE1_A" "EXAMPLE2_B"]. It needs part 4
 % Part 5 (optional): stacked zones, front and back distances, and error checks
 s.tf_part5            = false;
 s.part5_folder        = "";             % "" puts the results in <rev_folder>_part5
@@ -259,6 +261,11 @@ if ~isempty(s.part4_zone_type)
             reliability=s.part4_reliability, mitigation_dB=s.part4_mitigation_dB, out_folder=s.part4_folder, ua_test=s.part4_ua_test);
         result.part4 = vertcat(out.summary);
         fprintf("Clearing lists: %s\n", s.part4_folder);
+        for o = out(:).'
+            for id = reshape(string(s.zone_maps), 1, [])
+                fprintf("Zone map: %s\n", p4_zone_map_rev1(o.folder, id).file);
+            end
+        end
     catch err
         result.notes(end + 1, 1) = "Part 4 failed: " + err.message;
         warning("p2pRun:Part4", "Part 4 failed; the results above are complete. %s", err.message);
@@ -388,6 +395,9 @@ s = check_zone_settings(s, "part4", "Part 4");
 s = check_zone_settings(s, "part7", "Part 7");
 if ~all(ismember([s.part4_ua_test, s.part6_ua_test, s.part7_ua_test, s.part7_tract_test], ["boundary", "center"]))
     error("p2pRun:Settings", "part4_ua_test, part6_ua_test, part7_ua_test, and part7_tract_test must be ""boundary"" or ""center"".");
+end
+if ~isempty(s.zone_maps) && isempty(s.part4_zone_type)
+    error("p2pRun:Settings", "zone_maps needs part 4: set part4_zone_type, part4_reliability, and part4_mitigation_dB.");
 end
 s = check_kml(s);
 s = check_part6(s);
@@ -937,7 +947,7 @@ end
 function names = optional_settings()
 % Settings of the steps after part 2 that a handoff carries
 names = ["step5_zone_type", "step5_reliability", "step5_mitigation_dB", "kml_reliability", "kml_mitigation_dB", ...
-    "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "part4_ua_test", "tf_part5", ...
+    "part4_zone_type", "part4_reliability", "part4_mitigation_dB", "part4_ua_test", "zone_maps", "tf_part5", ...
     "part6_reliability", "part6_mitigation_dB", "part6_zone_type", "part6_channels_mhz", "part6_step_mhz", "part6_limits", "part6_compare_dB", "part6_range_mhz", "part6_ua_test", ...
     "part7_zone_type", "part7_reliability", "part7_mitigation_dB", "part7_ua_test", "part7_tract_test"];
 end

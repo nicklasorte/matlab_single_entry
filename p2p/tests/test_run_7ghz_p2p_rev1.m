@@ -123,6 +123,37 @@ classdef test_run_7ghz_p2p_rev1 < matlab.unittest.TestCase
                 "code_folder", code), "p2pRun:Pipeline");
         end
 
+        function submodules_move_to_the_pipelines_commits(tc)
+            % matlab_itm two commits back, as after an update of its commit,
+            % and itu_p2108 missing. The next run puts both right (R2025b has
+            % no updateSubmodules, which the runner called before 2027-01-01)
+            try
+                webread("https://api.github.com/repos/nicklasorte/matlab_single_entry");
+            catch
+                tc.assumeFail("no network");
+            end
+            code = fullfile(tc.Tmp, "code");
+            wb = tc.workbook(fullfile(tc.Tmp, "wb"));
+            run = @() tc.run_runner("workbook", wb, "rev_folder", fullfile(tc.Tmp, "Rev1"), "stop_after", "code", "code_folder", code, ...
+                "pipeline_url", "https://github.com/nicklasorte/matlab_single_entry.git", "pipeline_ref", "main");
+            run();
+            ext = fullfile(code, "matlab_single_entry", "ext");
+            itm = gitrepo(fullfile(ext, "matlab_itm"));
+            want = [string(itm.LastCommit.ID), test_run_7ghz_p2p_rev1.head(fullfile(ext, "itu_p2108"))];
+            older = string(log(itm).Properties.RowNames{3});
+            createBranch(itm, "older", StartPoint=older);
+            switchBranch(itm, "older");
+            tc.assertEqual(test_run_7ghz_p2p_rev1.head(fullfile(ext, "matlab_itm")), older);
+            rmdir(fullfile(ext, "itu_p2108"), "s");
+            mkdir(fullfile(ext, "itu_p2108"));
+            run();
+            tc.verifyEqual([test_run_7ghz_p2p_rev1.head(fullfile(ext, "matlab_itm")), test_run_7ghz_p2p_rev1.head(fullfile(ext, "itu_p2108"))], want);
+            f = fullfile(ext, "matlab_itm", "itm_pathloss_rev1.m");
+            writelines("% local edit", f, WriteMode="append");
+            tc.verifyError(run, "p2pRun:Pipeline");          % an edit is never thrown away
+            tc.verifySubstring(fileread(f), "% local edit");
+        end
+
         function newer_code_reported_and_main_moves(tc)
             % A local remote one commit ahead of the commit under test
             remote = fullfile(tc.Tmp, "remote");

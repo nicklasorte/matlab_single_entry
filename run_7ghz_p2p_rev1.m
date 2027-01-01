@@ -461,7 +461,9 @@ if ~isfolder(fullfile(repo, ".git"))
 end
 r = gitrepo(repo);
 r = fetch_or_reclone(r, s.pipeline_url, repo);
-if ~isempty(r.ModifiedFiles)
+own = replace(string(r.ModifiedFiles), "\", "/");
+own(endsWith(own, "/" + submodule_list(repo))) = [];    % a submodule at another commit is listed too: update_submodules moves it
+if ~isempty(own)
     error("p2pRun:Pipeline", "%s has changes of its own; move or delete that folder and run again.", repo);
 end
 newest = remote_main(r);
@@ -487,7 +489,7 @@ r = gitrepo(repo);
 if ref ~= "main" && ~startsWith(r.LastCommit.ID, ref)
     error("p2pRun:Pipeline", "The pipeline code is at %s, not %s.", extractBefore(r.LastCommit.ID, 8), ref);
 end
-update_submodules(repo);
+update_submodules(repo, s.pipeline_url, string(r.LastCommit.ID));
 commit = string(r.LastCommit.ID);
 fprintf("Pipeline code: %s\n", extractBefore(commit, 8));
 if newest ~= "" && newest ~= commit
@@ -517,17 +519,77 @@ catch
 end
 end
 
-function update_submodules(repo)
-% Submodules (ext/matlab_itm, ext/FDR_itu_337) must be present
+function update_submodules(repo, url, commit)
+% Every submodule (ext/matlab_itm, ext/FDR_itu_337, ...) present, and at the
+% commit that this pipeline commit names. gitclone gets them on the first
+% download only. R2025b has no function that updates them, so GitHub's public
+% API gives the commit, and only for a submodule that needs work.
+[sub, sub_url] = submodule_list(repo);
+changed = replace(string(gitrepo(repo).ModifiedFiles), "\", "/");
+github = "https://github.com/";
+for k = 1:numel(sub)                % a few submodules
+    folder = fullfile(repo, sub(k));
+    git = fullfile(folder, ".git");
+    here = isfile(git) || isfolder(git);
+    if here && ~any(endsWith(changed, "/" + sub(k)))
+        continue                    % at its commit, with no changes
+    end
+    if ~startsWith(url, github)
+        if here
+            continue                % a copy that isn't on GitHub: leave the submodule as it is
+        end
+        error("p2pRun:Pipeline", "%s is missing. Delete %s and run again.", folder, repo);
+    end
+    try
+        api = "https://api.github.com/repos/" + erase(extractAfter(url, github), ".git" + lineBoundary("end")) + "/contents/" + sub(k) + "?ref=" + commit;
+        want = string(webread(api).sha);
+        if ~here
+            fprintf("Downloading %s\n", sub(k));
+            gitclone(sub_url(k), folder, RecurseSubmodules=true);
+        end
+        move_submodule(folder, want);
+    catch err
+        error("p2pRun:Pipeline", "Couldn't get %s at the commit that the pipeline uses: %s Delete %s and run again.", sub(k), err.message, repo);
+    end
+end
 need = [fullfile(repo, "ext", "matlab_itm", "itm_pathloss_rev1.m"), fullfile(repo, "ext", "FDR_itu_337", "src", "fdr_sm337_vec_rev1.m")];
-if all(isfile(need))
+if ~all(isfile(need))
+    error("p2pRun:Pipeline", "%s is incomplete (a submodule's files are missing). Delete that folder and run again.", repo);
+end
+end
+
+function move_submodule(folder, want)
+% One submodule to a commit. It stops when the submodule has changes of its own
+r = gitrepo(folder);
+if ~isempty(r.ModifiedFiles)
+    error("p2pRun:Pipeline", "%s has changes of its own.", folder);
+end
+if string(r.LastCommit.ID) == want
     return
 end
+fetch(r);
+pin = "pin_" + want;
 try
-    r = gitrepo(repo);
-    updateSubmodules(r);
-catch err
-    error("p2pRun:Pipeline", "matlab_single_entry's submodules are missing and couldn't be downloaded (%s). Delete %s and run again.", err.message, repo);
+    switchBranch(r, pin);
+catch
+    createBranch(r, pin, StartPoint=want);
+    switchBranch(r, pin);
+end
+if string(gitrepo(folder).LastCommit.ID) ~= want
+    error("p2pRun:Pipeline", "%s isn't at %s.", folder, extractBefore(want, 8));
+end
+end
+
+function [sub, url] = submodule_list(repo)
+% The path, with /, and the address of each submodule in .gitmodules
+sub = strings(0, 1);
+url = strings(0, 1);
+file = fullfile(repo, ".gitmodules");
+if isfile(file)
+    part = regexp(fileread(file), "path\s*=\s*(\S+)\s+url\s*=\s*(\S+)", "tokens");
+    part = string(vertcat(part{:}));
+    sub = part(:, 1);
+    url = part(:, 2);
 end
 end
 
